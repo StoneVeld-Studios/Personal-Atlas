@@ -25,12 +25,25 @@ function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> 
   return native.core.invoke<T>(command, args);
 }
 
+/** Read requests may time out safely: they never mutate the database. */
+export function readWithDeadline<T>(operation: Promise<T>, timeoutMs = 8000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(
+      "Local storage did not respond in time. Your saved pages are unchanged. Try Refresh or reopen Atlas."
+    )), timeoutMs);
+    operation.then(
+      result => { window.clearTimeout(timer); resolve(result); },
+      error => { window.clearTimeout(timer); reject(error); },
+    );
+  });
+}
+
 export const documents = {
-  list: () => invoke<DocumentSummary[]>("list_documents"),
-  get: (id: number) => invoke<AtlasDocument>("get_document", { id }),
+  list: () => readWithDeadline(invoke<DocumentSummary[]>("list_documents")),
+  get: (id: number) => readWithDeadline(invoke<AtlasDocument>("get_document", { id })),
   save: (request: SaveRequest, draftGeneration: number) =>
     invoke<AtlasDocument>("save_document", { request, draftGeneration }),
-  recovery: () => invoke<DraftState>("get_recovery"),
+  recovery: () => readWithDeadline(invoke<DraftState>("get_recovery")),
   replaceRecovery: (generation: number, draft: SaveRequest | null) =>
     invoke<number>("replace_recovery", { generation, draft }),
 };

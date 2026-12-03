@@ -18,6 +18,9 @@ export default function PageEditor() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [ready, setReady] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerButton = useRef<HTMLButtonElement>(null);
+  const picker = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"write" | "preview">("write");
   const [recoveryStatus, setRecoveryStatus] = useState<"idle" | "pending" | "saved" | "failed">("idle");
   const [recoveryError, setRecoveryError] = useState("");
@@ -31,6 +34,27 @@ export default function PageEditor() {
   const request = (): SaveRequest => ({
     id: saved?.id ?? null, expectedRevision: saved?.revision ?? null, title, body,
   });
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !picker.current?.contains(event.target)) {
+        setPickerOpen(false);
+      }
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPickerOpen(false);
+        pickerButton.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [pickerOpen]);
 
   function cancelTimer() {
     if (timer.current !== undefined) window.clearTimeout(timer.current);
@@ -90,6 +114,7 @@ export default function PageEditor() {
   async function perform(action: () => Promise<void>) {
     if (locked.current) return;
     locked.current = true;
+    setPickerOpen(false);
     cancelTimer();
     setBusy(true);
     setError("");
@@ -154,11 +179,13 @@ export default function PageEditor() {
   }
 
   function open(id: number) {
-    if (dirty) return;
+    if (dirty || busy || !ready) return;
+    setPickerOpen(false);
     void perform(async () => {
-      // Clean checkpoints are cleared before switching to a different page.
+      // Read first so failed opens cannot alter the current editor or draft.
+      const document = await documents.get(id);
       await checkpoint(null);
-      load(await documents.get(id));
+      load(document);
       setNotice("Document opened.");
     });
   }
@@ -213,17 +240,28 @@ export default function PageEditor() {
       <div className="document-toolbar" role="group" aria-label="Document controls">
         <button type="button" disabled={dirty || busy || !ready}
           onClick={() => void perform(async () => { await checkpoint(null); load(null); })}>New page</button>
-        <select aria-label="Open saved page" value={saved?.id ?? ""}
-          disabled={dirty || busy || !ready || items.length === 0}
-          onChange={event => { if (event.target.value) open(Number(event.target.value)); }}>
-          <option value="" disabled>{ready && items.length === 0 ? "No saved pages yet" : "Open saved page…"}</option>
-          {items.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
-        </select>
+        <div className="saved-page-picker" ref={picker}>
+          <button ref={pickerButton} type="button" className="saved-page-trigger"
+            aria-label={saved ? `Open saved page (current: ${saved.title})` : "Open saved page"}
+            aria-expanded={pickerOpen} aria-controls={pickerOpen ? "saved-page-options" : undefined}
+            disabled={dirty || busy || !ready || items.length === 0}
+            onClick={() => setPickerOpen(value => !value)}>
+            <span>{saved?.title ?? (ready && items.length === 0 ? "No saved pages yet" : "Open saved page…")}</span>
+            <span aria-hidden="true">▾</span>
+          </button>
+          {pickerOpen && <div className="saved-page-options" id="saved-page-options" role="group" aria-label="Saved pages">
+            {items.map(item => <button type="button" key={item.id}
+              aria-current={saved?.id === item.id ? "page" : undefined}
+              disabled={dirty || busy || !ready} onClick={() => open(item.id)}>
+              {item.title}
+            </button>)}
+          </div>}
+        </div>
         <button type="button" disabled={busy} onClick={() => void perform(async () => {
           if (!ready) { await initialize(); return; }
           await refresh();
-          // A dropdown cannot re-select its own active value. Refresh also
-          // reloads the current clean page so a stale saved revision can reopen.
+          // Refresh also reloads the current clean page so a stale saved
+          // revision can reopen.
           if (!dirty && saved) load(await documents.get(saved.id));
         })}>Refresh</button>
         <div className="editor-actions">

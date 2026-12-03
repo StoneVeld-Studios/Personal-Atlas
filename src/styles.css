@@ -137,13 +137,21 @@ h1 { margin: .4rem 0 1rem; line-height: 1.2; }
   padding: .42rem 0 .55rem; border-bottom: 1px solid #643c3e;
 }
 .document-toolbar button, .editor-mode button { padding: .35rem .7rem; font-size: .9rem; }
-.document-toolbar select {
-  flex: 1 1 12rem; min-width: 0; max-width: 26rem; font: inherit; font-size: .9rem;
-  color: var(--text); background: var(--button); border: 1px solid var(--border);
-  border-radius: 6px; padding: .42rem .6rem; text-overflow: ellipsis;
+/* Render saved pages inside the webview, not a platform-native popup. */
+.saved-page-picker { position: relative; flex: 1 1 12rem; min-width: 0; max-width: 26rem; }
+.saved-page-trigger {
+  display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+  width: 100%; text-align: left; min-height: 38px;
 }
-.document-toolbar select:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
-.document-toolbar select:disabled { opacity: .55; }
+.saved-page-trigger span:first-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.saved-page-options {
+  position: absolute; z-index: 10; top: calc(100% + .3rem); left: 0; right: 0;
+  display: flex; flex-direction: column; gap: .2rem; max-height: min(260px, 40vh);
+  overflow: auto; background: #291e20; border: 1px solid #854942; border-radius: 6px;
+  padding: .3rem; box-shadow: 0 8px 24px #0008;
+}
+.saved-page-options button { text-align: left; overflow-wrap: anywhere; }
+.saved-page-options button[aria-current="page"] { color: var(--yellow); border-color: var(--yellow); }
 .editor-actions { margin-left: auto; gap: .4rem; }
 .document-content { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: .55rem; }
 .document-title-row { display: flex; align-items: center; gap: .7rem; }
