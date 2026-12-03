@@ -174,3 +174,7 @@ storage schema remain unchanged. Native visual acceptance is pending.
 #### Selected-text font sizing
 
 Format now applies document font sizes (8–72 pt) to highlighted words; restoring Default size removes an explicit size. Preview renders the saved formatting. Workspace percentage scaling remains under Gateway / Settings; page colour and lyric line handling are presentation preferences. Write mode remains Markdown source. Native acceptance is pending.
+
+## Mission 003 — Personalization & Writing Freedom
+
+Gateway settings are grouped by personalization, appearance, writing, accessibility, shortcuts, recovery, privacy and about. Atlas remains the default theme; Midnight, Parchment and High contrast are optional. Font, line spacing, page width, spellcheck, editor view and startup navigation are local preferences. Focus mode hides the workspace navigation but preserves save and edit tools. Selected-text colours and sizes render in Preview using allowlisted inline formatting. Ctrl+S saves, Ctrl+F opens literal source Find/Replace, and body undo/redo cover draft edits. Discovery supports keyboard selection and optional saved-body excerpts for the first 12 matches. Resume respects recovered drafts. No new dependency, database migration or native permission. Desktop visual acceptance pending.

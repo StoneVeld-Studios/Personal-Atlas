@@ -6,8 +6,14 @@ import type { FormattedSelection } from "./formatMarkdown.ts";
 export const fontSizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 48, 60, 72] as const;
 export type FontSize = typeof fontSizes[number];
 type Size = FontSize | "default";
+export const fontColours = { Gold: "#efc451", Rose: "#f4a7ad", Mint: "#c8e8bd", Sky: "#a9caff", Violet: "#d6b7ff" } as const;
+export type FontColour = keyof typeof fontColours;
+type Mark = { kind: "size"; value: FontSize } | { kind: "colour"; value: FontColour };
+type MarkKind = Mark["kind"];
 const closing = "</span>";
-const opening = (size: FontSize) => `<span style="font-size: ${size}pt">`;
+const opening = (mark: Mark) => mark.kind === "size"
+  ? `<span style="font-size: ${mark.value}pt">`
+  : `<span style="color: ${fontColours[mark.value]}">`;
 const validSize = (size: number): size is FontSize => fontSizes.some(value => value === size);
 
 interface Node {
@@ -17,13 +23,21 @@ interface Node {
   position?: { start: { offset?: number }; end: { offset?: number } };
   data?: { hName: string; hProperties: { style: string } };
 }
-interface FontSpan { start: number; contentStart: number; contentEnd: number; end: number; size: FontSize; }
+interface FontSpan { start: number; contentStart: number; contentEnd: number; end: number; mark: Mark; }
 
-function readSize(node: Node): FontSize | undefined {
+function readMark(node: Node): Mark | undefined {
   if (node.type !== "html") return undefined;
   const match = /^<span style="font-size: (\d{1,2})pt">$/.exec(node.value ?? "");
   const size = Number(match?.[1]);
-  return validSize(size) && node.value === opening(size) ? size : undefined;
+  if (validSize(size)) {
+    const mark: Mark = { kind: "size", value: size };
+    if (node.value === opening(mark)) return mark;
+  }
+  for (const colour of Object.keys(fontColours) as FontColour[]) {
+    const mark: Mark = { kind: "colour", value: colour };
+    if (node.value === opening(mark)) return mark;
+  }
+  return undefined;
 }
 
 /** Convert only paired, allowlisted inline tags into inert span nodes. All other HTML
@@ -31,13 +45,13 @@ function readSize(node: Node): FontSize | undefined {
 function transform(node: Node, spans: FontSpan[]): void {
   if (!node.children) return;
   const output: Node[] = [];
-  const stack: { node: Node; size: FontSize; children: Node[] }[] = [];
+  const stack: { node: Node; mark: Mark; children: Node[] }[] = [];
   const append = (child: Node) => (stack.at(-1)?.children ?? output).push(child);
   for (const child of node.children) {
     transform(child, spans);
-    const size = readSize(child);
-    if (size !== undefined) {
-      stack.push({ node: child, size, children: [] });
+    const mark = readMark(child);
+    if (mark !== undefined) {
+      stack.push({ node: child, mark, children: [] });
     } else if (child.type === "html" && child.value === closing && stack.length) {
       const frame = stack.pop()!;
       const start = frame.node.position?.start.offset;
@@ -45,11 +59,11 @@ function transform(node: Node, spans: FontSpan[]): void {
       const contentEnd = child.position?.start.offset;
       const end = child.position?.end.offset;
       if (start !== undefined && contentStart !== undefined && contentEnd !== undefined && end !== undefined) {
-        spans.push({ start, contentStart, contentEnd, end, size: frame.size });
+        spans.push({ start, contentStart, contentEnd, end, mark: frame.mark });
       }
       // rem scales with the existing workspace accessibility setting; 12pt = 1rem.
       append({ type: "atlasFontSize", children: frame.children,
-        data: { hName: "span", hProperties: { style: `font-size: ${frame.size / 12}rem` } } });
+        data: { hName: "span", hProperties: { style: frame.mark.kind === "size" ? `font-size: ${frame.mark.value / 12}rem` : `color: var(--ink-${frame.mark.value.toLowerCase()}, ${fontColours[frame.mark.value]})` } } });
     } else append(child);
   }
   // Unclosed tags remain ordinary disabled HTML, never silently style the rest of a page.
@@ -89,11 +103,12 @@ function canonical(node: Node): unknown {
   return node.children ? { ...rest, children } : rest;
 }
 
-/** Report an exact sized phrase's current setting when reopening the menu. */
+/** Report an exact styled phrase's current setting when reopening the menu. */
 export function selectedFontSize(body: string, start: number, end: number): FontSize | undefined {
   if (start === end) return undefined;
-  return analyze(body).spans.find(span => (start === span.contentStart && end === span.contentEnd) ||
-    (start === span.start && end === span.end))?.size;
+  const span = analyze(body).spans.find(span => span.mark.kind === "size" && ((start === span.contentStart && end === span.contentEnd) ||
+    (start === span.start && end === span.end)));
+  return span?.mark.kind === "size" ? span.mark.value : undefined;
 }
 
 export type FontSizeResult = { ok: true; selection: FormattedSelection } | { ok: false; message: string };
@@ -101,20 +116,27 @@ export type FontSizeResult = { ok: true; selection: FormattedSelection } | { ok:
 /** Format a selection without changing its content or other Markdown structure. */
 export function formatFontSize(body: string, from: number, to: number, size: Size): FontSizeResult {
   if (size !== "default" && !validSize(size)) return { ok: false, message: "Choose a supported font size." };
+  return formatMark(body, from, to, "size", size === "default" ? null : { kind: "size", value: size });
+}
+export function formatFontColour(body: string, from: number, to: number, colour: FontColour | "default"): FontSizeResult {
+  if (colour !== "default" && !Object.hasOwn(fontColours, colour)) return { ok: false, message: "Choose a supported text colour." };
+  return formatMark(body, from, to, "colour", colour === "default" ? null : { kind: "colour", value: colour });
+}
+function formatMark(body: string, from: number, to: number, kind: MarkKind, mark: Mark | null): FontSizeResult {
   const start = Math.max(0, Math.min(body.length, from, to));
   const end = Math.max(start, Math.min(body.length, Math.max(from, to)));
-  if (!body.slice(start, end).trim()) return { ok: false, message: "Highlight the words you want to resize first." };
+  if (!body.slice(start, end).trim()) return { ok: false, message: "Highlight the words you want to format first." };
   const { root, spans } = analyze(body);
-  const existing = spans.find(span => (start === span.contentStart && end === span.contentEnd) || (start === span.start && end === span.end));
+  const existing = spans.find(span => span.mark.kind === kind && ((start === span.contentStart && end === span.contentEnd) || (start === span.start && end === span.end)));
   const content = existing ? body.slice(existing.contentStart, existing.contentEnd) : body.slice(start, end);
-  if (size === "default" && !existing) return { ok: false, message: "Select the whole sized phrase to restore its default size." };
+  if (!mark && !existing) return { ok: false, message: "Select the whole formatted phrase to restore its default appearance." };
   const editStart = existing?.start ?? start;
   const editEnd = existing?.end ?? end;
-  const prefix = size === "default" ? "" : opening(size);
-  const suffix = size === "default" ? "" : closing;
+  const prefix = mark ? opening(mark) : "";
+  const suffix = mark ? closing : "";
   const next = body.slice(0, editStart) + prefix + content + suffix + body.slice(editEnd);
   const parsed = analyze(next);
-  if ((size !== "default" && !parsed.spans.some(span => span.start === editStart && span.end === editStart + prefix.length + content.length + suffix.length && span.size === size)) ||
+  if ((mark && !parsed.spans.some(span => span.start === editStart && span.end === editStart + prefix.length + content.length + suffix.length && span.mark.kind === mark.kind && span.mark.value === mark.value)) ||
       JSON.stringify(canonical(root)) !== JSON.stringify(canonical(parsed.root))) {
     return { ok: false, message: "Select text within one paragraph or line without splitting Markdown markers or code." };
   }

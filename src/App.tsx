@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import Settings from "./Settings";
 import PageEditor from "./PageEditor";
 import Horizon from "./Horizon";
 import Discovery from "./Discovery";
 import Connections from "./Connections";
 import type { PageIntent } from "./horizonModel";
 import {
-  allowedSection, availableSections, defaultPreferences, levelInfo, levels,
-  parsePreferences, textSizes, type Preferences, type Section, type WorkspaceLevel,
+  allowedSection, availableSections, defaultPreferences, resetPreferences,
+  parsePreferences, type Preferences, type Section,
 } from "./workspace";
 
 const PREF_KEY = "atlas.workspace.preferences.v1";
@@ -26,6 +27,8 @@ function readPreferences(): Preferences {
 export default function App() {
   const [preferences, setPreferences] = useState(readPreferences);
   const [entered, setEntered] = useState(false);
+  const [everEntered, setEverEntered] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
   const [section, setSection] = useState<Section>("Horizon");
   const [visitedPage, setVisitedPage] = useState(false);
   const [pageIntent, setPageIntent] = useState<PageIntent | null>(null);
@@ -41,6 +44,7 @@ export default function App() {
     const keyboard = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p") {
         event.preventDefault();
+        setFocusMode(false);
         setDiscoveryOpen(value => !value);
       }
     };
@@ -67,16 +71,23 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.textSize = preferences.textSize;
     document.documentElement.dataset.textTone = preferences.textTone;
+    document.documentElement.dataset.theme = preferences.theme;
+    document.documentElement.dataset.writingFont = preferences.writingFont;
+    document.documentElement.dataset.lineSpacing = preferences.lineSpacing;
+    document.documentElement.dataset.pageWidth = preferences.pageWidth;
+    document.documentElement.dataset.reducedMotion = String(preferences.reducedMotion);
+    document.documentElement.dataset.largeControls = String(preferences.largeControls);
     try { window.localStorage.setItem(PREF_KEY, JSON.stringify(preferences)); }
     catch { /* The current session remains usable if local preferences cannot persist. */ }
   }, [preferences]);
 
-  function selectLevel(level: WorkspaceLevel) {
-    setPreferences(previous => ({ ...previous, level }));
-    setSection(previous => allowedSection(level, previous));
+  function patchPreferences(patch: Partial<Preferences>) {
+    setPreferences(previous => ({ ...previous, ...patch }));
+    if (patch.level) setSection(previous => allowedSection(patch.level!, previous));
   }
 
   function navigate(next: Section) {
+    setFocusMode(false);
     setSection(allowedSection(preferences.level, next));
     if (next === "Page") setVisitedPage(true);
     else setPageIntent(null);
@@ -90,42 +101,37 @@ export default function App() {
   function changeView(next: boolean) {
     setDiscoveryOpen(false);
     setEntered(next);
+    setFocusMode(false);
+    if (next && !everEntered) {
+      setEverEntered(true);
+      if (preferences.startupView !== "Horizon") {
+        setSection("Page");
+        setVisitedPage(true);
+        if (preferences.startupView === "Resume" && preferences.lastPageId !== null) {
+          setPageIntent({ kind: "page", id: preferences.lastPageId });
+        }
+      }
+    }
     // Move focus into the newly visible view after React updates the DOM.
     window.requestAnimationFrame(() => {
       if (!next) gatewayHeading.current?.focus();
-      else if (section !== "Page") workspaceHeading.current?.focus();
-      else document.getElementById("page-heading")?.focus();
+      else (document.getElementById("page-heading")?.offsetParent ? document.getElementById("page-heading") : workspaceHeading.current)?.focus();
     });
   }
 
   return <>
     <main className="gateway" hidden={entered}>
-      <p className="eyebrow">PERSONAL ATLAS / MISSION 002</p>
+      <p className="eyebrow">PERSONAL ATLAS / MISSION 003</p>
       <h1 ref={gatewayHeading} tabIndex={-1}>Gateway</h1>
       <p>Make this workspace yours. Your pages stay on this device.</p>
-      <div className="gateway-nickname"><label htmlFor="nickname">Universe nickname (optional)</label>
-        <input id="nickname" value={preferences.nickname} maxLength={48} placeholder="Your nickname" onChange={event => setPreferences(previous => ({ ...previous, nickname: event.target.value }))} />
-      </div>
-      <fieldset className="workspace-choices">
-        <legend>Choose your workspace</legend>
-        {levels.map(level => <label key={level} className="workspace-choice">
-          <input type="radio" name="workspace" value={level} checked={preferences.level === level}
-            onChange={() => selectLevel(level)} />
-          <span><strong>{level}</strong><small>{levelInfo[level]}</small></span>
-        </label>)}
-      </fieldset>
-      <fieldset className="text-size-choices">
-        <legend>Workspace text size</legend>
-        {textSizes.map(size => <label key={size} className="text-size-choice">
-          <input type="radio" name="text-size" checked={preferences.textSize === size}
-            onChange={() => setPreferences(previous => ({ ...previous, textSize: size }))} />
-          <span>{size}%</span>
-        </label>)}
-      </fieldset>
+      <Settings preferences={preferences} patch={patchPreferences} reset={() => {
+        setPreferences(resetPreferences);
+        setSection("Horizon");
+      }} />
       <p className="muted gateway-note">You can change these choices any time. Your saved pages stay the same.</p>
       <button className="primary-action" onClick={() => changeView(true)}>Enter workspace</button>
     </main>
-    <div className="workspace" hidden={!entered}>
+    <div className={`workspace${focusMode ? " focus-mode" : ""}`} hidden={!entered}>
       <header>
         <strong>Personal Atlas</strong>
         <div className="workspace-header-actions">
@@ -154,7 +160,7 @@ export default function App() {
           <p className="muted">This section is a preview. Document editing is available in Page.</p>
         </div>}
         {visitedPage && <div className="page-editor-host" hidden={section !== "Page"}>
-          <PageEditor preferences={preferences} onPreferences={patch => setPreferences(previous => ({ ...previous, ...patch }))} favourites={preferences.favourites} onToggleFavourite={toggleFavourite} level={preferences.level} intent={pageIntent} onIntentConsumed={() => setPageIntent(null)} />
+          <PageEditor active={entered && section === "Page"} focusMode={focusMode} onToggleFocus={() => setFocusMode(value => !value)} preferences={preferences} onPreferences={patchPreferences} favourites={preferences.favourites} onToggleFavourite={toggleFavourite} level={preferences.level} intent={pageIntent} onIntentConsumed={() => setPageIntent(null)} />
         </div>}
       </main>
     </div>

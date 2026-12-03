@@ -3,7 +3,9 @@ import Markdown from "react-markdown";
 import PageTools, { type ToolSection } from "./PageTools";
 import { decidePageIntent, type PageIntent } from "./horizonModel";
 import { formatMarkdown, type Format } from "./formatMarkdown";
-import { fontSizes, formatFontSize, selectedFontSize, type FontSize } from "./fontSize";
+import { newHistory, recordEdit, undoEdit, redoEdit } from "./editHistory";
+import { findText, replaceText } from "./textSearch";
+import { fontSizes, fontColours, formatFontSize, formatFontColour, selectedFontSize, type FontSize, type FontColour, type FontSizeResult } from "./fontSize";
 import { filterPages, notebookCards, type NotebookFilter } from "./notebooks";
 import { insertSymbol, searchSymbols, symbolCategories, type SymbolCategory } from "./symbols";
 import { defaultPreferences, textTones, type Preferences, type WorkspaceLevel } from "./workspace";
@@ -21,8 +23,11 @@ function sameDraft(a: SaveRequest | null, b: SaveRequest | null): boolean {
 }
 
 /** Explicit document saves and independent, serialized local draft checkpoints. */
-export default function PageEditor({ level, intent, onIntentConsumed, favourites, onToggleFavourite, preferences = defaultPreferences, onPreferences = () => {} }: {
+export default function PageEditor({ level, intent, onIntentConsumed, favourites, onToggleFavourite, preferences = defaultPreferences, onPreferences = () => {}, active = true, focusMode = false, onToggleFocus = () => {} }: {
   level: WorkspaceLevel;
+  active?: boolean;
+  focusMode?: boolean;
+  onToggleFocus?: () => void;
   preferences?: Preferences;
   onPreferences?: (patch: Partial<Preferences>) => void;
   favourites: readonly number[];
@@ -38,6 +43,13 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const linkRange = useRef({ start: 0, end: 0 });
   const editor = useRef<HTMLTextAreaElement>(null);
   const [discardPrompt, setDiscardPrompt] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [replacement, setReplacement] = useState("");
+  const [findMessage, setFindMessage] = useState("");
+  const [confirmReplaceAll, setConfirmReplaceAll] = useState(false);
+  const findInput = useRef<HTMLInputElement>(null);
+  const findNextOffset = useRef(0);
   const [formatOpen, setFormatOpen] = useState(false);
   const [fontFeedback, setFontFeedback] = useState("");
   const [currentFontSize, setCurrentFontSize] = useState<FontSize | undefined>();
@@ -54,7 +66,16 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const [items, setItems] = useState<DocumentSummary[]>([]);
   const [saved, setSaved] = useState<AtlasDocument | null>(null);
   const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
+  const [editHistory, setEditHistory] = useState(() => newHistory(""));
+  const body = editHistory.present;
+  function setBody(value: string) { setEditHistory(previous => recordEdit(previous, value)); }
+  function resetBody(value: string) { setEditHistory(newHistory(value)); }
+  function undoBody(redo = false) {
+    if (busy || !ready) return;
+    setEditHistory(redo ? redoEdit : undoEdit);
+    setFormatOpen(false);
+    window.requestAnimationFrame(() => editor.current?.focus());
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -75,7 +96,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const [history, setHistory] = useState<RevisionSummary[] | null>(null);
   const pickerButton = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLDivElement>(null);
-  const [mode, setMode] = useState<"write" | "preview">("write");
+  const [mode, setMode] = useState<"write" | "preview">(preferences.editorView === "Preview" ? "preview" : "write");
   const [recoveryStatus, setRecoveryStatus] = useState<"idle" | "pending" | "saved" | "failed">("idle");
   const [recoveryError, setRecoveryError] = useState("");
   const [recoveryRetry, setRecoveryRetry] = useState(0);
@@ -299,8 +320,9 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         setSaved(null);
         setNotice("Recovered unsaved new page.");
       }
+      setMode("write");
       setTitle(recovered.title);
-      setBody(recovered.body);
+      resetBody(recovered.body);
     }
     setReady(true);
   }
@@ -316,8 +338,9 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     setToolsOpen(false);
     setSaved(document);
     setTitle(document?.title ?? "");
-    setBody(document?.body ?? "");
-    setMode("write");
+    resetBody(document?.body ?? "");
+    setMode(document && preferences.editorView === "Preview" ? "preview" : "write");
+    setFindOpen(false);
   }
 
   function open(id: number, preview = false) {
@@ -337,7 +360,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }
 
   function save() {
-    if (!dirty || !title.trim()) return;
+    if (!dirty || !title.trim() || busy || !ready) return;
     void perform(async () => {
       const next = request();
       // Recover the latest text before saving; the native transaction saves the
@@ -540,12 +563,20 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     const field = editor.current;
     if (!field || busy || !ready) return;
     const { start, end } = fontRange.current;
-    const result = formatFontSize(body, start, end, size);
+    applyInlineFormat(formatFontSize(body, start, end, size), "Font size");
+  }
+  function applyColour(colour: FontColour | "default") {
+    const { start, end } = fontRange.current;
+    applyInlineFormat(formatFontColour(body, start, end, colour), "Text colour");
+  }
+  function applyInlineFormat(result: FontSizeResult, label: string) {
+    const field = editor.current;
+    if (!field || busy || !ready) return;
     if (!result.ok) { setFontFeedback(result.message); return; }
     setBody(result.selection.body);
     setFormatOpen(false);
     setSymbolsOpen(false);
-    setNotice("Font size updated. Open Preview to see the result.");
+    setNotice(`${label} updated. Open Preview to see the result.`);
     window.requestAnimationFrame(() => {
       if (editor.current === field) {
         field.focus();
@@ -621,9 +652,64 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     });
   }
 
+  useEffect(() => {
+    if (ready && saved) onPreferences({ lastPageId: saved.id });
+  }, [ready, saved?.id]);
+
+  function showFind() {
+    if (!ready || busy) return;
+    setMode("write");
+    setFindOpen(true);
+    setFindMessage("");
+    setConfirmReplaceAll(false);
+    findNextOffset.current = 0;
+    window.requestAnimationFrame(() => findInput.current?.focus());
+  }
+  function findNext() {
+    const index = findText(body, findQuery, findNextOffset.current);
+    if (index < 0) { setFindMessage("No matching text."); return; }
+    findNextOffset.current = index + findQuery.length;
+    editor.current?.focus();
+    editor.current?.setSelectionRange(index, findNextOffset.current);
+    setFindMessage("Match selected.");
+  }
+  function replaceMatch(all = false) {
+    if (busy || !ready || !findQuery) return;
+    const field = editor.current;
+    if (!field) return;
+    const start = field.selectionStart;
+    const hasMatch = body.slice(start, field.selectionEnd) === findQuery;
+    const result = replaceText(body, findQuery, replacement, hasMatch ? start : findNextOffset.current, all);
+    setBody(result.body);
+    setFindMessage(`${result.count} replacement${result.count === 1 ? "" : "s"}.`);
+    setConfirmReplaceAll(false);
+    findNextOffset.current = result.end;
+    window.requestAnimationFrame(() => { field.focus(); field.setSelectionRange(result.end, result.end); });
+  }
+
+  useEffect(() => {
+    if (!active) return;
+    function keyboard(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+        if (event.key.toLowerCase() === "s") { event.preventDefault(); save(); }
+        if (event.key.toLowerCase() === "f") { event.preventDefault(); showFind(); }
+        if (event.target === editor.current && (event.key.toLowerCase() === "z" || event.key.toLowerCase() === "y")) {
+          event.preventDefault(); undoBody(event.shiftKey || event.key.toLowerCase() === "y");
+        }
+      }
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        if (findOpen) setFindOpen(false);
+        else if (focusMode && !formatOpen && !toolsOpen && !notebooksOpen && !pickerOpen && !linksOpen && !routesOpen) onToggleFocus();
+      }
+    }
+    document.addEventListener("keydown", keyboard);
+    return () => document.removeEventListener("keydown", keyboard);
+  }, [active, dirty, title, body, busy, ready, findOpen, focusMode, formatOpen, toolsOpen, notebooksOpen, pickerOpen, linksOpen, routesOpen]);
+
   return <section className="page-editor" aria-label="Local document editor">
     <div className="page-editor-heading">
       <h1 id="page-heading" tabIndex={-1}>Page</h1>
+      <button type="button" aria-pressed={focusMode} onClick={onToggleFocus}>{focusMode ? "Exit Focus" : "Focus"}</button>
       <span className={dirty ? "draft-indicator" : "saved-indicator"}>
         {dirty ? "Unsaved changes" : saved ? "Saved locally" : "New document"}
       </span>
@@ -745,6 +831,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           <button type="button" aria-pressed={mode === "write"} onClick={() => setMode("write")}>Write</button>
           <button type="button" aria-pressed={mode === "preview"} onClick={() => { setSymbolsOpen(false); setLinksOpen(false); setFormatOpen(false); setMode("preview"); }}>Preview</button>
           <div className="writing-tools" role="group" aria-label="Writing tools">
+            <button type="button" onClick={showFind} disabled={!ready || busy}>Find / replace</button>
             <button type="button" ref={symbolsButton} aria-expanded={formatOpen}
               aria-controls={formatOpen ? "format-picker" : undefined}
               onClick={toggleFormat}>Format ▾</button>
@@ -769,6 +856,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
             }}>
             <div className="notebook-heading"><strong>Format & appearance</strong><button type="button" onClick={() => { setFormatOpen(false); setSymbolsOpen(false); symbolsButton.current?.focus(); }}>Close</button></div>
             {mode === "write" && <div className="format-actions">
+              <button type="button" disabled={busy || !ready || !editHistory.past.length} onClick={() => undoBody()}>Undo</button>
+              <button type="button" disabled={busy || !ready || !editHistory.future.length} onClick={() => undoBody(true)}>Redo</button>
               <button type="button" disabled={busy || !ready} onClick={() => format("bold")}><strong>Bold</strong></button>
               <button type="button" disabled={busy || !ready} onClick={() => format("italic")}><em>Italic</em></button>
               <button type="button" disabled={busy || !ready} onClick={() => format("list")}>List</button>
@@ -781,12 +870,16 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
                 <option value="default">Default size</option>
                 {fontSizes.map(size => <option key={size} value={size}>{size} pt</option>)}
               </select></label>}
+              {mode === "write" && <label>Selected colour <select aria-label="Colour for selected text" value="" disabled={busy || !ready} onChange={event => { if (event.target.value) applyColour(event.target.value as FontColour | "default"); }}>
+                <option value="" disabled>Choose colour</option><option value="default">Default colour</option>
+                {Object.keys(fontColours).map(colour => <option key={colour} value={colour}>{colour}</option>)}
+              </select></label>}
               <label>Page text colour <select value={preferences.textTone} onChange={event => onPreferences({ textTone: event.target.value as Preferences["textTone"] })}>
                 {textTones.map(tone => <option key={tone} value={tone}>{tone}</option>)}
               </select></label>
               <label><input type="checkbox" checked={preferences.preserveLines} onChange={event => onPreferences({ preserveLines: event.target.checked })} /> Keep line breaks in Preview (lyrics / poetry)</label>
             </div>
-            {mode === "write" && <p className="muted">Highlight words, then choose a font size. See the result in Preview.</p>}
+            {mode === "write" && <p className="muted">Highlight words, then choose a size or colour. See the result in Preview.</p>}
             {fontFeedback && <p role="status" className="muted">{fontFeedback}</p>}
             <p className="muted">Page colour and line breaks are view preferences. Workspace text size is in Settings.</p>
             {mode === "write" && symbolsOpen && <>
@@ -804,10 +897,19 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
             </>}
           </section>}
         </div>
+        {findOpen && mode === "write" && <section className="page-find" aria-label="Find and replace in page">
+          <label>Find <input ref={findInput} value={findQuery} onChange={event => { setFindQuery(event.target.value); findNextOffset.current = 0; setConfirmReplaceAll(false); }} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); findNext(); } }}/></label>
+          <button type="button" disabled={!findQuery} onClick={findNext}>Next</button>
+          <label>Replace <input value={replacement} onChange={event => { setReplacement(event.target.value); setConfirmReplaceAll(false); }}/></label>
+          <button type="button" disabled={!findQuery || busy} onClick={() => replaceMatch()}>Replace</button>
+          <button type="button" disabled={!findQuery || busy} onClick={() => confirmReplaceAll ? replaceMatch(true) : setConfirmReplaceAll(true)}>{confirmReplaceAll ? "Confirm all" : "Replace all"}</button>
+          <button type="button" onClick={() => setFindOpen(false)}>Close</button>
+          <small role="status">{confirmReplaceAll ? "Replace every literal match in this draft?" : findMessage || "Searches Markdown source. Changes stay in your draft until saved."}</small>
+        </section>}
         {mode === "write" ? <>
           <label className="visually-hidden" htmlFor="document-body">{simple ? "Write your page" : "Markdown source"}</label>
           <textarea ref={editor} id="document-body" value={body} disabled={busy || !ready}
-            onChange={event => setBody(event.target.value)} spellCheck={simple}
+            onChange={event => setBody(event.target.value)} spellCheck={preferences.spellcheck}
             placeholder={simple ? "Start writing here. This is your space." : "# Start writing\n\nYour page stays on this device."} />
         </> : <div className={`markdown-preview${preferences.preserveLines ? " preserve-lines" : ""}`} aria-label="Rendered Markdown">
           {body.trim() ? <Markdown {...localPreviewOptions(items, id => open(id, true))}>{body}</Markdown>

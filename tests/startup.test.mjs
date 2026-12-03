@@ -23,11 +23,15 @@ test("Gateway and Page editor module graph imports and renders", async () => {
     const { default: PageEditor } = await vite.ssrLoadModule("/src/PageEditor.tsx");
     const gateway = renderToStaticMarkup(React.createElement(App));
     assert.match(gateway, /Enter workspace/);
+    for (const category of ["Personalization", "Appearance", "Writing &amp; editing", "Accessibility", "Keyboard shortcuts", "Storage &amp; recovery", "Privacy &amp; security", "About Atlas"]) {
+      assert.ok(gateway.includes(category), category);
+    }
     for (const level of ["Essential", "Explorer", "Advanced"]) {
       const editor = renderToStaticMarkup(React.createElement(PageEditor, { level }));
       assert.match(editor, /Notebooks/);
       assert.match(editor, /document-body/);
       assert.match(editor, /Format/); assert.match(editor, /Jump link/);
+      assert.match(editor, /Find \/ replace/); assert.match(editor, /Focus/);
     }
   } finally {
     await vite.close();
