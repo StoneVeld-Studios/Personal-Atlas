@@ -314,3 +314,20 @@ covered by automated tests for all workspace levels. This does not replace
 native webview acceptance. A Linux-only, per-launch WebKit compatibility
 workaround is documented in the README while the blank-window cause is
 investigated. The notebook inspector is retained unchanged.
+
+## Floating Page tools
+
+Tools now shares the notebook inspector's floating two-column layout.
+Categories are versions, backup and files. The version list loads for a
+clean saved page, current revision is marked, and older versions remain
+explicit drafts until saved. Backup, import and export use unchanged
+native commands and guards; dirty drafts cannot be replaced through tools.
+Outside-click and Escape close the inspector without touching data. Narrow
+windows and larger text use the same stacked layout as Notebooks.
+A render test covers category content and disabled actions for unsaved
+changes and new pages. Desktop interaction acceptance is pending.
+
+Live Linux observation after the startup diagnostic/compatibility launch:
+Gateway and the Essential Page view loaded, and the notebook inspector
+showed both saved pages and correct notebook counts. The exact cause of
+the previous blank window is not isolated.

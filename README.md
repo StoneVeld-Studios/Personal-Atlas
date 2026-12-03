@@ -122,3 +122,10 @@ application data or Windows. They can reduce rendering performance. Report
 whether the Gateway, a startup diagnostic, or a blank window appears, and
 retain the terminal output. The exact cause of the reported blank window
 has not yet been confirmed.
+
+## Page tools
+
+Open **Tools** to inspect past versions, create a local backup, or import and
+export Markdown. Tools floats over the writing area like Notebooks; selecting
+an older version opens it as a draft. Save or undo pending edits before
+using draft-sensitive tools. Close the panel or press Escape to keep writing.

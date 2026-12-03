@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
+import PageTools, { type ToolSection } from "./PageTools";
 import { formatMarkdown, type Format } from "./formatMarkdown";
 import { filterPages, notebookCards, type NotebookFilter } from "./notebooks";
 import { insertSymbol, searchSymbols, symbolCategories, type SymbolCategory } from "./symbols";
@@ -34,6 +35,9 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
   const [ready, setReady] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [toolSection, setToolSection] = useState<ToolSection>("files");
+  const toolsButton = useRef<HTMLButtonElement>(null);
+  const toolsPanel = useRef<HTMLElement>(null);
   const [notebooksOpen, setNotebooksOpen] = useState(false);
   const [createNotebookOpen, setCreateNotebookOpen] = useState(false);
   const notebookButton = useRef<HTMLButtonElement>(null);
@@ -43,7 +47,6 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
   const [notebookFilter, setNotebookFilter] = useState<NotebookFilter>("all");
   const [notebookName, setNotebookName] = useState("");
   const [history, setHistory] = useState<RevisionSummary[] | null>(null);
-  const importInput = useRef<HTMLInputElement>(null);
   const pickerButton = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"write" | "preview">("write");
@@ -105,6 +108,26 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
       document.removeEventListener("keydown", escape);
     };
   }, [notebooksOpen]);
+
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !toolsPanel.current?.contains(event.target) &&
+          !toolsButton.current?.contains(event.target)) setToolsOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setToolsOpen(false);
+        toolsButton.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [toolsOpen]);
 
   useEffect(() => {
     if (!symbolsOpen) return;
@@ -237,6 +260,7 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
     setHistory(null);
     setSymbolsOpen(false);
     setNotebooksOpen(false);
+    setToolsOpen(false);
     setSaved(document);
     setTitle(document?.title ?? "");
     setBody(document?.body ?? "");
@@ -325,6 +349,44 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
     });
   }
 
+  function closeTools() {
+    setToolsOpen(false);
+    toolsButton.current?.focus();
+  }
+
+  function toggleTools() {
+    if (toolsOpen) { closeTools(); return; }
+    setToolsOpen(true);
+    setPickerOpen(false);
+    setNotebooksOpen(false);
+    setSymbolsOpen(false);
+    setHistory(null);
+    setToolSection(saved ? "history" : "files");
+    window.requestAnimationFrame(() => toolsPanel.current?.querySelector<HTMLButtonElement>('[aria-label="Close tools"]')?.focus());
+    if (saved && !dirty) showHistory();
+  }
+
+  function selectToolSection(section: ToolSection) {
+    setToolSection(section);
+    if (section === "history" && history === null && !busy) showHistory();
+  }
+
+  function createBackup() {
+    if (!ready || busy || dirty) return;
+    void perform(async () => {
+      const path = await documents.backup();
+      setNotice(simple ? `Backup saved: ${path}` : `Verified database backup: ${path}`);
+    });
+  }
+
+  function exportPage() {
+    if (!saved || !ready || busy || dirty) return;
+    void perform(async () => {
+      const path = await documents.exportMarkdown(saved.id, saved.revision);
+      setNotice(`Markdown exported: ${path}`);
+    });
+  }
+
   function showHistory() {
     if (!saved || dirty || busy || !ready) return;
     void perform(async () => {
@@ -380,6 +442,9 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
 
   function toggleSymbols() {
     if (symbolsOpen) { setSymbolsOpen(false); return; }
+    setToolsOpen(false);
+    setNotebooksOpen(false);
+    setPickerOpen(false);
     setSymbolQuery("");
     setSymbolCategory("All");
     setSymbolsOpen(true);
@@ -426,7 +491,7 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
             aria-label={saved ? `Open saved page (current: ${saved.title})` : "Open saved page"}
             aria-expanded={pickerOpen} aria-controls={pickerOpen ? "saved-page-options" : undefined}
             disabled={dirty || busy || !ready || visiblePages.length === 0}
-            onClick={() => { setNotebooksOpen(false); setPickerOpen(value => !value); }}>
+            onClick={() => { setNotebooksOpen(false); setToolsOpen(false); setPickerOpen(value => !value); }}>
             <span>{saved?.title ?? (ready && visiblePages.length === 0 ? "No saved pages yet" : "Open saved page…")}</span>
             <span aria-hidden="true">▾</span>
           </button>
@@ -448,8 +513,8 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
         })}>Refresh</button>
         <button type="button" ref={notebookButton} aria-expanded={notebooksOpen} aria-controls={notebooksOpen ? "notebook-panel" : undefined}
           disabled={!ready || busy} onClick={toggleNotebooks}>Notebooks</button>
-        <button type="button" aria-expanded={toolsOpen} aria-controls={toolsOpen ? "page-tools" : undefined}
-          disabled={!ready || busy} onClick={() => { setToolsOpen(value => !value); setHistory(null); setNotebooksOpen(false); }}>Tools</button>
+        <button type="button" ref={toolsButton} aria-expanded={toolsOpen} aria-controls={toolsOpen ? "page-tools" : undefined}
+          disabled={!ready || busy} onClick={toggleTools}>Tools</button>
         <div className="editor-actions">
           <button type="button" className="primary-action"
             disabled={busy || !ready || !dirty || !title.trim()} onClick={save}>Save page</button>
@@ -507,6 +572,10 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
             </div>
           </div>
         </section>}
+        {toolsOpen && <PageTools panelRef={toolsPanel} simple={simple} section={toolSection}
+          busy={busy} dirty={dirty} ready={ready} savedRevision={saved?.revision ?? null} history={history}
+          onSection={selectToolSection} onClose={closeTools} onHistory={showHistory}
+          onRevision={stageRevision} onBackup={createBackup} onImport={importFile} onExport={exportPage} />}
       </div>
       {discardPrompt && dirty && <div className="discard-confirmation" role="alert">
         <p>Undo all changes since your last save? This removes your current unsaved draft.</p>
@@ -514,40 +583,6 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
           <button type="button" autoFocus onClick={() => setDiscardPrompt(false)}>Keep writing</button>
           <button type="button" className="discard-action" disabled={busy} onClick={discard}>Yes, undo changes</button>
         </div>
-      </div>}
-      {toolsOpen && <div className="page-tools" id="page-tools" aria-label="Document protection and files">
-        <div className="page-tools-actions">
-          <button type="button" disabled={!saved || dirty || busy} onClick={showHistory}>{simple ? "Past versions" : "Revision history"}</button>
-          <button type="button" disabled={busy || dirty} onClick={() => void perform(async () => {
-            const path = await documents.backup();
-            setNotice(simple ? `Backup saved: ${path}` : `Verified database backup: ${path}`);
-          })}>Create backup</button>
-          <button type="button" disabled={busy || dirty} onClick={() => importInput.current?.click()}>{simple ? "Open a text file (.md)" : "Import Markdown"}</button>
-          <input ref={importInput} type="file" accept=".md,.markdown" hidden onChange={event => {
-            const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = "";
-            if (file) importFile(file);
-          }} />
-          <button type="button" disabled={!saved || dirty || busy} onClick={() => {
-            if (!saved) return;
-            void perform(async () => {
-              const path = await documents.exportMarkdown(saved.id, saved.revision);
-              setNotice(`Markdown exported: ${path}`);
-            });
-          }}>{simple ? "Save a text file (.md)" : "Export Markdown"}</button>
-          <button type="button" onClick={() => { setToolsOpen(false); setHistory(null); }}>Close tools</button>
-        </div>
-        {history && <div className="revision-list" aria-label="Saved revisions">
-          <p className="muted">Choose a revision to inspect and restore as a draft. Saving creates a new revision.</p>
-          {history.length === 0 && <p>No revision history is available.</p>}
-          {history.map(item => <button key={item.revision} type="button"
-            disabled={dirty || busy || item.revision === saved?.revision}
-            onClick={() => stageRevision(item.revision)}>
-            <span>{simple ? "Version" : "Revision"} {item.revision}{item.revision === saved?.revision ? " · Current" : ""} — {item.title}</span>
-            <span>{new Date(item.updatedAt).toLocaleString()}</span>
-          </button>)}
-        </div>}
-        {dirty && <p className="muted">Save or discard the current draft before using document tools.</p>}
       </div>}
       <div className="document-content">
         <div className="document-title-row">

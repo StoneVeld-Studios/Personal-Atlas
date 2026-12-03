@@ -33,3 +33,45 @@ test("Gateway and Page editor module graph imports and renders", async () => {
     await vite.close();
   }
 });
+
+test("floating Tools renders all categories and protects draft-sensitive actions", async () => {
+  const vite = await createServer({
+    server: { middlewareMode: true, hmr: false, watch: null },
+    appType: "custom",
+  });
+  try {
+    const { default: PageTools } = await vite.ssrLoadModule("/src/PageTools.tsx");
+    const noop = () => {};
+    const base = {
+      panelRef: null, simple: true, busy: false, dirty: false, ready: true,
+      savedRevision: 2,
+      history: [
+        { revision: 2, title: "Example page", updatedAt: "2026-12-03T12:00:00Z" },
+        { revision: 1, title: "Earlier title", updatedAt: "2026-12-02T12:00:00Z" },
+      ],
+      onSection: noop, onClose: noop, onHistory: noop, onRevision: noop,
+      onBackup: noop, onImport: noop, onExport: noop,
+    };
+    const render = (section, changes = {}) =>
+      renderToStaticMarkup(React.createElement(PageTools, { ...base, section, ...changes }));
+    const history = render("history");
+    assert.match(history, /class="notebook-panel page-tools-panel"/);
+    assert.match(history, /aria-current="true" disabled=""/);
+    assert.match(history, /Earlier title/);
+    assert.match(history, /Older versions open as drafts/);
+    assert.match(render("history", { savedRevision: null }), /Save a page to see its versions/);
+    assert.match(render("backup"), /<button class="tool-action" type="button">Create backup/);
+    assert.match(render("backup", { dirty: true }), /<button class="tool-action" type="button" disabled="">Create backup/);
+    const files = render("files", { simple: false });
+    assert.match(files, /type="button">Import Markdown/);
+    assert.match(files, /type="button">Export Markdown/);
+    const newPage = render("files", { savedRevision: null, simple: false });
+    assert.match(newPage, /type="button">Import Markdown/);
+    assert.match(newPage, /type="button" disabled="">Export Markdown/);
+    const dirty = render("files", { dirty: true, simple: false });
+    assert.match(dirty, /type="button" disabled="">Import Markdown/);
+    assert.match(dirty, /type="button" disabled="">Export Markdown/);
+  } finally {
+    await vite.close();
+  }
+});
