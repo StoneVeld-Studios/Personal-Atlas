@@ -3,9 +3,10 @@ import Markdown from "react-markdown";
 import PageTools, { type ToolSection } from "./PageTools";
 import { decidePageIntent, type PageIntent } from "./horizonModel";
 import { formatMarkdown, type Format } from "./formatMarkdown";
+import { fontSizes, formatFontSize, selectedFontSize, type FontSize } from "./fontSize";
 import { filterPages, notebookCards, type NotebookFilter } from "./notebooks";
 import { insertSymbol, searchSymbols, symbolCategories, type SymbolCategory } from "./symbols";
-import { defaultPreferences, textSizes, textTones, type Preferences, type WorkspaceLevel } from "./workspace";
+import { defaultPreferences, textTones, type Preferences, type WorkspaceLevel } from "./workspace";
 import { pageFacts, connectionRoutes } from "./connectionsModel";
 import { useConnections } from "./useConnections";
 import { ConnectionRoutes } from "./Connections";
@@ -38,6 +39,9 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const editor = useRef<HTMLTextAreaElement>(null);
   const [discardPrompt, setDiscardPrompt] = useState(false);
   const [formatOpen, setFormatOpen] = useState(false);
+  const [fontFeedback, setFontFeedback] = useState("");
+  const [currentFontSize, setCurrentFontSize] = useState<FontSize | undefined>();
+  const fontRange = useRef({ start: 0, end: 0 });
   const [routesOpen, setRoutesOpen] = useState(false);
   const routePanel = useRef<HTMLElement>(null);
   const routeButton = useRef<HTMLButtonElement>(null);
@@ -520,6 +524,36 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     });
   }
 
+  function toggleFormat() {
+    const field = editor.current;
+    if (field) {
+      fontRange.current = { start: field.selectionStart, end: field.selectionEnd };
+      setCurrentFontSize(selectedFontSize(body, field.selectionStart, field.selectionEnd));
+    }
+    setFontFeedback("");
+    setFormatOpen(value => !value);
+    setSymbolsOpen(false);
+    setLinksOpen(false);
+  }
+
+  function applyFontSize(size: FontSize | "default") {
+    const field = editor.current;
+    if (!field || busy || !ready) return;
+    const { start, end } = fontRange.current;
+    const result = formatFontSize(body, start, end, size);
+    if (!result.ok) { setFontFeedback(result.message); return; }
+    setBody(result.selection.body);
+    setFormatOpen(false);
+    setSymbolsOpen(false);
+    setNotice("Font size updated. Open Preview to see the result.");
+    window.requestAnimationFrame(() => {
+      if (editor.current === field) {
+        field.focus();
+        field.setSelectionRange(result.selection.start, result.selection.end);
+      }
+    });
+  }
+
   function toggleLinks() {
     if (linksOpen) { setLinksOpen(false); return; }
     const field = editor.current;
@@ -713,7 +747,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           <div className="writing-tools" role="group" aria-label="Writing tools">
             <button type="button" ref={symbolsButton} aria-expanded={formatOpen}
               aria-controls={formatOpen ? "format-picker" : undefined}
-              onClick={() => { setFormatOpen(value => !value); setSymbolsOpen(false); setLinksOpen(false); }}>Format ▾</button>
+              onClick={toggleFormat}>Format ▾</button>
             {mode === "write" && <>
               <button type="button" disabled={busy || !ready} onClick={() => format("heading")}>Heading</button>
               <button type="button" ref={linkButton} aria-expanded={linksOpen}
@@ -741,15 +775,20 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
               <button type="button" disabled={busy || !ready} aria-expanded={symbolsOpen} onClick={toggleSymbols}>😊 Symbols</button>
             </div>}
             <div className="format-options">
-              <label>Text size <select value={preferences.textSize} onChange={event => onPreferences({ textSize: event.target.value as Preferences["textSize"] })}>
-                {textSizes.map(size => <option key={size} value={size}>{size}%</option>)}
-              </select></label>
-              <label>Text colour <select value={preferences.textTone} onChange={event => onPreferences({ textTone: event.target.value as Preferences["textTone"] })}>
+              {mode === "write" && <label>Font size <select aria-label="Font size for selected text" value={currentFontSize ?? ""} disabled={busy || !ready}
+                onChange={event => { if (event.target.value) applyFontSize(event.target.value === "default" ? "default" : Number(event.target.value) as FontSize); }}>
+                <option value="" disabled>Choose size</option>
+                <option value="default">Default size</option>
+                {fontSizes.map(size => <option key={size} value={size}>{size} pt</option>)}
+              </select></label>}
+              <label>Page text colour <select value={preferences.textTone} onChange={event => onPreferences({ textTone: event.target.value as Preferences["textTone"] })}>
                 {textTones.map(tone => <option key={tone} value={tone}>{tone}</option>)}
               </select></label>
               <label><input type="checkbox" checked={preferences.preserveLines} onChange={event => onPreferences({ preserveLines: event.target.checked })} /> Keep line breaks in Preview (lyrics / poetry)</label>
             </div>
-            <p className="muted">Appearance changes your view, not the saved Markdown.</p>
+            {mode === "write" && <p className="muted">Highlight words, then choose a font size. See the result in Preview.</p>}
+            {fontFeedback && <p role="status" className="muted">{fontFeedback}</p>}
+            <p className="muted">Page colour and line breaks are view preferences. Workspace text size is in Settings.</p>
             {mode === "write" && symbolsOpen && <>
               <div className="symbol-picker-header">
                 <label htmlFor="symbol-search">Find a symbol</label>

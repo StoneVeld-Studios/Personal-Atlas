@@ -115,7 +115,7 @@ export default function App() {
         </label>)}
       </fieldset>
       <fieldset className="text-size-choices">
-        <legend>Text size</legend>
+        <legend>Workspace text size</legend>
         {textSizes.map(size => <label key={size} className="text-size-choice">
           <input type="radio" name="text-size" checked={preferences.textSize === size}
             onChange={() => setPreferences(previous => ({ ...previous, textSize: size }))} />

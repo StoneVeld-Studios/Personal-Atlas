@@ -170,3 +170,7 @@ Jump links retain the existing stable Markdown page ID format. The editor displa
 word count, outgoing links and saved backlinks; Explorer and Advanced include a
 directional Connections map with notebook and page filters. Existing pages and
 storage schema remain unchanged. Native visual acceptance is pending.
+
+#### Selected-text font sizing
+
+Format now applies document font sizes (8–72 pt) to highlighted words; restoring Default size removes an explicit size. Preview renders the saved formatting. Workspace percentage scaling remains under Gateway / Settings; page colour and lyric line handling are presentation preferences. Write mode remains Markdown source. Native acceptance is pending.

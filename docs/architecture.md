@@ -404,3 +404,7 @@ partial results. The Page footer counts outgoing draft links independently from
 saved backlinks. This is a local, centred route navigator rather than a global
 force-directed graph. No backend command, database migration or network service
 was added. Large collections may warrant a persisted incremental link index later.
+
+### Selected-text font size
+
+Formatting uses paired inline Markdown-compatible span tags with exact allowlisted numeric point sizes. A Remark transform converts only those pairs to inert span nodes with a computed rem size (12 pt = 1 rem); arbitrary HTML remains disabled. Source selection edits are validated by comparing parsed Markdown structure without sizing wrappers, rejecting edits that split syntax, code or block boundaries. Re-selecting a complete sized phrase replaces or removes its wrapper. The existing save, revision, backup and draft flows persist the formatting as ordinary document text; no database changes are needed. Word counting joins inline text runs within blocks so partial-word formatting does not inflate counts. Write mode shows source, Preview displays rendered sizes.

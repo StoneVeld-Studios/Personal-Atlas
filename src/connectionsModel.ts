@@ -14,6 +14,20 @@ function walk(node: MarkdownNode, visit: (node: MarkdownNode) => void): void {
   for (const child of node.children ?? []) walk(child, visit);
 }
 
+/** Count visible text in blocks, joining inline formatting runs so a word is
+ * still one word even when only part of it has a different font size. */
+function inlineText(node: MarkdownNode): string {
+  if (node.type === "text" || node.type === "inlineCode") return node.value ?? "";
+  if (node.type === "break") return " ";
+  return node.children?.map(inlineText).join("") ?? "";
+}
+function countWords(node: MarkdownNode): number {
+  const count = (text: string) => text.match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
+  if (node.type === "paragraph" || node.type === "heading") return count(inlineText(node));
+  if (node.type === "code") return count(node.value ?? "");
+  return node.children?.reduce((total, child) => total + countWords(child), 0) ?? 0;
+}
+
 export interface PageFacts { words: number; targets: number[]; unresolved: number; }
 
 /** Match the preview's CommonMark parser, including reference links; never scan code as links. */
@@ -26,12 +40,9 @@ export function pageFacts(body: string, pages: readonly DocumentSummary[]): Page
     }
   });
   const targets = new Set<number>();
-  let words = 0;
+  const words = countWords(root);
   let unresolved = 0;
   walk(root, node => {
-    if (["text", "inlineCode", "code"].includes(node.type) && node.value) {
-      words += node.value.match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
-    }
     const url = node.type === "link" ? node.url : node.type === "linkReference" ? definitions.get(node.identifier ?? "") : undefined;
     if (!url) return;
     const target = resolvePageLink(url, pages);
