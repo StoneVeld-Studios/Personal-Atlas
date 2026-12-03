@@ -287,20 +287,65 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .workspace-choices, .text-size-choices { padding: .5rem; margin: .2rem 0; }
 .workspace-choice { padding: .45rem .6rem; }
 
-/* Notebook tools add organisation without narrowing the document editor. */
-.notebook-panel { padding: .65rem; background: var(--surface); border: 1px solid #643c3e; border-radius: 6px; }
-.notebook-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+/* The library inspector floats over the writing surface only while requested.
+   Its independent scroll area prevents large notebooks from resizing the editor. */
+.document-toolbar { position: relative; gap: .4rem; padding-block: .25rem .4rem; }
+.page-editor-heading h1 { font-size: 1.55rem; margin: .1rem 0; }
+.page-panel { padding: clamp(.65rem, 1.5vw, 1.25rem); }
+.document-title-row input { padding: .45rem .65rem; }
+.document-content, .document-workspace { gap: .4rem; }
+.notebook-panel {
+  position: absolute; z-index: 20; top: calc(100% + .35rem); right: 0;
+  width: min(100%, 43rem); max-height: min(68vh, 32rem); overflow: auto;
+  padding: .65rem; background: #21191a; border: 1px solid #854942;
+  border-radius: 8px; box-shadow: 0 14px 36px #000a;
+}
+.notebook-heading, .notebook-actions, .notebook-inspect-heading {
+  display: flex; align-items: center; justify-content: space-between; gap: .4rem; flex-wrap: wrap;
+}
+.notebook-total, .notebook-count { font-size: .8em; color: var(--muted); }
 .notebook-panel p { font-size: .85rem; margin: .35rem 0; }
-.notebook-panel button, .notebook-filter-status button { font-size: .9rem; padding: .35rem .7rem; min-height: 36px; }
-.notebook-filters { display: flex; flex-wrap: wrap; gap: .35rem; max-height: 140px; overflow: auto; padding: .2rem; }
-.notebook-filters button[aria-pressed="true"] { border-color: var(--yellow); color: var(--yellow); background: #30291a; }
-.notebook-create { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-top: .6rem; }
-.notebook-create input { flex: 1 1 10rem; min-width: 0; max-width: 22rem; font: inherit; color: var(--text); background: var(--background); border: 1px solid var(--border); border-radius: 6px; padding: .45rem; }
+.notebook-panel button { min-height: 38px; }
+.notebook-browser { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .6rem; margin-top: .6rem; }
+.notebook-filters, .notebook-page-list {
+  display: flex; flex-direction: column; gap: .3rem; min-width: 0;
+  max-height: 15rem; overflow: auto; padding: .2rem;
+}
+.notebook-filters button, .notebook-page-list button {
+  display: flex; align-items: center; gap: .45rem; text-align: left;
+  width: 100%; min-width: 0; padding: .4rem .55rem; overflow-wrap: anywhere;
+}
+.notebook-card-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; }
+.notebook-mark { color: var(--red); flex: none; font-size: 1.15em; }
+.notebook-filters button[aria-pressed="true"], .notebook-page-list button[aria-current="page"] {
+  border-color: var(--yellow); color: var(--yellow); background: #30291a;
+}
+.notebook-inspect { padding: .5rem; min-width: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--background); }
+.notebook-inspect-heading { padding: 0 .2rem .35rem; border-bottom: 1px solid var(--border); }
+.notebook-inspect-heading .muted { font-size: .8em; }
+.notebook-page-list { margin-top: .3rem; }
+.notebook-page-list button > span:nth-child(2) { flex: 1; min-width: 0; }
+.notebook-page-mark { color: var(--red); flex: none; }
+.notebook-current { color: var(--green); font-size: .75em; }
+.notebook-inspect-actions { margin-top: .35rem; padding-top: .35rem; border-top: 1px solid var(--border); font-size: .85rem; }
+.notebook-create { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .5rem; }
+.notebook-create input { flex: 1 1 10rem; min-width: 0; font: inherit; color: var(--text); background: var(--background); border: 1px solid var(--border); border-radius: 6px; padding: .45rem; }
 .notebook-create input:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
-.notebook-filter-status { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; font-size: .85rem; color: var(--yellow); }
+@media (max-width: 850px) {
+  .notebook-browser { grid-template-columns: minmax(0, 1fr); }
+  .notebook-filters { max-height: 8rem; }
+}
+:root[data-text-size="150"] .notebook-browser, :root[data-text-size="200"] .notebook-browser {
+  grid-template-columns: minmax(0, 1fr);
+}
 
+/* One shared mode/formatting row with large, clearly labelled writing controls. */
+.editor-mode { position: relative; align-items: center; flex-wrap: wrap; }
+.editor-mode .writing-tools { margin-left: auto; gap: .25rem; }
+.editor-mode .writing-tools button { border-radius: 5px; background: var(--button); min-height: 44px; }
+.editor-mode .writing-tools button:hover { background: #352528; }
 /* Local Unicode picker: no dependency on host emoji overlays or services. */
-.symbol-picker { border: 1px solid #643c3e; border-radius: 6px; padding: .55rem; background: var(--surface); }
+.symbol-picker { position: absolute; z-index: 15; top: calc(100% + .3rem); right: 0; width: min(100%, 34rem); max-height: min(52vh, 25rem); overflow: auto; box-shadow: 0 12px 28px #000a; border: 1px solid #643c3e; border-radius: 6px; padding: .55rem; background: var(--surface); }
 .symbol-picker-header, .symbol-categories { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
 .symbol-picker-header input { flex: 1 1 12rem; width: auto; min-width: 0; max-width: 24rem; padding: .4rem; }
 .symbol-categories { margin-top: .45rem; }
@@ -313,3 +358,10 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   font-family: ui-monospace, monospace, "Noto Color Emoji", "Segoe UI Emoji", sans-serif;
 }
 .markdown-preview { font-family: system-ui, "Noto Color Emoji", "Segoe UI Emoji", sans-serif; }
+
+.symbol-grid button { font-family: "Noto Color Emoji", "Segoe UI Emoji", system-ui, sans-serif; line-height: 1.45; }
+.symbol-picker .symbol-categories button, .symbol-picker .symbol-picker-header button, .symbol-picker .symbol-grid button { border-radius: 5px; background: var(--button); }
+.symbol-picker .symbol-categories button[aria-pressed="true"] { background: #30291a; color: var(--yellow); border-color: var(--yellow); }
+
+.notebook-panel button:disabled, .document-toolbar button:disabled { opacity: .65; }
+.primary-action:disabled { background: #35402e; color: #b3c0aa; border-color: #495642; }

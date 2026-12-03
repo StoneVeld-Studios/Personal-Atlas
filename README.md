@@ -92,10 +92,11 @@ pending; the current app is a development preview.
 
 ## Personal notebooks
 
-Use **Page → Notebooks** to create a notebook, choose All pages or Loose
-pages, and filter the saved-page picker by notebook. Save a page first,
-select the desired notebook and choose **Move saved page to…**. Choosing
-Loose pages allows unfiling without deleting the page. Schema 4 preserves
+Use **Page → Notebooks** to open the floating notebook inspector. Select
+All pages, Loose pages or a notebook to see its page list. Use **New** to
+create a notebook. Save a page first, select the destination, and choose
+**Move current page here**. Loose pages allows unfiling without deleting
+the page. The quick saved-page picker always offers all saved pages. Schema 4 preserves
 all content, history and drafts, and stores notebook membership separately.
 Creating a page does not automatically assign it to a notebook. Notebook
 membership persists locally and is included in database backups.

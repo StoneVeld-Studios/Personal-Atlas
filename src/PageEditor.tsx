@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { formatMarkdown, type Format } from "./formatMarkdown";
-import { filterPages, type NotebookFilter } from "./notebooks";
+import { filterPages, notebookCards, type NotebookFilter } from "./notebooks";
 import { insertSymbol, searchSymbols, symbolCategories, type SymbolCategory } from "./symbols";
 import type { WorkspaceLevel } from "./workspace";
 import { importMarkdown } from "./markdownImport";
@@ -23,6 +23,7 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
   const [symbolCategory, setSymbolCategory] = useState<SymbolCategory>("All");
   const symbolsButton = useRef<HTMLButtonElement>(null);
   const symbolSearch = useRef<HTMLInputElement>(null);
+  const symbolPanel = useRef<HTMLElement>(null);
   const [items, setItems] = useState<DocumentSummary[]>([]);
   const [saved, setSaved] = useState<AtlasDocument | null>(null);
   const [title, setTitle] = useState("");
@@ -34,6 +35,9 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [notebooksOpen, setNotebooksOpen] = useState(false);
+  const [createNotebookOpen, setCreateNotebookOpen] = useState(false);
+  const notebookButton = useRef<HTMLButtonElement>(null);
+  const notebookPanel = useRef<HTMLElement>(null);
   const [notebooks, setNotebooks] = useState<Notebook[]>([]);
   const [notebooksLoaded, setNotebooksLoaded] = useState(false);
   const [notebookFilter, setNotebookFilter] = useState<NotebookFilter>("all");
@@ -52,7 +56,9 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
   const persisted = useRef<SaveRequest | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const dirty = title !== (saved?.title ?? "") || body !== (saved?.body ?? "");
-  const visiblePages = filterPages(items, notebookFilter);
+  const visiblePages = items;
+  const cards = notebookCards(items, notebooks);
+  const notebookPages = filterPages(items, notebookFilter);
   const activeNotebook = notebooks.find(notebook => notebook.id === notebookFilter);
   const targetNotebookId = notebookFilter === "loose" ? null : typeof notebookFilter === "number" ? notebookFilter : undefined;
   const request = (): SaveRequest => ({
@@ -79,6 +85,36 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
       document.removeEventListener("keydown", escape);
     };
   }, [pickerOpen]);
+
+  useEffect(() => {
+    if (!notebooksOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !notebookPanel.current?.contains(event.target) &&
+          !notebookButton.current?.contains(event.target)) setNotebooksOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setNotebooksOpen(false);
+        notebookButton.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [notebooksOpen]);
+
+  useEffect(() => {
+    if (!symbolsOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !symbolPanel.current?.contains(event.target) &&
+          !symbolsButton.current?.contains(event.target)) setSymbolsOpen(false);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [symbolsOpen]);
 
   function cancelTimer() {
     if (timer.current !== undefined) window.clearTimeout(timer.current);
@@ -200,6 +236,7 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
   function load(document: AtlasDocument | null) {
     setHistory(null);
     setSymbolsOpen(false);
+    setNotebooksOpen(false);
     setSaved(document);
     setTitle(document?.title ?? "");
     setBody(document?.body ?? "");
@@ -254,8 +291,12 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
   function toggleNotebooks() {
     if (notebooksOpen) { setNotebooksOpen(false); return; }
     setNotebooksOpen(true);
+    setCreateNotebookOpen(false);
+    setNotebookFilter(saved ? saved.notebookId ?? "loose" : "all");
+    setPickerOpen(false);
     setToolsOpen(false);
     setHistory(null);
+    window.requestAnimationFrame(() => notebookPanel.current?.querySelector<HTMLButtonElement>('[aria-label="Close notebooks"]')?.focus());
     void perform(refreshNotebooks);
   }
 
@@ -266,7 +307,8 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
       setNotebooks(previous => [...previous, created].sort((a, b) => a.name.localeCompare(b.name)));
       setNotebookFilter(created.id);
       setNotebookName("");
-      setNotice("Notebook created. Save a page, then move it here.");
+      setCreateNotebookOpen(false);
+      setNotice("Notebook created.");
     });
   }
 
@@ -370,10 +412,7 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
 
   return <section className="page-editor" aria-label="Local document editor">
     <div className="page-editor-heading">
-      <div>
-        <p className="eyebrow">{simple ? "YOUR WRITING" : "LOCAL WORKSPACE / MARKDOWN"}</p>
-        <h1 id="page-heading" tabIndex={-1}>Page</h1>
-      </div>
+      <h1 id="page-heading" tabIndex={-1}>Page</h1>
       <span className={dirty ? "draft-indicator" : "saved-indicator"}>
         {dirty ? "Unsaved changes" : saved ? "Saved locally" : "New document"}
       </span>
@@ -387,8 +426,8 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
             aria-label={saved ? `Open saved page (current: ${saved.title})` : "Open saved page"}
             aria-expanded={pickerOpen} aria-controls={pickerOpen ? "saved-page-options" : undefined}
             disabled={dirty || busy || !ready || visiblePages.length === 0}
-            onClick={() => setPickerOpen(value => !value)}>
-            <span>{saved?.title ?? (ready && visiblePages.length === 0 ? (notebookFilter === "all" ? "No saved pages yet" : "No pages in this view") : "Open saved page…")}</span>
+            onClick={() => { setNotebooksOpen(false); setPickerOpen(value => !value); }}>
+            <span>{saved?.title ?? (ready && visiblePages.length === 0 ? "No saved pages yet" : "Open saved page…")}</span>
             <span aria-hidden="true">▾</span>
           </button>
           {pickerOpen && <div className="saved-page-options" id="saved-page-options" role="group" aria-label="Saved pages">
@@ -405,9 +444,9 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
           // Refresh also reloads the current clean page so a stale saved
           // revision can reopen.
           if (!dirty && saved) load(await documents.get(saved.id));
-          if (notebooksOpen) await refreshNotebooks();
+          if (notebooksLoaded) await refreshNotebooks();
         })}>Refresh</button>
-        <button type="button" aria-expanded={notebooksOpen} aria-controls={notebooksOpen ? "notebook-panel" : undefined}
+        <button type="button" ref={notebookButton} aria-expanded={notebooksOpen} aria-controls={notebooksOpen ? "notebook-panel" : undefined}
           disabled={!ready || busy} onClick={toggleNotebooks}>Notebooks</button>
         <button type="button" aria-expanded={toolsOpen} aria-controls={toolsOpen ? "page-tools" : undefined}
           disabled={!ready || busy} onClick={() => { setToolsOpen(value => !value); setHistory(null); setNotebooksOpen(false); }}>Tools</button>
@@ -415,47 +454,60 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
           <button type="button" className="primary-action"
             disabled={busy || !ready || !dirty || !title.trim()} onClick={save}>Save page</button>
           <button type="button" className="discard-action" disabled={busy || !dirty} onClick={() => setDiscardPrompt(true)}>
-            {simple ? "Undo unsaved changes" : "Discard unsaved edits"}
+            {simple ? "Undo changes" : "Discard draft"}
           </button>
         </div>
+        {notebooksOpen && <section ref={notebookPanel} className="notebook-panel" id="notebook-panel" aria-label="Notebook inspector">
+          <div className="notebook-heading">
+            <strong>Notebooks <span className="notebook-total">{notebooks.length}</span></strong>
+            <div className="notebook-actions">
+              <button type="button" aria-expanded={createNotebookOpen} disabled={busy || dirty || !notebooksLoaded}
+                onClick={() => setCreateNotebookOpen(value => !value)}>＋ New</button>
+              <button type="button" aria-label="Close notebooks" onClick={() => { setNotebooksOpen(false); notebookButton.current?.focus(); }}>Close</button>
+            </div>
+          </div>
+          {createNotebookOpen && <form className="notebook-create" onSubmit={event => { event.preventDefault(); createNotebook(); }}>
+            <label className="visually-hidden" htmlFor="notebook-name">Notebook name</label>
+            <input autoFocus id="notebook-name" value={notebookName} maxLength={80} placeholder="Notebook name"
+              disabled={busy || dirty || !notebooksLoaded} onChange={event => setNotebookName(event.target.value)} />
+            <button type="submit" disabled={busy || dirty || !notebooksLoaded || !notebookName.trim()}>Create</button>
+          </form>}
+          {!notebooksLoaded && !busy && <button type="button" onClick={() => void perform(refreshNotebooks)}>Retry notebooks</button>}
+          <div className="notebook-browser">
+            <div className="notebook-filters" role="group" aria-label="Choose a notebook">
+              {cards.map(notebook =>
+                <button type="button" key={notebook.id} aria-pressed={notebookFilter === notebook.id} disabled={busy}
+                  onClick={() => setNotebookFilter(notebook.id)}>
+                  <span className="notebook-card-name"><span aria-hidden="true" className="notebook-mark">{notebook.id === "all" ? "▤" : notebook.id === "loose" ? "▱" : "▥"}</span>{notebook.name}</span>
+                  <span className="notebook-count">{notebook.count}</span>
+                </button>
+              )}
+            </div>
+            <div className="notebook-inspect">
+              <div className="notebook-inspect-heading">
+                <strong>{notebookFilter === "all" ? "All pages" : notebookFilter === "loose" ? "Loose pages" : activeNotebook?.name ?? "Notebook"}</strong>
+                <span className="muted">{notebookPages.length} {notebookPages.length === 1 ? "page" : "pages"}</span>
+              </div>
+              <div className="notebook-page-list" role="group" aria-label="Pages in selected notebook">
+                {notebookPages.length === 0 && <p className="muted">No pages yet.</p>}
+                {notebookPages.map(item => <button type="button" key={item.id}
+                  aria-current={saved?.id === item.id ? "page" : undefined}
+                  disabled={busy || dirty || !ready} onClick={() => open(item.id)}>
+                  <span aria-hidden="true" className="notebook-page-mark">▤</span>
+                  <span>{item.title}</span>
+                  {saved?.id === item.id && <span className="notebook-current">Open</span>}
+                </button>)}
+              </div>
+              {targetNotebookId !== undefined && saved && <div className="notebook-inspect-actions">
+                {saved.notebookId === targetNotebookId
+                  ? <span className="saved-indicator">Current page is here</span>
+                  : <button type="button" disabled={dirty || busy} onClick={movePage}>Move current page here</button>}
+              </div>}
+              {dirty && <p className="muted">Save or undo changes to open or move pages.</p>}
+            </div>
+          </div>
+        </section>}
       </div>
-      {notebooksOpen && <section className="notebook-panel" id="notebook-panel" aria-label="Personal notebooks">
-        <div className="notebook-heading">
-          <strong>My notebooks</strong>
-          <button type="button" onClick={() => setNotebooksOpen(false)}>Close notebooks</button>
-        </div>
-        <p className="muted">Choose a notebook to find its pages. Loose pages are not in a notebook yet.</p>
-        {!notebooksLoaded && !busy && <button type="button" onClick={() => void perform(refreshNotebooks)}>Retry notebooks</button>}
-        <div className="notebook-filters" role="group" aria-label="Filter saved pages">
-          <button type="button" aria-pressed={notebookFilter === "all"} disabled={busy} onClick={() => { setNotebookFilter("all"); setPickerOpen(false); }}>All pages ({items.length})</button>
-          <button type="button" aria-pressed={notebookFilter === "loose"} disabled={busy} onClick={() => { setNotebookFilter("loose"); setPickerOpen(false); }}>Loose pages ({filterPages(items, "loose").length})</button>
-          {notebooks.map(notebook => <button type="button" key={notebook.id}
-            aria-pressed={notebookFilter === notebook.id} disabled={busy}
-            onClick={() => { setNotebookFilter(notebook.id); setPickerOpen(false); }}>
-            {notebook.name} ({filterPages(items, notebook.id).length})
-          </button>)}
-        </div>
-        <div className="notebook-create">
-          <label htmlFor="notebook-name">New notebook</label>
-          <input id="notebook-name" value={notebookName} maxLength={80} placeholder="e.g. My stories"
-            disabled={busy || dirty || !notebooksLoaded} onChange={event => setNotebookName(event.target.value)} />
-          <button type="button" disabled={busy || dirty || !notebooksLoaded || !notebookName.trim()}
-            onClick={createNotebook}>Create notebook</button>
-        </div>
-        <p className="muted">
-          {saved ? `Open page: ${saved.notebookId === null ? "Loose pages" : notebooks.find(item => item.id === saved.notebookId)?.name ?? "Notebook"}`
-            : "New pages start in Loose pages. Save a page before moving it."}
-        </p>
-        {targetNotebookId !== undefined && saved && saved.notebookId === targetNotebookId && <p className="saved-indicator">This page is already here.</p>}
-        {targetNotebookId !== undefined && saved?.notebookId !== targetNotebookId && <button type="button" className="primary-action"
-          disabled={!saved || dirty || busy || saved.notebookId === targetNotebookId}
-          onClick={movePage}>Move saved page to {targetNotebookId === null ? "Loose pages" : activeNotebook?.name ?? "this notebook"}</button>}
-        {dirty && <p className="muted">Save or undo your changes before moving a page.</p>}
-      </section>}
-      {notebookFilter !== "all" && !notebooksOpen && <div className="notebook-filter-status">
-        <span>Showing: {notebookFilter === "loose" ? "Loose pages" : activeNotebook?.name ?? "Notebook"}</span>
-        <button type="button" onClick={() => { setNotebookFilter("all"); setPickerOpen(false); }}>Show all pages</button>
-      </div>}
       {discardPrompt && dirty && <div className="discard-confirmation" role="alert">
         <p>Undo all changes since your last save? This removes your current unsaved draft.</p>
         <div className="page-tools-actions">
@@ -507,9 +559,7 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
         <div className="editor-mode" role="group" aria-label="Editor mode">
           <button type="button" aria-pressed={mode === "write"} onClick={() => setMode("write")}>Write</button>
           <button type="button" aria-pressed={mode === "preview"} onClick={() => { setSymbolsOpen(false); setMode("preview"); }}>Preview</button>
-        </div>
-        {mode === "write" ? <>
-          <div className="writing-tools" role="group" aria-label="Writing tools">
+          {mode === "write" && <div className="writing-tools" role="group" aria-label="Writing tools">
             {simple && <>
             <button type="button" disabled={busy || !ready} onClick={() => format("bold")}><strong>Bold</strong></button>
             <button type="button" disabled={busy || !ready} onClick={() => format("italic")}><em>Italic</em></button>
@@ -519,8 +569,8 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
             <button type="button" ref={symbolsButton} aria-expanded={symbolsOpen}
               aria-controls={symbolsOpen ? "symbol-picker" : undefined}
               disabled={busy || !ready} onClick={toggleSymbols}>😊 Symbols</button>
-          </div>
-          {symbolsOpen && <section id="symbol-picker" className="symbol-picker" aria-label="Emoji and symbols"
+          </div>}
+          {mode === "write" && symbolsOpen && <section ref={symbolPanel} id="symbol-picker" className="symbol-picker" aria-label="Emoji and symbols"
             onKeyDown={event => {
               if (event.key === "Escape") {
                 event.preventDefault();
@@ -543,8 +593,9 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
                 disabled={busy} aria-label={entry.name} title={entry.name} onClick={() => addSymbol(entry.character)}>{entry.character}</button>)}
             </div>
             {searchSymbols(symbolQuery, symbolCategory).length === 0 && <p className="muted">No matches. Try another word or category.</p>}
-            <p className="muted">Choose a symbol to insert it at the cursor, after any selected text.</p>
           </section>}
+        </div>
+        {mode === "write" ? <>
           <label className="visually-hidden" htmlFor="document-body">{simple ? "Write your page" : "Markdown source"}</label>
           <textarea ref={editor} id="document-body" value={body} disabled={busy || !ready}
             onChange={event => setBody(event.target.value)} spellCheck={simple}

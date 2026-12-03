@@ -283,3 +283,21 @@ pages into it, and the resulting counts (two total, zero loose, two in the
 notebook) were observed. Restart persistence and backup verification remain
 separate acceptance checks. An already-filed page now displays a clear
 status instead of a disabled redundant move action.
+
+## Compact notebook inspector and writing layout
+
+The Page toolbar now opens a floating notebook inspector with collection
+cards and a direct list of the selected collection's pages. Counts are
+calculated from the current page summaries, including immediate membership
+updates. The quick page picker always lists all saved pages independently
+of the inspector selection. On opening the inspector, an existing page's
+notebook is selected. Creation controls are disclosed only when needed;
+move remains explicit and is disabled while a draft is unsaved. No new
+storage operations, migrations, rename or deletion controls are introduced.
+
+Write/Preview and formatting tools share one row; the Symbols picker is
+also floating. Panels have bounded scrolling, keyboard dismissal and a
+stacked layout at narrow widths or larger text sizes. This uses ordinary
+buttons with accessible disclosure state instead of custom menu semantics.
+Live layout and assistive-technology verification remain pending. The
+prior live symbol insertion and save were observed in the Linux desktop.
