@@ -75,3 +75,17 @@ No source file or prior export is overwritten.
 Backups are local and unencrypted. Keep a copy on separate trusted storage.
 The in-place database restore workflow is not implemented: retain the original
 database and use a separate recovery copy instead. No installer is published.
+
+## Atlas 10+ workspace
+
+Gateway offers **Essential**, **Explorer** and **Advanced** workspace levels.
+Essential starts with Horizon and Page; Explorer adds Connections; Advanced
+shows all five sections. Choose any level and a text size from 100–200%.
+These are local presentation preferences, not age gates or security settings.
+All levels share the same saved pages. Essential and Explorer offer simple
+writing-format buttons and approachable tool labels. All levels ask before
+discarding unsaved changes. No age or personal profile is collected.
+
+The internal Atlas 10+ usability standard is documented in
+`docs/architecture.md`. Live usability and accessibility acceptance remain
+pending; the current app is a development preview.

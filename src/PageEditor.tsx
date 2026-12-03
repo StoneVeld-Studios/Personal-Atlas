@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
+import { formatMarkdown, type Format } from "./formatMarkdown";
+import type { WorkspaceLevel } from "./workspace";
 import { importMarkdown } from "./markdownImport";
 import { previewOptions } from "./markdownPreview";
 import { documents, errorMessage, type AtlasDocument, type DocumentSummary, type RevisionSummary, type SaveRequest } from "./documents";
@@ -10,7 +12,10 @@ function sameDraft(a: SaveRequest | null, b: SaveRequest | null): boolean {
 }
 
 /** Explicit document saves and independent, serialized local draft checkpoints. */
-export default function PageEditor() {
+export default function PageEditor({ level }: { level: WorkspaceLevel }) {
+  const simple = level !== "Advanced";
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const [discardPrompt, setDiscardPrompt] = useState(false);
   const [items, setItems] = useState<DocumentSummary[]>([]);
   const [saved, setSaved] = useState<AtlasDocument | null>(null);
   const [title, setTitle] = useState("");
@@ -119,6 +124,7 @@ export default function PageEditor() {
     if (locked.current) return;
     locked.current = true;
     setPickerOpen(false);
+    setDiscardPrompt(false);
     cancelTimer();
     setBusy(true);
     setError("");
@@ -244,7 +250,7 @@ export default function PageEditor() {
       setMode("preview");
       setHistory(null);
       setToolsOpen(false);
-      setNotice(`Revision ${revision} loaded as a draft. Save page to restore it as a new revision.`);
+      setNotice(simple ? "Earlier version opened. Save page to keep this version again." : `Revision ${revision} loaded as a draft. Save page to restore it as a new revision.`);
     });
   }
 
@@ -261,6 +267,19 @@ export default function PageEditor() {
     });
   }
 
+  function format(format: Format) {
+    const field = editor.current;
+    if (!field || busy || !ready) return;
+    const result = formatMarkdown(body, field.selectionStart, field.selectionEnd, format);
+    setBody(result.body);
+    window.requestAnimationFrame(() => {
+      if (editor.current === field) {
+        field.focus();
+        field.setSelectionRange(result.start, result.end);
+      }
+    });
+  }
+
   function discard() {
     void perform(async () => {
       await checkpoint(null);
@@ -274,8 +293,8 @@ export default function PageEditor() {
   return <section className="page-editor" aria-label="Local document editor">
     <div className="page-editor-heading">
       <div>
-        <p className="eyebrow">LOCAL WORKSPACE / MARKDOWN</p>
-        <h1>Page</h1>
+        <p className="eyebrow">{simple ? "YOUR WRITING" : "LOCAL WORKSPACE / MARKDOWN"}</p>
+        <h1 id="page-heading" tabIndex={-1}>Page</h1>
       </div>
       <span className={dirty ? "draft-indicator" : "saved-indicator"}>
         {dirty ? "Unsaved changes" : saved ? "Saved locally" : "New document"}
@@ -314,19 +333,26 @@ export default function PageEditor() {
         <div className="editor-actions">
           <button type="button" className="primary-action"
             disabled={busy || !ready || !dirty || !title.trim()} onClick={save}>Save page</button>
-          <button type="button" className="discard-action" disabled={busy || !dirty} onClick={discard}>
-            Discard unsaved edits
+          <button type="button" className="discard-action" disabled={busy || !dirty} onClick={() => setDiscardPrompt(true)}>
+            {simple ? "Undo unsaved changes" : "Discard unsaved edits"}
           </button>
         </div>
       </div>
+      {discardPrompt && dirty && <div className="discard-confirmation" role="alert">
+        <p>Undo all changes since your last save? This removes your current unsaved draft.</p>
+        <div className="page-tools-actions">
+          <button type="button" autoFocus onClick={() => setDiscardPrompt(false)}>Keep writing</button>
+          <button type="button" className="discard-action" disabled={busy} onClick={discard}>Yes, undo changes</button>
+        </div>
+      </div>}
       {toolsOpen && <div className="page-tools" id="page-tools" aria-label="Document protection and files">
         <div className="page-tools-actions">
-          <button type="button" disabled={!saved || dirty || busy} onClick={showHistory}>Revision history</button>
+          <button type="button" disabled={!saved || dirty || busy} onClick={showHistory}>{simple ? "Past versions" : "Revision history"}</button>
           <button type="button" disabled={busy || dirty} onClick={() => void perform(async () => {
             const path = await documents.backup();
-            setNotice(`Verified database backup: ${path}`);
+            setNotice(simple ? `Backup saved: ${path}` : `Verified database backup: ${path}`);
           })}>Create backup</button>
-          <button type="button" disabled={busy || dirty} onClick={() => importInput.current?.click()}>Import Markdown</button>
+          <button type="button" disabled={busy || dirty} onClick={() => importInput.current?.click()}>{simple ? "Open a text file (.md)" : "Import Markdown"}</button>
           <input ref={importInput} type="file" accept=".md,.markdown" hidden onChange={event => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
@@ -338,7 +364,7 @@ export default function PageEditor() {
               const path = await documents.exportMarkdown(saved.id, saved.revision);
               setNotice(`Markdown exported: ${path}`);
             });
-          }}>Export Markdown</button>
+          }}>{simple ? "Save a text file (.md)" : "Export Markdown"}</button>
           <button type="button" onClick={() => { setToolsOpen(false); setHistory(null); }}>Close tools</button>
         </div>
         {history && <div className="revision-list" aria-label="Saved revisions">
@@ -347,7 +373,7 @@ export default function PageEditor() {
           {history.map(item => <button key={item.revision} type="button"
             disabled={dirty || busy || item.revision === saved?.revision}
             onClick={() => stageRevision(item.revision)}>
-            <span>Revision {item.revision}{item.revision === saved?.revision ? " · Current" : ""} — {item.title}</span>
+            <span>{simple ? "Version" : "Revision"} {item.revision}{item.revision === saved?.revision ? " · Current" : ""} — {item.title}</span>
             <span>{new Date(item.updatedAt).toLocaleString()}</span>
           </button>)}
         </div>}
@@ -365,17 +391,25 @@ export default function PageEditor() {
           <button type="button" aria-pressed={mode === "preview"} onClick={() => setMode("preview")}>Preview</button>
         </div>
         {mode === "write" ? <>
-          <label className="visually-hidden" htmlFor="document-body">Markdown source</label>
-          <textarea id="document-body" value={body} disabled={busy || !ready}
-            onChange={event => setBody(event.target.value)} spellCheck={false}
-            placeholder={"# Start writing\n\nYour page stays on this device."} />
+          {simple && <div className="writing-tools" role="group" aria-label="Format your writing">
+            <button type="button" disabled={busy || !ready} onClick={() => format("bold")}><strong>Bold</strong></button>
+            <button type="button" disabled={busy || !ready} onClick={() => format("italic")}><em>Italic</em></button>
+            <button type="button" disabled={busy || !ready} onClick={() => format("heading")}>Heading</button>
+            <button type="button" disabled={busy || !ready} onClick={() => format("list")}>List</button>
+          </div>}
+          <label className="visually-hidden" htmlFor="document-body">{simple ? "Write your page" : "Markdown source"}</label>
+          <textarea ref={editor} id="document-body" value={body} disabled={busy || !ready}
+            onChange={event => setBody(event.target.value)} spellCheck={simple}
+            placeholder={simple ? "Start writing here. This is your space." : "# Start writing\n\nYour page stays on this device."} />
         </> : <div className="markdown-preview" aria-label="Rendered Markdown">
           {body.trim() ? <Markdown {...previewOptions}>{body}</Markdown>
             : <p className="muted">Nothing to preview yet.</p>}
         </div>}
         <div className="editor-status" aria-live="polite">
-        {dirty && recoveryStatus === "pending" && <p role="status" className="muted">Checkpointing draft… wait before closing.</p>}
-        {dirty && recoveryStatus === "saved" && <p role="status" className="saved-indicator">Draft recovery ready. Save page to commit a revision.</p>}
+        {simple && dirty && !title.trim() && <p className="muted">Give your page a title before saving.</p>}
+        {simple && dirty && <p className="muted">Save or undo your changes before opening another page.</p>}
+        {dirty && recoveryStatus === "pending" && <p role="status" className="muted">{simple ? "Keeping your changes safe… wait before closing." : "Checkpointing draft… wait before closing."}</p>}
+        {dirty && recoveryStatus === "saved" && <p role="status" className="saved-indicator">{simple ? "Draft recovery ready. Save page to keep this version." : "Draft recovery ready. Save page to commit a revision."}</p>}
         {recoveryStatus === "failed" && <div role="alert" className="editor-error">
           <p>Recovery not confirmed: {recoveryError}</p>
           <button type="button" disabled={busy} onClick={() => setRecoveryRetry(value => value + 1)}>Retry recovery</button>

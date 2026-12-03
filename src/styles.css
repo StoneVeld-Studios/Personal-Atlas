@@ -228,3 +228,61 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .revision-list { display: flex; flex-direction: column; gap: .35rem; max-height: 180px; overflow: auto; margin-top: .4rem; }
 .revision-list button { display: flex; gap: .7rem; justify-content: space-between; flex-wrap: wrap; text-align: left; font-size: .85rem; overflow-wrap: anywhere; }
 .editor-status { overflow-wrap: anywhere; }
+
+/* Accessibility preferences scale text and switch to a stacked layout at large sizes. */
+:root[data-text-size="125"] { font-size: 125%; }
+:root[data-text-size="150"] { font-size: 150%; }
+:root[data-text-size="200"] { font-size: 200%; }
+.workspace-choices, .text-size-choices {
+  min-width: 0; width: 100%; border: 1px solid var(--border); border-radius: 8px;
+  padding: .7rem; margin: .45rem 0; display: flex; flex-wrap: wrap; gap: .5rem;
+}
+.workspace-choices legend, .text-size-choices legend { color: var(--yellow); padding: 0 .25rem; }
+.workspace-choice {
+  flex: 1 1 100%; display: flex; align-items: flex-start; gap: .6rem;
+  padding: .65rem; border: 1px solid var(--border); border-radius: 6px; cursor: pointer;
+}
+.workspace-choice:has(input:checked), .text-size-choice:has(input:checked) {
+  border-color: var(--yellow); background: #30291a;
+}
+.workspace-choice input, .text-size-choice input { accent-color: var(--yellow); flex: 0 0 auto; margin-top: .3em; }
+.workspace-choice small { display: block; color: var(--muted); font-size: .85em; }
+.text-size-choice { display: flex; align-items: center; gap: .3rem; padding: .3rem .5rem; border: 1px solid var(--border); border-radius: 6px; min-height: 44px; cursor: pointer; }
+.gateway-note { font-size: .9em; }
+.workspace-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.workspace-level { color: var(--yellow); font-size: .85em; }
+.workspace header { flex-wrap: wrap; }
+.horizon-start { max-width: 45rem; margin-top: 1.5rem; padding: 1.2rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.horizon-start h2 { margin-top: 0; font-size: 1.2rem; }
+.writing-tools { display: flex; flex-wrap: wrap; gap: .35rem; }
+.writing-tools button { font-size: .85rem; padding: .3rem .7rem; min-height: 44px; }
+.discard-confirmation { padding: .6rem; background: #2a1919; border: 1px solid var(--red); border-radius: 6px; }
+.discard-confirmation p { margin: 0 0 .4rem; }
+:root[data-text-size="150"] .workspace, :root[data-text-size="200"] .workspace {
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr);
+}
+:root[data-text-size="150"] .workspace nav, :root[data-text-size="200"] .workspace nav {
+  flex-direction: row; flex-wrap: wrap; border-right: none; border-bottom: 1px solid var(--border);
+}
+:root[data-text-size="150"] .page-panel, :root[data-text-size="200"] .page-panel,
+:root[data-text-size="150"] .document-workspace, :root[data-text-size="200"] .document-workspace {
+  display: block;
+}
+:root[data-text-size="150"] .document-content, :root[data-text-size="200"] .document-content { margin-top: .55rem; }
+:root[data-text-size="150"] .document-content textarea, :root[data-text-size="200"] .document-content textarea,
+:root[data-text-size="150"] .document-content .markdown-preview, :root[data-text-size="200"] .document-content .markdown-preview {
+  flex: none; height: 40vh;
+}
+
+:root[data-text-size="150"] .workspace nav, :root[data-text-size="200"] .workspace nav {
+  max-height: 25vh; overflow: auto;
+}
+.workspace-choice:focus-within, .text-size-choice:focus-within { outline: 2px solid var(--yellow); outline-offset: 2px; }
+
+/* Keep the Gateway choices comfortably visible in the normal desktop window.
+   Larger text and short windows scroll naturally instead of clipping. */
+.gateway { padding: clamp(1rem, 3vh, 2rem) 1.5rem; gap: .25rem; }
+.gateway > p { margin: .25rem 0; }
+.gateway h1 { margin: .15rem 0 .5rem; }
+.workspace-choices, .text-size-choices { padding: .5rem; margin: .2rem 0; }
+.workspace-choice { padding: .45rem .6rem; }

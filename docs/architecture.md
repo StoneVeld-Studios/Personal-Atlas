@@ -162,3 +162,61 @@ Check that both revisions remain. Export the saved Markdown, import it as a
 new draft, compare text and save only if desired. Test on Linux and Windows.
 A separate backup restore test must preserve history and draft. No production
 release or destructive full-database restore is approved.
+
+## Atlas 10+ usability standard (internal product standard)
+
+Approved 3 December 2026. Atlas is intended to be approachable from roughly
+age ten onward without infantilising adults. This is an internal engineering
+and design standard, not a certification, legal-compliance determination or
+claim that all children can use every feature independently.
+
+### Presentation levels and safety
+
+1. Essential (default): Horizon and Page; plain-language labels, writing,
+   reading and document protection. Drawing, notebooks and personal
+   organisation are roadmap features.
+2. Explorer: Essential plus Connections. Reveal more functionality as it
+   becomes available, without exposing unfinished actions as functional.
+3. Advanced: all workspace sections, technical terminology and the eventual
+   Workshop/Command Centre. Native permissions and worker contracts remain
+   independently enforced. A presentation preference is never a security
+   boundary, parental control or authorization to run a script.
+
+Gateway lets the user change levels and text size (100, 125, 150, 200 percent)
+without changing documents, storage formats or native capabilities. Only these
+non-sensitive preferences are stored locally in the webview. No date of
+birth, age estimation, tracking, account registration or telemetry is introduced.
+Switching workspace levels must not discard drafts. The original colour theme
+is retained. Easy formatting inserts Markdown source; Preview renders it.
+Undoing unsaved edits requires explicit confirmation.
+
+### Acceptance protocol for every user-facing feature
+
+- Use plain-language labels, visible focus indicators, predictable navigation,
+  readable contrast, labelled inputs and meaningful status messages. Do not
+  rely exclusively on colour. Give frequently used controls generous targets.
+- Test keyboard-only navigation, screen-reader names/status, reduced motion,
+  100/200 percent text, normal and minimum window sizes, and Linux/Windows.
+  No hidden or clipped essential controls. WCAG 2.2 AA is the accessibility
+  target; a formal audit and native-device verification remain pending.
+- Test a fictional/example workspace with age-appropriate instructions. With
+  appropriate guardian permission and child assent, invite representative
+  users to complete tasks without coaching: create a page, write, format,
+  save, reopen, find an earlier version, recover from a mistake, and explain
+  where their work is stored. Observe confusion and revise the interface.
+  Do not collect children's actual diaries, identity, location or sensitive
+  content. Benchmark additional creative tasks when those features exist.
+- Prioritize creative agency, privacy, clear undo and safe recovery. No ads,
+  engagement streaks, manipulative prompts, unnecessary permissions or public
+  sharing. If online features are proposed, conduct a separate child-safety
+  and privacy review, including applicable legal obligations, before release.
+- Record user-tested acceptance separately from automated tests. The 10+
+  standard does not authorize child-facing automation, unrestricted commands,
+  network access or third-party sharing.
+
+Design references:
+- UK ICO Age-Appropriate Design Code (design reference, not a determination of
+  applicable South African law): https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/age-appropriate-design-a-code-of-practice-for-online-services/
+- W3C WCAG 2.2: https://www.w3.org/TR/WCAG22/
+- W3C cognitive accessibility guidance: https://www.w3.org/WAI/WCAG2/supplemental/
+- UNICEF RITEC Design Toolbox: https://www.unicef.org/childrightsandbusiness/workstreams/responsible-technology/online-gaming/ritec-design-toolbox
