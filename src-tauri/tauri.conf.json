@@ -10,7 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "label": "main", "title": "Personal Atlas", "width": 1100, "height": 720, "minWidth": 640, "minHeight": 480 }],
+    "windows": [{ "label": "main", "title": "Personal Atlas", "width": 1200, "height": 620, "minWidth": 640, "minHeight": 420, "center": true, "resizable": true, "preventOverflow": true, "theme": "Dark" }],
     "security": {
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-src 'none'; connect-src 'self'",
       "capabilities": ["atlas-shell"]
