@@ -108,3 +108,22 @@ backup/restore remain unverified or unimplemented; this is not a release.
 - A process exit before the recovery status confirms success may lose the
   most recent unsaved keystrokes. No full database backup or revision history
   is implemented yet.
+
+### Linux acceptance — 3 December 2026
+
+- Leon verified the revised red-accented, expanded editor and toolbar. After a
+  saved-page selection stalled on Linux, commit fd1a54f replaced the native
+  select with an in-webview page picker and bounded read-only waits. Leon
+  subsequently reopened the existing page and verified its Markdown preview.
+- Leon reported the manual draft recovery test successful. His follow-up
+  screenshot showed the added test sentence present in the original document
+  after reopening, with the saved-local status. This is user-reported
+  recovery acceptance, not a forced-process-termination test.
+- GitHub Actions run 47124205704 passed both Linux and Windows native
+  compilation, document persistence/recovery tests, frontend tests and
+  trusted-worker tests.
+  https://github.com/StoneVeld-Studios/Personal-Atlas/actions/runs/47124205704
+- Remaining release gates: Windows GUI acceptance, forced-exit recovery and
+  manual conflict checks, verified database backup/restore and historical undo,
+  Cargo lockfile review before packaging, and the trusted worker integration.
+  Mission 002 remains a development preview.
