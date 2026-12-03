@@ -15,7 +15,7 @@ test("startup shell is visible without relying on React or stylesheet imports", 
 
 test("Gateway and Page editor module graph imports and renders", async () => {
   const vite = await createServer({
-    server: { middlewareMode: true, hmr: false, watch: null },
+    server: { middlewareMode: true, hmr: false, watch: null, ws: false },
     appType: "custom",
   });
   try {
@@ -36,7 +36,7 @@ test("Gateway and Page editor module graph imports and renders", async () => {
 
 test("floating Tools renders all categories and protects draft-sensitive actions", async () => {
   const vite = await createServer({
-    server: { middlewareMode: true, hmr: false, watch: null },
+    server: { middlewareMode: true, hmr: false, watch: null, ws: false },
     appType: "custom",
   });
   try {
@@ -71,6 +71,33 @@ test("floating Tools renders all categories and protects draft-sensitive actions
     const dirty = render("files", { dirty: true, simple: false });
     assert.match(dirty, /type="button" disabled="">Import Markdown/);
     assert.match(dirty, /type="button" disabled="">Export Markdown/);
+  } finally {
+    await vite.close();
+  }
+});
+
+test("Horizon renders real notebook and recent-page metadata and truthful empty states", async () => {
+  const vite = await createServer({
+    server: { middlewareMode: true, hmr: false, watch: null, ws: false }, appType: "custom",
+  });
+  try {
+    const { HorizonView } = await vite.ssrLoadModule("/src/Horizon.tsx");
+    const base = { onWrite() {}, onNavigate() {}, onRefresh() {}, loading: false, error: "" };
+    const render = snapshot => renderToStaticMarkup(React.createElement(HorizonView, { ...base, snapshot }));
+    const populated = render({
+      pages: [{ id: 1, title: "Example page", notebookId: 2, updatedAt: "2026-12-03" }],
+      notebooks: [{ id: 2, name: "Example collection", pageCount: 1 }],
+    });
+    assert.match(populated, /YOUR UNIVERSE/);
+    assert.match(populated, /Example collection/);
+    assert.match(populated, /Example page/);
+    assert.match(populated, /Recent pages/);
+    const empty = render({ pages: [], notebooks: [] });
+    assert.match(empty, /No notebooks yet/);
+    assert.match(empty, /Your pages will appear here/);
+    const failure = renderToStaticMarkup(React.createElement(HorizonView, { ...base, snapshot: null, error: "Read failed" }));
+    assert.match(failure, /Read failed/);
+    assert.doesNotMatch(failure, /Your pages will appear here/);
   } finally {
     await vite.close();
   }

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import PageEditor from "./PageEditor";
+import Horizon from "./Horizon";
+import type { PageIntent } from "./horizonModel";
 import {
   allowedSection, availableSections, defaultPreferences, levelInfo, levels,
   parsePreferences, textSizes, type Preferences, type Section, type WorkspaceLevel,
@@ -24,6 +26,7 @@ export default function App() {
   const [entered, setEntered] = useState(false);
   const [section, setSection] = useState<Section>("Horizon");
   const [visitedPage, setVisitedPage] = useState(false);
+  const [pageIntent, setPageIntent] = useState<PageIntent | null>(null);
   const gatewayHeading = useRef<HTMLHeadingElement>(null);
   const workspaceHeading = useRef<HTMLHeadingElement>(null);
 
@@ -41,6 +44,12 @@ export default function App() {
   function navigate(next: Section) {
     setSection(allowedSection(preferences.level, next));
     if (next === "Page") setVisitedPage(true);
+    else setPageIntent(null);
+  }
+
+  function openFromHorizon(intent: PageIntent) {
+    setPageIntent(intent);
+    navigate("Page");
   }
 
   function changeView(next: boolean) {
@@ -89,19 +98,17 @@ export default function App() {
         {availableSections(preferences.level).map(item => <button key={item}
           aria-current={section === item ? "page" : undefined} onClick={() => navigate(item)}>{item}</button>)}
       </nav>
-      <main className={section === "Page" ? "panel page-panel" : "panel"}>
-        <div hidden={section === "Page"}>
+      <main className={section === "Page" ? "panel page-panel" : section === "Horizon" ? "panel horizon-panel" : "panel"}>
+        {entered && section === "Horizon" && <Horizon headingRef={workspaceHeading}
+          onWrite={() => navigate("Page")} onNavigate={openFromHorizon} />}
+        {section !== "Page" && section !== "Horizon" && <div>
           <p className="eyebrow">{preferences.level === "Advanced" ? "FOUNDATION / PREVIEW" : "YOUR WORKSPACE"}</p>
           <h1 ref={workspaceHeading} tabIndex={-1}>{section}</h1>
           <p>{descriptions[section]}</p>
-          {section === "Horizon" ? <div className="horizon-start">
-            <h2>What would you like to do?</h2>
-            <button className="primary-action" onClick={() => navigate("Page")}>Write or open a page</button>
-            <p className="muted">Start with a title and a few words. You can save your page, read it again or make changes later.</p>
-          </div> : <p className="muted">This section is a preview. Document editing is available in Page.</p>}
-        </div>
+          <p className="muted">This section is a preview. Document editing is available in Page.</p>
+        </div>}
         {visitedPage && <div className="page-editor-host" hidden={section !== "Page"}>
-          <PageEditor level={preferences.level} />
+          <PageEditor level={preferences.level} intent={pageIntent} onIntentConsumed={() => setPageIntent(null)} />
         </div>}
       </main>
     </div>

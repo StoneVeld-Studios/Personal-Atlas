@@ -129,3 +129,12 @@ Open **Tools** to inspect past versions, create a local backup, or import and
 export Markdown. Tools floats over the writing area like Notebooks; selecting
 an older version opens it as a draft. Save or undo pending edits before
 using draft-sensitive tools. Close the panel or press Escape to keep writing.
+
+## Horizon
+
+Enter the workspace to see your notebooks, saved-page counts and the six
+most recently saved pages. Select a notebook to inspect its contents, or
+select a recent page to open it in Page. Unsaved drafts remain protected.
+Horizon works entirely with existing local storage and uses no network
+services. The orbital visual theme is the first step toward a personal
+universe, not a 3D or graph editor.

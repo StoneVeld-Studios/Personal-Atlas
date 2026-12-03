@@ -373,3 +373,59 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .page-tools-panel .revision-list { max-height: 15rem; padding: .2rem; }
 .revision-list button[aria-current="true"] { color: var(--green); border-color: #495642; }
 .revision-title { flex-basis: 100%; font-size: .85em; color: var(--muted); }
+
+/* Horizon introduces depth without putting decoration in the writing surface. */
+.horizon-panel { padding: clamp(.75rem, 2vw, 1.6rem); }
+.horizon-view { display: flex; flex-direction: column; gap: .8rem; max-width: 90rem; margin: 0 auto; }
+.horizon-hero {
+  position: relative; isolation: isolate; overflow: hidden;
+  display: flex; gap: 1.3rem; align-items: flex-end; justify-content: space-between; flex-wrap: wrap;
+  min-height: 15rem; padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid #754143; border-radius: 10px;
+  background: radial-gradient(ellipse at 82% 45%, #522727 0%, #27191c 38%, #1b1416 72%);
+}
+.horizon-hero-content, .horizon-metrics { position: relative; z-index: 1; }
+.horizon-hero-content h1 { font-size: clamp(2rem, 4vw, 3rem); margin: .35rem 0; }
+.horizon-hero-content p:not(.eyebrow) { margin: 0 0 1.15rem; color: var(--muted); }
+.horizon-hero-content button { text-align: left; }
+.horizon-orbit-art { position: absolute; inset: 0; pointer-events: none; z-index: -1; opacity: .7; }
+.horizon-orbit-art i {
+  position: absolute; top: 52%; left: 76%; width: 30rem; height: 15rem;
+  border: 1px solid #a85950; border-radius: 50%; transform: translate(-50%, -50%) rotate(-18deg);
+}
+.horizon-orbit-art i:nth-child(2) { width: 24rem; height: 10rem; border-color: #a57c3f; }
+.horizon-orbit-art i:nth-child(3) { width: 18rem; height: 7rem; border-color: #7c543c; }
+.horizon-orbit-art b { position: absolute; left: 76%; top: 52%; width: 4.5rem; height: 4.5rem; border-radius: 50%;
+  transform: translate(-50%, -50%); background: radial-gradient(circle at 34% 25%, #f3be70, #a34039 53%, #321919 86%);
+  box-shadow: 0 0 50px #d2633c55; }
+.horizon-orbit-art > span { position: absolute; top: 26%; left: 88%; width: .65rem; height: .65rem; background: #e5b053; border-radius: 50%; box-shadow: 0 0 18px #d5a84d99; }
+.horizon-metrics { display: flex; gap: .4rem; flex-wrap: wrap; }
+.horizon-metrics > button, .horizon-metrics > span { display: flex; flex-direction: column; justify-content: center; text-align: left;
+  min-width: 5.5rem; padding: .5rem .7rem; background: #171214e8; border: 1px solid #573739; border-radius: 7px; }
+.horizon-metrics strong { font-size: 1.4rem; color: var(--yellow); }
+.horizon-metrics > button > span, .horizon-metrics > span > span { font-size: .85rem; color: var(--muted); }
+.horizon-status { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; font-size: .85rem; }
+.horizon-status button { padding: .35rem .65rem; }
+.horizon-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: .9rem; }
+.horizon-worlds, .horizon-recents { min-width: 0; padding: .9rem; border: 1px solid var(--border); border-radius: 8px; background: #1b1617ce; }
+.horizon-section-heading { display: flex; justify-content: space-between; align-items: center; gap: .4rem; margin-bottom: .7rem; }
+.horizon-section-heading h2 { margin: 0; font-size: 1.1rem; }
+.horizon-world-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .55rem; }
+.horizon-world { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: .3rem; position: relative; min-width: 0;
+  background: linear-gradient(145deg, #2e2022, #20181a); padding: .8rem; overflow-wrap: anywhere; }
+.horizon-world strong { max-width: 100%; } 
+.horizon-world .muted { font-size: .85rem; }
+.horizon-world-icon { width: 2.65rem; height: 2.65rem; border: 1px solid #8b6048; border-radius: 50%; display: grid; place-items: center; margin-bottom: .25rem; }
+.horizon-world-icon span { width: 1.65rem; height: 1.65rem; border-radius: 50%; background: radial-gradient(circle at 30% 25%, #e9b65b, #a5453e 60%, #402424); }
+.horizon-world:nth-child(3n + 2) .horizon-world-icon span { background: radial-gradient(circle at 30% 25%, #e7bd6b, #927144 60%, #443324); }
+.horizon-world:nth-child(3n + 3) .horizon-world-icon span { background: radial-gradient(circle at 30% 25%, #a1cb7e, #527347 60%, #2b3a2a); }
+.horizon-world-arrow { position: absolute; top: .6rem; right: .7rem; color: var(--yellow); }
+.horizon-recent-list { display: flex; flex-direction: column; gap: .3rem; }
+.horizon-recent-list button { display: flex; align-items: center; text-align: left; gap: .6rem; min-width: 0; padding: .5rem .65rem; }
+.horizon-recent-list button > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.horizon-recent-list strong, .horizon-recent-list small { display: block; }
+.horizon-recent-list small { color: var(--muted); font-size: .8rem; }
+.horizon-empty { padding: .25rem .1rem; color: var(--muted); }
+.horizon-empty button { color: var(--text); }
+@media (max-width: 900px) { .horizon-grid { grid-template-columns: minmax(0, 1fr); } }
+:root[data-text-size="150"] .horizon-grid, :root[data-text-size="200"] .horizon-grid { grid-template-columns: minmax(0, 1fr); }

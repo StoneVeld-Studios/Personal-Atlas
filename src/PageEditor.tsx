@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import PageTools, { type ToolSection } from "./PageTools";
+import { decidePageIntent, type PageIntent } from "./horizonModel";
 import { formatMarkdown, type Format } from "./formatMarkdown";
 import { filterPages, notebookCards, type NotebookFilter } from "./notebooks";
 import { insertSymbol, searchSymbols, symbolCategories, type SymbolCategory } from "./symbols";
@@ -15,7 +16,11 @@ function sameDraft(a: SaveRequest | null, b: SaveRequest | null): boolean {
 }
 
 /** Explicit document saves and independent, serialized local draft checkpoints. */
-export default function PageEditor({ level }: { level: WorkspaceLevel }) {
+export default function PageEditor({ level, intent, onIntentConsumed }: {
+  level: WorkspaceLevel;
+  intent?: PageIntent | null;
+  onIntentConsumed?: () => void;
+}) {
   const simple = level !== "Advanced";
   const editor = useRef<HTMLTextAreaElement>(null);
   const [discardPrompt, setDiscardPrompt] = useState(false);
@@ -314,15 +319,34 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
 
   function toggleNotebooks() {
     if (notebooksOpen) { setNotebooksOpen(false); return; }
+    inspectNotebook(saved ? saved.notebookId ?? "loose" : "all");
+  }
+
+  function inspectNotebook(filter: NotebookFilter) {
     setNotebooksOpen(true);
     setCreateNotebookOpen(false);
-    setNotebookFilter(saved ? saved.notebookId ?? "loose" : "all");
+    setNotebookFilter(filter);
     setPickerOpen(false);
     setToolsOpen(false);
     setHistory(null);
     window.requestAnimationFrame(() => notebookPanel.current?.querySelector<HTMLButtonElement>('[aria-label="Close notebooks"]')?.focus());
-    void perform(refreshNotebooks);
+    void perform(async () => { await refresh(); await refreshNotebooks(); });
   }
+
+  // Wait for recovery to finish before acting on a Horizon navigation request.
+  // Never replace an unsaved or recovered draft with another page.
+  useEffect(() => {
+    if (!intent || !ready || busy) return;
+    onIntentConsumed?.();
+    const decision = decidePageIntent(intent, dirty);
+    if (decision === "protect") {
+      setNotice("Your draft is still open. Save or undo changes before opening another page.");
+    } else if (intent.kind === "page") {
+      open(intent.id);
+    } else {
+      inspectNotebook(intent.filter);
+    }
+  }, [intent, ready, busy, dirty]);
 
   function createNotebook() {
     if (!ready || busy || dirty || !notebookName.trim()) return;

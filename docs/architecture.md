@@ -331,3 +331,23 @@ Live Linux observation after the startup diagnostic/compatibility launch:
 Gateway and the Essential Page view loaded, and the notebook inspector
 showed both saved pages and correct notebook counts. The exact cause of
 the previous blank window is not isolated.
+
+## Horizon — first view of the personal universe
+
+Horizon is a read-only local overview in all workspace levels. It reads
+existing notebook and saved-page summaries when entered, derives counts
+from those summaries, and presents notebook worlds and the six most
+recently saved pages. The visual system uses restrained red/gold/green
+orbital motifs; no network assets, motion, 3D engine, new dependency,
+new database command or migration is introduced. Empty and error states
+are not populated with dummy data.
+
+Selecting a notebook opens the existing Page inspector with its filter.
+Selecting a recent page passes a one-shot navigation intent to Page;
+initialization and draft recovery finish before the intent is processed.
+If there are unsaved edits, navigation preserves the draft and asks the
+user to save or undo first. Bookkeeping and document writes remain in
+Page. Horizon never reads document bodies directly or stores them.
+Tests cover the metadata projection, empty states, draft protection
+policy and server rendering. Native GUI acceptance remains pending.
+The floating Tools layout was observed in the Linux desktop preview.
