@@ -161,3 +161,12 @@ universe, not a 3D or graph editor.
 - Single-page Markdown export preserves the original link text. Atlas ID links
   are local to this database and are not portable to another Markdown reader
   or unrelated database; a linked notebook export and backlinks remain future work.
+
+### Mission 002 — writing appearance and Connections
+
+The compact Format inspector provides formatting, symbols, workspace text scaling,
+readable page text colours and optional preserved lyric line breaks in Preview.
+Jump links retain the existing stable Markdown page ID format. The editor displays
+word count, outgoing links and saved backlinks; Explorer and Advanced include a
+directional Connections map with notebook and page filters. Existing pages and
+storage schema remain unchanged. Native visual acceptance is pending.

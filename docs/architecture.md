@@ -390,3 +390,17 @@ Native Linux, Windows, packaging and other CLI operations are unchanged.
 Explicit settings and ATLAS_WSL_COMPAT=0 override the default. No system
 configuration or stored documents are modified. Native retest required;
 the exact renderer failure mechanism remains unconfirmed.
+
+## Writing appearance and directed Connections
+
+Text tone and preserved line breaks are additive local presentation preferences;
+existing settings default safely. They never rewrite Markdown. Word counts and
+link facts use the same CommonMark parsing dependency as Preview. Valid saved local
+ID links and unique simple Markdown filenames form directed routes; duplicate
+links to a page count once, and unresolved local links do not form edges. Code,
+images and raw HTML are not link edges. Connections read saved pages in bounded
+batches, store metadata rather than document bodies, and show errors rather than
+partial results. The Page footer counts outgoing draft links independently from
+saved backlinks. This is a local, centred route navigator rather than a global
+force-directed graph. No backend command, database migration or network service
+was added. Large collections may warrant a persisted incremental link index later.

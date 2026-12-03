@@ -27,7 +27,7 @@ test("Gateway and Page editor module graph imports and renders", async () => {
       const editor = renderToStaticMarkup(React.createElement(PageEditor, { level }));
       assert.match(editor, /Notebooks/);
       assert.match(editor, /document-body/);
-      assert.match(editor, /Symbols/);
+      assert.match(editor, /Format/); assert.match(editor, /Jump link/);
     }
   } finally {
     await vite.close();

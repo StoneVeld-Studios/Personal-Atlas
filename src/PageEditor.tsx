@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import PageTools, { type ToolSection } from "./PageTools";
 import { decidePageIntent, type PageIntent } from "./horizonModel";
 import { formatMarkdown, type Format } from "./formatMarkdown";
 import { filterPages, notebookCards, type NotebookFilter } from "./notebooks";
 import { insertSymbol, searchSymbols, symbolCategories, type SymbolCategory } from "./symbols";
-import type { WorkspaceLevel } from "./workspace";
+import { defaultPreferences, textSizes, textTones, type Preferences, type WorkspaceLevel } from "./workspace";
+import { pageFacts, connectionRoutes } from "./connectionsModel";
+import { useConnections } from "./useConnections";
+import { ConnectionRoutes } from "./Connections";
 import { importMarkdown } from "./markdownImport";
 import { localPreviewOptions } from "./markdownPreview";
 import { pageLink } from "./pageLinks";
@@ -17,8 +20,10 @@ function sameDraft(a: SaveRequest | null, b: SaveRequest | null): boolean {
 }
 
 /** Explicit document saves and independent, serialized local draft checkpoints. */
-export default function PageEditor({ level, intent, onIntentConsumed, favourites, onToggleFavourite }: {
+export default function PageEditor({ level, intent, onIntentConsumed, favourites, onToggleFavourite, preferences = defaultPreferences, onPreferences = () => {} }: {
   level: WorkspaceLevel;
+  preferences?: Preferences;
+  onPreferences?: (patch: Partial<Preferences>) => void;
   favourites: readonly number[];
   onToggleFavourite: (id: number) => void;
   intent?: PageIntent | null;
@@ -32,6 +37,10 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const linkRange = useRef({ start: 0, end: 0 });
   const editor = useRef<HTMLTextAreaElement>(null);
   const [discardPrompt, setDiscardPrompt] = useState(false);
+  const [formatOpen, setFormatOpen] = useState(false);
+  const [routesOpen, setRoutesOpen] = useState(false);
+  const routePanel = useRef<HTMLElement>(null);
+  const routeButton = useRef<HTMLButtonElement>(null);
   const [symbolsOpen, setSymbolsOpen] = useState(false);
   const [symbolQuery, setSymbolQuery] = useState("");
   const [symbolCategory, setSymbolCategory] = useState<SymbolCategory>("All");
@@ -72,6 +81,10 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const persisted = useRef<SaveRequest | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const dirty = title !== (saved?.title ?? "") || body !== (saved?.body ?? "");
+  const deferredBody = useDeferredValue(body);
+  const facts = useMemo(() => pageFacts(deferredBody, items), [deferredBody, items]);
+  const index = useConnections(saved !== null, items);
+  const routes = saved && index.snapshot ? connectionRoutes(index.snapshot, saved.id) : null;
   const visiblePages = items;
   const cards = notebookCards(items, notebooks);
   const notebookPages = filterPages(items, notebookFilter);
@@ -143,14 +156,14 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }, [toolsOpen]);
 
   useEffect(() => {
-    if (!symbolsOpen) return;
+    if (!formatOpen) return;
     const dismiss = (event: PointerEvent) => {
       if (event.target instanceof Node && !symbolPanel.current?.contains(event.target) &&
-          !symbolsButton.current?.contains(event.target)) setSymbolsOpen(false);
+          !symbolsButton.current?.contains(event.target)) { setFormatOpen(false); setSymbolsOpen(false); }
     };
     document.addEventListener("pointerdown", dismiss);
     return () => document.removeEventListener("pointerdown", dismiss);
-  }, [symbolsOpen]);
+  }, [formatOpen]);
 
   useEffect(() => {
     if (!linksOpen) return;
@@ -161,6 +174,16 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     document.addEventListener("pointerdown", dismiss);
     return () => document.removeEventListener("pointerdown", dismiss);
   }, [linksOpen]);
+
+  useEffect(() => {
+    if (!routesOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !routePanel.current?.contains(event.target) &&
+          !routeButton.current?.contains(event.target)) setRoutesOpen(false);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [routesOpen]);
 
   function cancelTimer() {
     if (timer.current !== undefined) window.clearTimeout(timer.current);
@@ -222,6 +245,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     locked.current = true;
     setPickerOpen(false);
     setLinksOpen(false);
+    setFormatOpen(false);
+    setRoutesOpen(false);
     setSymbolsOpen(false);
     setDiscardPrompt(false);
     cancelTimer();
@@ -485,6 +510,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     if (!field || busy || !ready) return;
     const result = formatMarkdown(body, field.selectionStart, field.selectionEnd, format);
     setBody(result.body);
+    setFormatOpen(false);
+    setSymbolsOpen(false);
     window.requestAnimationFrame(() => {
       if (editor.current === field) {
         field.focus();
@@ -498,6 +525,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     const field = editor.current;
     if (!field) return;
     linkRange.current = { start: field.selectionStart, end: field.selectionEnd };
+    setFormatOpen(false);
     setSymbolsOpen(false);
     setToolsOpen(false);
     setNotebooksOpen(false);
@@ -540,6 +568,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     const result = insertSymbol(body, field.selectionEnd, character);
     setBody(result.body);
     setSymbolsOpen(false);
+    setFormatOpen(false);
     window.requestAnimationFrame(() => {
       if (editor.current === field) {
         field.focus();
@@ -680,52 +709,60 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         </div>
         <div className="editor-mode" role="group" aria-label="Editor mode">
           <button type="button" aria-pressed={mode === "write"} onClick={() => setMode("write")}>Write</button>
-          <button type="button" aria-pressed={mode === "preview"} onClick={() => { setSymbolsOpen(false); setLinksOpen(false); setMode("preview"); }}>Preview</button>
-          {mode === "write" && <div className="writing-tools" role="group" aria-label="Writing tools">
-            {simple && <>
-            <button type="button" disabled={busy || !ready} onClick={() => format("bold")}><strong>Bold</strong></button>
-            <button type="button" disabled={busy || !ready} onClick={() => format("italic")}><em>Italic</em></button>
-            <button type="button" disabled={busy || !ready} onClick={() => format("heading")}>Heading</button>
-            <button type="button" disabled={busy || !ready} onClick={() => format("list")}>List</button>
+          <button type="button" aria-pressed={mode === "preview"} onClick={() => { setSymbolsOpen(false); setLinksOpen(false); setFormatOpen(false); setMode("preview"); }}>Preview</button>
+          <div className="writing-tools" role="group" aria-label="Writing tools">
+            <button type="button" ref={symbolsButton} aria-expanded={formatOpen}
+              aria-controls={formatOpen ? "format-picker" : undefined}
+              onClick={() => { setFormatOpen(value => !value); setSymbolsOpen(false); setLinksOpen(false); }}>Format ▾</button>
+            {mode === "write" && <>
+              <button type="button" disabled={busy || !ready} onClick={() => format("heading")}>Heading</button>
+              <button type="button" ref={linkButton} aria-expanded={linksOpen}
+                disabled={busy || !ready || !items.length} onClick={toggleLinks}>Jump link</button>
             </>}
-            <button type="button" ref={linkButton} aria-expanded={linksOpen}
-              disabled={busy || !ready || !items.length} onClick={toggleLinks}>Link page</button>
-            <button type="button" ref={symbolsButton} aria-expanded={symbolsOpen}
-              aria-controls={symbolsOpen ? "symbol-picker" : undefined}
-              disabled={busy || !ready} onClick={toggleSymbols}>😊 Symbols</button>
-          </div>}
+          </div>
           {mode === "write" && linksOpen && <section ref={linkPanel} className="symbol-picker page-link-panel" aria-label="Insert a page link"
             onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); setLinksOpen(false); linkButton.current?.focus(); } }}>
-            <div className="notebook-heading"><strong>Link to a saved page</strong><button type="button" onClick={() => { setLinksOpen(false); linkButton.current?.focus(); }}>Close</button></div>
+            <div className="notebook-heading"><strong>Jump link · choose a page</strong><button type="button" onClick={() => { setLinksOpen(false); linkButton.current?.focus(); }}>Close</button></div>
             <input aria-label="Find a page to link" value={linkQuery} placeholder="Find page…" onChange={event => setLinkQuery(event.target.value)} />
             <div className="notebook-page-list">
               {items.filter(page => page.title.toLocaleLowerCase().includes(linkQuery.trim().toLocaleLowerCase())).map(page => <button type="button" key={page.id} onClick={() => insertLink(page)}>{page.title}</button>)}
               {!items.some(page => page.title.toLocaleLowerCase().includes(linkQuery.trim().toLocaleLowerCase())) && <p className="muted">No matching pages.</p>}
             </div>
           </section>}
-          {mode === "write" && symbolsOpen && <section ref={symbolPanel} id="symbol-picker" className="symbol-picker" aria-label="Emoji and symbols"
+          {formatOpen && <section ref={symbolPanel} id="format-picker" className="symbol-picker format-picker" aria-label="Format and appearance"
             onKeyDown={event => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                setSymbolsOpen(false);
-                symbolsButton.current?.focus();
-              }
+              if (event.key === "Escape") { event.stopPropagation(); setFormatOpen(false); setSymbolsOpen(false); symbolsButton.current?.focus(); }
             }}>
-            <div className="symbol-picker-header">
-              <label htmlFor="symbol-search">Find a symbol</label>
-              <input id="symbol-search" ref={symbolSearch} value={symbolQuery}
-                onChange={event => setSymbolQuery(event.target.value)} placeholder="e.g. star, heart, arrow" />
-              <button type="button" onClick={() => { setSymbolsOpen(false); symbolsButton.current?.focus(); }}>Close</button>
+            <div className="notebook-heading"><strong>Format & appearance</strong><button type="button" onClick={() => { setFormatOpen(false); setSymbolsOpen(false); symbolsButton.current?.focus(); }}>Close</button></div>
+            {mode === "write" && <div className="format-actions">
+              <button type="button" disabled={busy || !ready} onClick={() => format("bold")}><strong>Bold</strong></button>
+              <button type="button" disabled={busy || !ready} onClick={() => format("italic")}><em>Italic</em></button>
+              <button type="button" disabled={busy || !ready} onClick={() => format("list")}>List</button>
+              <button type="button" disabled={busy || !ready} aria-expanded={symbolsOpen} onClick={toggleSymbols}>😊 Symbols</button>
+            </div>}
+            <div className="format-options">
+              <label>Text size <select value={preferences.textSize} onChange={event => onPreferences({ textSize: event.target.value as Preferences["textSize"] })}>
+                {textSizes.map(size => <option key={size} value={size}>{size}%</option>)}
+              </select></label>
+              <label>Text colour <select value={preferences.textTone} onChange={event => onPreferences({ textTone: event.target.value as Preferences["textTone"] })}>
+                {textTones.map(tone => <option key={tone} value={tone}>{tone}</option>)}
+              </select></label>
+              <label><input type="checkbox" checked={preferences.preserveLines} onChange={event => onPreferences({ preserveLines: event.target.checked })} /> Keep line breaks in Preview (lyrics / poetry)</label>
             </div>
-            <div className="symbol-categories" role="group" aria-label="Symbol categories">
-              {symbolCategories.map(category => <button type="button" key={category}
-                aria-pressed={symbolCategory === category} onClick={() => setSymbolCategory(category)}>{category}</button>)}
-            </div>
-            <div className="symbol-grid" aria-label="Available symbols">
-              {searchSymbols(symbolQuery, symbolCategory).map(entry => <button type="button" key={entry.character}
-                disabled={busy} aria-label={entry.name} title={entry.name} onClick={() => addSymbol(entry.character)}>{entry.character}</button>)}
-            </div>
-            {searchSymbols(symbolQuery, symbolCategory).length === 0 && <p className="muted">No matches. Try another word or category.</p>}
+            <p className="muted">Appearance changes your view, not the saved Markdown.</p>
+            {mode === "write" && symbolsOpen && <>
+              <div className="symbol-picker-header">
+                <label htmlFor="symbol-search">Find a symbol</label>
+                <input id="symbol-search" ref={symbolSearch} value={symbolQuery} onChange={event => setSymbolQuery(event.target.value)} placeholder="e.g. star, heart, arrow" />
+              </div>
+              <div className="symbol-categories" role="group" aria-label="Symbol categories">
+                {symbolCategories.map(category => <button type="button" key={category} aria-pressed={symbolCategory === category} onClick={() => setSymbolCategory(category)}>{category}</button>)}
+              </div>
+              <div className="symbol-grid" aria-label="Available symbols">
+                {searchSymbols(symbolQuery, symbolCategory).map(entry => <button type="button" key={entry.character} disabled={busy} aria-label={entry.name} title={entry.name} onClick={() => addSymbol(entry.character)}>{entry.character}</button>)}
+              </div>
+              {searchSymbols(symbolQuery, symbolCategory).length === 0 && <p className="muted">No matches. Try another word or category.</p>}
+            </>}
           </section>}
         </div>
         {mode === "write" ? <>
@@ -733,10 +770,24 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           <textarea ref={editor} id="document-body" value={body} disabled={busy || !ready}
             onChange={event => setBody(event.target.value)} spellCheck={simple}
             placeholder={simple ? "Start writing here. This is your space." : "# Start writing\n\nYour page stays on this device."} />
-        </> : <div className="markdown-preview" aria-label="Rendered Markdown">
+        </> : <div className={`markdown-preview${preferences.preserveLines ? " preserve-lines" : ""}`} aria-label="Rendered Markdown">
           {body.trim() ? <Markdown {...localPreviewOptions(items, id => open(id, true))}>{body}</Markdown>
             : <p className="muted">Nothing to preview yet.</p>}
         </div>}
+        <div className="page-metrics">
+          <span>{facts.words} {facts.words === 1 ? "word" : "words"}</span>
+          <span>{facts.targets.length} jump {facts.targets.length === 1 ? "link" : "links"}</span>
+          <button ref={routeButton} type="button" disabled={!saved} aria-expanded={routesOpen}
+            onClick={() => { setRoutesOpen(value => !value); setFormatOpen(false); }}>Backlinks{routes ? ` · ${routes.incoming.length}` : index.loading ? " · …" : ""} ▾</button>
+          {routesOpen && saved && <section ref={routePanel} className="notebook-panel page-routes-panel" aria-label="Saved page connections"
+            onKeyDown={event => { if (event.key === "Escape") { setRoutesOpen(false); routeButton.current?.focus(); } }}>
+            <div className="notebook-heading"><strong>Saved page connections</strong><button type="button" onClick={() => { setRoutesOpen(false); routeButton.current?.focus(); }}>Close</button></div>
+            {dirty && <p className="muted">Save your draft to update these connections.</p>}
+            {index.loading && <p role="status">Reading saved pages…</p>}
+            {index.error && <p role="alert">{index.error} <button type="button" onClick={index.refresh}>Retry</button></p>}
+            {index.snapshot && <ConnectionRoutes snapshot={index.snapshot} id={saved.id} onOpen={id => open(id, true)} />}
+          </section>}
+        </div>
         <div className="editor-status" aria-live="polite">
         {simple && dirty && !title.trim() && <p className="muted">Give your page a title before saving.</p>}
         {simple && dirty && <p className="muted">Save or undo your changes before opening another page.</p>}

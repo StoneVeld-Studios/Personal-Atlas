@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import PageEditor from "./PageEditor";
 import Horizon from "./Horizon";
 import Discovery from "./Discovery";
+import Connections from "./Connections";
 import type { PageIntent } from "./horizonModel";
 import {
   allowedSection, availableSections, defaultPreferences, levelInfo, levels,
@@ -12,7 +13,7 @@ const PREF_KEY = "atlas.workspace.preferences.v1";
 const descriptions: Record<Section, string> = {
   Horizon: "A place for your ideas, stories and plans.",
   Page: "Write and organise your pages.",
-  Connections: "See how ideas relate to each other. This feature is not ready yet.",
+  Connections: "See how ideas relate to each other.",
   Workshop: "A place for trusted scripts and document tools. Integration is pending.",
   "Command Centre": "Jobs, Missions and Ledger. Execution is not exposed in this shell.",
 };
@@ -65,6 +66,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.textSize = preferences.textSize;
+    document.documentElement.dataset.textTone = preferences.textTone;
     try { window.localStorage.setItem(PREF_KEY, JSON.stringify(preferences)); }
     catch { /* The current session remains usable if local preferences cannot persist. */ }
   }, [preferences]);
@@ -144,14 +146,15 @@ export default function App() {
       <main className={section === "Page" ? "panel page-panel" : section === "Horizon" ? "panel horizon-panel" : "panel"}>
         {entered && section === "Horizon" && <Horizon nickname={preferences.nickname} favourites={preferences.favourites} headingRef={workspaceHeading}
           onWrite={() => navigate("Page")} onNavigate={openFromHorizon} />}
-        {section !== "Page" && section !== "Horizon" && <div>
+        {entered && section === "Connections" && <Connections headingRef={workspaceHeading} onOpen={id => openFromHorizon({ kind: "page", id })} />}
+        {section !== "Page" && section !== "Horizon" && section !== "Connections" && <div>
           <p className="eyebrow">{preferences.level === "Advanced" ? "FOUNDATION / PREVIEW" : "YOUR WORKSPACE"}</p>
           <h1 ref={workspaceHeading} tabIndex={-1}>{section}</h1>
           <p>{descriptions[section]}</p>
           <p className="muted">This section is a preview. Document editing is available in Page.</p>
         </div>}
         {visitedPage && <div className="page-editor-host" hidden={section !== "Page"}>
-          <PageEditor favourites={preferences.favourites} onToggleFavourite={toggleFavourite} level={preferences.level} intent={pageIntent} onIntentConsumed={() => setPageIntent(null)} />
+          <PageEditor preferences={preferences} onPreferences={patch => setPreferences(previous => ({ ...previous, ...patch }))} favourites={preferences.favourites} onToggleFavourite={toggleFavourite} level={preferences.level} intent={pageIntent} onIntentConsumed={() => setPageIntent(null)} />
         </div>}
       </main>
     </div>

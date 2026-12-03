@@ -23,5 +23,5 @@ test("local preferences default safely and reject invalid values", () => {
 });
 
 test("nickname and favourites persist without changing old preferences", () => {
-  assert.deepEqual(parsePreferences(JSON.stringify({ level: "Explorer", textSize: "125", nickname: " Leon ", favourites: [7,7,8,-2,"3",0] })), { level: "Explorer", textSize: "125", nickname: "Leon", favourites: [7,8] });
+  assert.deepEqual(parsePreferences(JSON.stringify({ level: "Explorer", textSize: "125", nickname: " Leon ", favourites: [7,7,8,-2,"3",0] })), { ...defaultPreferences, level: "Explorer", textSize: "125", nickname: "Leon", favourites: [7,8] });
 });
