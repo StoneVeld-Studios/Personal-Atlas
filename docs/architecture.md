@@ -6,7 +6,7 @@ Gateway → Atlas workspace (Horizon, Page, Connections, Workshop) → Script
 Command Centre (Jobs, Missions, Ledger). Local-first; Markdown is the first
 document format. Tauri, React/TypeScript and Rust form the native boundary;
 Python 3.12+ performs trusted, bounded worker operations; SQLite persistence
-is planned. Linux and Windows share application logic; only OS adapters
+is implemented in the document preview. Linux and Windows share application logic; only OS adapters
 vary. No macOS build target in this mission. The name remains provisional.
 
 ## Security boundaries
@@ -39,9 +39,10 @@ personal data/secrets in Git or expose a network listener.
    Whitespace Formatter, Heading Normaliser, Table of Contents Generator,
    Document Snapshot, Document Restore.
 
-This increment contains navigation placeholders and the first registered
-read-only worker. The other nine scripts, editor, SQLite, worker IPC,
-snapshot/restore, visual acceptance and packaging remain future work.
+The initial increment contained navigation placeholders and the first registered
+read-only worker. The subsequent document increment adds SQLite and a Markdown
+source editor. The other nine scripts, worker IPC, snapshot/restore, and
+packaging remain future work.
 
 ## Verification gates
 
@@ -78,4 +79,10 @@ Native prerequisites and installers: https://v2.tauri.app/start/prerequisites/
   accidentally. Use test data; do not store irreplaceable documents yet.
 
 Linux shell launch and layout verified by Leon on 3 December 2026.
-Windows GUI launch and this new native storage integration remain unverified.
+On 3 December 2026, Linux UI acceptance confirmed that a test page was created,
+saved, and remained listed after closing and relaunching Atlas. The manual
+restart check passed. GitHub Actions run 47118030956 passed the Linux and Windows
+native test matrix, including all six document tests and the 13 Python tests.
+https://github.com/StoneVeld-Studios/Personal-Atlas/actions/runs/47118030956
+Windows GUI launch, manual dirty-draft/conflict handling, crash recovery, and
+backup/restore remain unverified or unimplemented; this is not a release.

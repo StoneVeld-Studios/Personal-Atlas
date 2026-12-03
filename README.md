@@ -7,8 +7,8 @@ Personal Atlas is a working title.
 
 Target desktop systems: Linux and Windows. Development: Arch Linux/WSL.
 Architecture: Tauri 2, React/TypeScript, Rust, Python 3.12+, SQLite,
-Markdown (first document format). The Linux native shell has been launched successfully. The new editor is
-a development preview pending native acceptance on Linux and Windows.
+Markdown (first document format). The Linux native shell has been launched successfully. The editor has passed Linux create/save/restart persistence acceptance and
+remains a development preview pending Windows GUI acceptance.
 
 - `src/`: React navigation shell and local Markdown source editor.
 - `src-tauri/`: native shell with three bounded document commands; no general shell, file, SQL or network API exposed.
@@ -28,8 +28,9 @@ https://v2.tauri.app/start/prerequisites/. On Windows use native Node and the
 MSVC Rust toolchain with WebView2; on Linux use WebKitGTK 4.1 and system build
 dependencies. Use Node LTS, npm and Rust stable. Install project dependencies
 with `npm ci`, then run `npm run build` and `npm run tauri dev`.
-The frontend dependency lockfile is committed; the native Cargo lockfile and
-Linux/Windows native compilation still require verification.
+The frontend dependency lockfile is committed. Linux and Windows native
+compilation and tests passed in CI; the native Cargo lockfile still needs
+review and commitment before packaging.
 Do not run the development server on a public interface.
 
 ## Local document preview
