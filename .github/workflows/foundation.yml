@@ -26,6 +26,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Frontend typecheck and bundle
         run: npm run build
+      - name: Markdown preview tests
+        run: npm test
       - name: Install native Linux dependencies
         if: runner.os == 'Linux'
         run: |

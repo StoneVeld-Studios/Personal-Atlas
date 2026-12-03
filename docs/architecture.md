@@ -86,3 +86,25 @@ native test matrix, including all six document tests and the 13 Python tests.
 https://github.com/StoneVeld-Studios/Personal-Atlas/actions/runs/47118030956
 Windows GUI launch, manual dirty-draft/conflict handling, crash recovery, and
 backup/restore remain unverified or unimplemented; this is not a release.
+
+## Reading and draft recovery increment
+
+- Database schema 2 is an additive, transactional migration from version 1.
+  Existing saved pages and revisions are preserved. A single local recovery
+  slot is independent of the committed documents table.
+- Checkpoints are debounced and serialized by the editor. The native generation
+  guard refuses stale recovery writes. Saving a document and clearing its
+  recovery slot occur in one transaction; either both operations succeed or
+  neither does. Recovery opens a conflicting original as a new page.
+- Two additional allowlisted commands read and replace the recovery slot.
+  No generic file, process, network or SQL API is introduced.
+- The reading view uses react-markdown with static text replacements for links
+  and images, and ignores HTML. Source text is never interpreted as executable
+  content.
+- Acceptance: open the original saved test page after migration, preview its
+  heading/list formatting, then create an unsaved draft, wait for recovery
+  confirmation, close/relaunch and revisit Page. Confirm the draft, save and
+  restart again to confirm it was cleared without duplicating the page.
+- A process exit before the recovery status confirms success may lose the
+  most recent unsaved keystrokes. No full database backup or revision history
+  is implemented yet.

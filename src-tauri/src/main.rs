@@ -2,7 +2,7 @@
 
 mod documents;
 
-use documents::{Document, DocumentSummary, SaveDocument, Store};
+use documents::{Document, DocumentSummary, DraftState, SaveDocument, Store};
 use tauri::{Manager, State};
 
 // SQLite work runs on a blocking worker, rather than freezing the UI.
@@ -26,9 +26,21 @@ async fn get_document(store: State<'_, Store>, id: i64) -> Result<Document, Stri
 }
 
 #[tauri::command]
-async fn save_document(store: State<'_, Store>, request: SaveDocument) -> Result<Document, String> {
+async fn save_document(store: State<'_, Store>, request: SaveDocument, draft_generation: i64) -> Result<Document, String> {
     let store = store.inner().clone();
-    run_db(move || store.save(request)).await
+    run_db(move || store.save(request, Some(draft_generation))).await
+}
+
+#[tauri::command]
+async fn get_recovery(store: State<'_, Store>) -> Result<DraftState, String> {
+    let store = store.inner().clone();
+    run_db(move || store.draft()).await
+}
+
+#[tauri::command]
+async fn replace_recovery(store: State<'_, Store>, generation: i64, draft: Option<SaveDocument>) -> Result<i64, String> {
+    let store = store.inner().clone();
+    run_db(move || store.recover(generation, draft)).await
 }
 
 fn main() {
@@ -41,7 +53,7 @@ fn main() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![list_documents, get_document, save_document])
+        .invoke_handler(tauri::generate_handler![list_documents, get_document, save_document, get_recovery, replace_recovery])
         .run(tauri::generate_context!());
     if let Err(error) = result {
         eprintln!("Atlas runtime failed: {error}");

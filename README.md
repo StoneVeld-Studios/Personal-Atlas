@@ -11,7 +11,7 @@ Markdown (first document format). The Linux native shell has been launched succe
 remains a development preview pending Windows GUI acceptance.
 
 - `src/`: React navigation shell and local Markdown source editor.
-- `src-tauri/`: native shell with three bounded document commands; no general shell, file, SQL or network API exposed.
+- `src-tauri/`: native shell with five bounded document/recovery commands; no general shell, file, SQL or network API exposed.
 - `atlas_core/`: independent trusted-worker contract and initial read-only
   workspace health check. Not yet linked to the webview.
 - `scripts/`: trusted script manifests, not executable user-supplied commands.
@@ -38,9 +38,15 @@ Do not run the development server on a public interface.
 Open **Page**, enter a title and Markdown text, then explicitly choose **Save page**.
 Saved pages can be reopened after restart. Existing saved revisions cannot be
 overwritten by a stale editor; copy your draft before discarding and reopening.
-Navigation preserves the draft in memory, but unsaved drafts may be lost on
-application exit. Save before closing. There is no autosave, rendered Markdown
-preview, export, delete, historical restore, or document links in this increment.
+Navigation preserves drafts. The editor checkpoints one unsaved draft locally
+after a 300 ms pause, and restores it on the next visit to Page after restart.
+Wait for **Draft recovery ready** before closing Atlas. This is not autosave of
+the saved document: only **Save page** commits a revision. The last keystrokes
+may be lost if the process exits before the checkpoint completes. If an
+original page changed, recovery opens the text as a new page rather than
+overwriting it. Markdown Preview renders formatting without loading images,
+executing HTML, or opening links. Export, delete, historical restore, and
+document links remain pending.
 
 Atlas stores its database as `atlas.sqlite3` in Tauri's OS-specific application
 data directory for `za.co.stoneveldstudios.personal-atlas`. Linux and Windows
@@ -50,3 +56,5 @@ preview until backup and recovery have been verified. The current native input
 safety limit is 4 MiB of UTF-8 Markdown per page and 200 title characters.
 
 Native Rust tests: `cargo test --manifest-path src-tauri/Cargo.toml`.
+
+Markdown preview tests: `npm test`.

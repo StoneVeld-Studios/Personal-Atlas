@@ -152,3 +152,27 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .document-workspace { grid-template-columns: minmax(0, 1fr); }
   .document-list { max-height: 180px; overflow: auto; }
 }
+
+/* Red gives Atlas a stronger identity without competing with active navigation. */
+.workspace header { border-bottom-color: #633530; }
+.workspace header strong { border-left-width: 5px; }
+.page-editor-heading h1 { border-left: 3px solid var(--red); padding-left: .65rem; }
+.editor-mode { display: flex; gap: .35rem; border-bottom: 1px solid #633530; }
+.editor-mode button { border-radius: 5px 5px 0 0; background: transparent; }
+.editor-mode button[aria-pressed="true"] {
+  color: var(--red); border-color: #854942; background: #2c1c1a;
+}
+.discard-action:not(:disabled) { color: var(--red); border-color: #854942; }
+.markdown-preview {
+  min-height: 200px; height: 35vh; overflow: auto; overflow-wrap: anywhere;
+  padding: 1rem 1.2rem; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--surface); line-height: 1.7;
+}
+.markdown-preview h1, .markdown-preview h2, .markdown-preview h3 { color: var(--yellow); }
+.markdown-preview h1 { border-bottom: 1px solid #633530; padding-bottom: .35rem; }
+.markdown-preview pre { overflow: auto; padding: .8rem; background: var(--background); border-left: 3px solid var(--red); }
+.markdown-preview code { font-family: ui-monospace, monospace; background: var(--background); }
+.markdown-preview blockquote { margin-left: 0; padding-left: .75rem; border-left: 3px solid var(--red); color: var(--muted); }
+.markdown-preview hr { border: 0; border-top: 1px solid var(--border); }
+.preview-link { color: var(--yellow); text-decoration: underline; }
+.preview-image { color: var(--muted); font-style: italic; }

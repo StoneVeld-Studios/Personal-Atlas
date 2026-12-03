@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { documents, errorMessage, type AtlasDocument, type DocumentSummary } from "./documents";
+import Markdown from "react-markdown";
+import { previewOptions } from "./markdownPreview";
+import { documents, errorMessage, type AtlasDocument, type DocumentSummary, type SaveRequest } from "./documents";
 
-/** Explicit saves only. Unsaved drafts stay mounted when navigating Atlas. */
+function sameDraft(a: SaveRequest | null, b: SaveRequest | null): boolean {
+  return a === b || (a !== null && b !== null && a.id === b.id &&
+    a.expectedRevision === b.expectedRevision && a.title === b.title && a.body === b.body);
+}
+
+/** Explicit document saves and independent, serialized local draft checkpoints. */
 export default function PageEditor() {
   const [items, setItems] = useState<DocumentSummary[]>([]);
   const [saved, setSaved] = useState<AtlasDocument | null>(null);
@@ -11,27 +18,84 @@ export default function PageEditor() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [ready, setReady] = useState(false);
+  const [mode, setMode] = useState<"write" | "preview">("write");
+  const [recoveryStatus, setRecoveryStatus] = useState<"idle" | "pending" | "saved" | "failed">("idle");
+  const [recoveryError, setRecoveryError] = useState("");
+  const [recoveryRetry, setRecoveryRetry] = useState(0);
   const locked = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
+  const generation = useRef(0);
+  const persisted = useRef<SaveRequest | null>(null);
+  const queue = useRef<Promise<void>>(Promise.resolve());
   const dirty = title !== (saved?.title ?? "") || body !== (saved?.body ?? "");
+  const request = (): SaveRequest => ({
+    id: saved?.id ?? null, expectedRevision: saved?.revision ?? null, title, body,
+  });
 
-  // Prevent losing a draft on page reload where the webview supports this event.
+  function cancelTimer() {
+    if (timer.current !== undefined) window.clearTimeout(timer.current);
+    timer.current = undefined;
+  }
+
+  // Each queued checkpoint observes the generation returned by the previous
+  // one. Failed writes don't corrupt the queue or clear the unsaved editor.
+  function checkpoint(next: SaveRequest | null): Promise<void> {
+    const work = queue.current.then(async () => {
+      if (!sameDraft(persisted.current, next)) {
+        generation.current = await documents.replaceRecovery(generation.current, next);
+        persisted.current = next;
+      }
+    });
+    queue.current = work.catch(() => {});
+    return work;
+  }
+
   useEffect(() => {
-    if (!dirty) return;
+    if (!ready || busy) return;
+    const next = dirty ? request() : null;
+    // Always enqueue, even if the current snapshot matches the last confirmed
+    // one: an earlier, in-flight write may still change the recovery slot.
+    setRecoveryStatus("pending");
+    const timeout = window.setTimeout(() => {
+      void checkpoint(next).then(() => {
+        // A later edit should not be labelled recovered by an older write.
+        if (timer.current === timeout) {
+          setRecoveryStatus(next ? "saved" : "idle");
+          setRecoveryError("");
+        }
+      }).catch(error => {
+        if (timer.current === timeout) {
+          setRecoveryStatus("failed");
+          setRecoveryError(errorMessage(error));
+        }
+      });
+    }, 300);
+    timer.current = timeout;
+    return () => {
+      window.clearTimeout(timeout);
+      if (timer.current === timeout) timer.current = undefined;
+    };
+  }, [ready, busy, dirty, saved, title, body, recoveryRetry]);
+
+  useEffect(() => {
+    if (!dirty || recoveryStatus === "saved") return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [dirty, recoveryStatus]);
 
   async function perform(action: () => Promise<void>) {
     if (locked.current) return;
     locked.current = true;
+    cancelTimer();
     setBusy(true);
     setError("");
     setNotice("");
     try {
+      await queue.current;
       await action();
     } catch (error) {
       setError(errorMessage(error));
@@ -43,23 +107,57 @@ export default function PageEditor() {
 
   async function refresh() {
     setItems(await documents.list());
+  }
+
+  async function initialize() {
+    await refresh();
+    const state = await documents.recovery();
+    generation.current = state.generation;
+    persisted.current = state.draft;
+    if (state.draft) {
+      const recovered = state.draft;
+      // Reopen against the original revision only. Changed/missing originals
+      // become an unsaved new page, never silently overwrite another revision.
+      if (recovered.id !== null) {
+        let original: AtlasDocument | null = null;
+        try {
+          original = await documents.get(recovered.id);
+        } catch {
+          // Preserve recovery text even when the original cannot be opened.
+        }
+        if (original?.revision === recovered.expectedRevision) {
+          setSaved(original);
+          setNotice("Recovered unsaved edits.");
+        } else {
+          setSaved(null);
+          setNotice("Original page changed or could not be opened. Recovered as a new page to protect existing data.");
+        }
+      } else {
+        setSaved(null);
+        setNotice("Recovered unsaved new page.");
+      }
+      setTitle(recovered.title);
+      setBody(recovered.body);
+    }
     setReady(true);
   }
 
   useEffect(() => {
-    void perform(refresh);
-    // The editor mounts only on the first visit to Page.
+    void perform(initialize);
   }, []);
 
   function load(document: AtlasDocument | null) {
     setSaved(document);
     setTitle(document?.title ?? "");
     setBody(document?.body ?? "");
+    setMode("write");
   }
 
   function open(id: number) {
     if (dirty) return;
     void perform(async () => {
+      // Clean checkpoints are cleared before switching to a different page.
+      await checkpoint(null);
       load(await documents.get(id));
       setNotice("Document opened.");
     });
@@ -68,13 +166,17 @@ export default function PageEditor() {
   function save() {
     if (!dirty || !title.trim()) return;
     void perform(async () => {
-      const result = await documents.save({
-        id: saved?.id ?? null, expectedRevision: saved?.revision ?? null, title, body,
-      });
-      // Update the baseline only after the native transaction confirms success.
+      const next = request();
+      // Recover the latest text before saving; the native transaction saves the
+      // document and clears exactly this generation of the recovery slot.
+      await checkpoint(next);
+      const result = await documents.save(next, generation.current);
+      generation.current += 1;
+      persisted.current = null;
       load(result);
+      setRecoveryStatus("idle");
+      setRecoveryError("");
       setNotice("Saved locally.");
-      // Retain the successful result even if refreshing the list fails.
       setItems(previous => [
         { id: result.id, title: result.title, updatedAt: result.updatedAt },
         ...previous.filter(item => item.id !== result.id),
@@ -84,6 +186,16 @@ export default function PageEditor() {
       } catch {
         setNotice("Saved locally. Refresh the list to see other changes.");
       }
+    });
+  }
+
+  function discard() {
+    void perform(async () => {
+      await checkpoint(null);
+      load(saved);
+      setRecoveryStatus("idle");
+      setRecoveryError("");
+      setNotice("Unsaved edits discarded.");
     });
   }
 
@@ -101,32 +213,45 @@ export default function PageEditor() {
       <aside className="document-list" aria-label="Saved documents">
         <div className="document-list-actions">
           <button type="button" disabled={dirty || busy || !ready}
-            onClick={() => { load(null); setNotice(""); setError(""); }}>New page</button>
-          <button type="button" disabled={busy} onClick={() => void perform(refresh)}>Refresh</button>
+            onClick={() => void perform(async () => { await checkpoint(null); load(null); })}>New page</button>
+          <button type="button" disabled={busy} onClick={() => void perform(ready ? refresh : initialize)}>Refresh</button>
         </div>
         {ready && items.length === 0 && <p className="muted">No pages saved yet.</p>}
         {items.map(item => <button type="button" key={item.id}
           aria-current={saved?.id === item.id ? "page" : undefined}
-          disabled={dirty || busy} onClick={() => open(item.id)}>{item.title}</button>)}
+          disabled={dirty || busy || !ready} onClick={() => open(item.id)}>{item.title}</button>)}
       </aside>
       <div className="document-content">
         <label htmlFor="document-title">Title</label>
         <input id="document-title" value={title} maxLength={200}
           disabled={busy || !ready} onChange={event => setTitle(event.target.value)}
           placeholder="Give your page a title" />
-        <label htmlFor="document-body">Markdown source</label>
-        <textarea id="document-body" value={body} disabled={busy || !ready}
-          onChange={event => setBody(event.target.value)} spellCheck={false}
-          placeholder={"# Start writing\n\nYour page stays on this device."} />
+        <div className="editor-mode" role="group" aria-label="Editor mode">
+          <button type="button" aria-pressed={mode === "write"} onClick={() => setMode("write")}>Write</button>
+          <button type="button" aria-pressed={mode === "preview"} onClick={() => setMode("preview")}>Preview</button>
+        </div>
+        {mode === "write" ? <>
+          <label htmlFor="document-body">Markdown source</label>
+          <textarea id="document-body" value={body} disabled={busy || !ready}
+            onChange={event => setBody(event.target.value)} spellCheck={false}
+            placeholder={"# Start writing\n\nYour page stays on this device."} />
+        </> : <div className="markdown-preview" aria-label="Rendered Markdown">
+          {body.trim() ? <Markdown {...previewOptions}>{body}</Markdown>
+            : <p className="muted">Nothing to preview yet.</p>}
+        </div>}
         <div className="editor-actions">
           <button type="button" className="primary-action"
             disabled={busy || !ready || !dirty || !title.trim()} onClick={save}>Save page</button>
-          <button type="button" disabled={busy || !dirty}
-            onClick={() => { load(saved); setError(""); setNotice("Unsaved edits discarded."); }}>
+          <button type="button" className="discard-action" disabled={busy || !dirty} onClick={discard}>
             Discard unsaved edits
           </button>
         </div>
-        {dirty && <p className="muted">Save before opening another page or closing Atlas. Unsaved text is not recovered after exit.</p>}
+        {dirty && recoveryStatus === "pending" && <p role="status" className="muted">Checkpointing draft… wait before closing.</p>}
+        {dirty && recoveryStatus === "saved" && <p role="status" className="saved-indicator">Draft recovery ready. Save page to commit a revision.</p>}
+        {recoveryStatus === "failed" && <div role="alert" className="editor-error">
+          <p>Recovery not confirmed: {recoveryError}</p>
+          <button type="button" disabled={busy} onClick={() => setRecoveryRetry(value => value + 1)}>Retry recovery</button>
+        </div>}
         {busy && <p role="status" className="muted">Working with local storage…</p>}
         {notice && <p role="status" className="saved-indicator">{notice}</p>}
         {error && <p role="alert" className="editor-error">{error}</p>}
