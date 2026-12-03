@@ -7,7 +7,8 @@ import { filterPages, notebookCards, type NotebookFilter } from "./notebooks";
 import { insertSymbol, searchSymbols, symbolCategories, type SymbolCategory } from "./symbols";
 import type { WorkspaceLevel } from "./workspace";
 import { importMarkdown } from "./markdownImport";
-import { previewOptions } from "./markdownPreview";
+import { localPreviewOptions } from "./markdownPreview";
+import { pageLink } from "./pageLinks";
 import { documents, errorMessage, type AtlasDocument, type DocumentSummary, type Notebook, type RevisionSummary, type SaveRequest } from "./documents";
 
 function sameDraft(a: SaveRequest | null, b: SaveRequest | null): boolean {
@@ -16,12 +17,19 @@ function sameDraft(a: SaveRequest | null, b: SaveRequest | null): boolean {
 }
 
 /** Explicit document saves and independent, serialized local draft checkpoints. */
-export default function PageEditor({ level, intent, onIntentConsumed }: {
+export default function PageEditor({ level, intent, onIntentConsumed, favourites, onToggleFavourite }: {
   level: WorkspaceLevel;
+  favourites: readonly number[];
+  onToggleFavourite: (id: number) => void;
   intent?: PageIntent | null;
   onIntentConsumed?: () => void;
 }) {
   const simple = level !== "Advanced";
+  const [linksOpen, setLinksOpen] = useState(false);
+  const [linkQuery, setLinkQuery] = useState("");
+  const linkPanel = useRef<HTMLElement>(null);
+  const linkButton = useRef<HTMLButtonElement>(null);
+  const linkRange = useRef({ start: 0, end: 0 });
   const editor = useRef<HTMLTextAreaElement>(null);
   const [discardPrompt, setDiscardPrompt] = useState(false);
   const [symbolsOpen, setSymbolsOpen] = useState(false);
@@ -144,6 +152,16 @@ export default function PageEditor({ level, intent, onIntentConsumed }: {
     return () => document.removeEventListener("pointerdown", dismiss);
   }, [symbolsOpen]);
 
+  useEffect(() => {
+    if (!linksOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !linkPanel.current?.contains(event.target) &&
+          !linkButton.current?.contains(event.target)) setLinksOpen(false);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [linksOpen]);
+
   function cancelTimer() {
     if (timer.current !== undefined) window.clearTimeout(timer.current);
     timer.current = undefined;
@@ -203,6 +221,7 @@ export default function PageEditor({ level, intent, onIntentConsumed }: {
     if (locked.current) return;
     locked.current = true;
     setPickerOpen(false);
+    setLinksOpen(false);
     setSymbolsOpen(false);
     setDiscardPrompt(false);
     cancelTimer();
@@ -272,14 +291,18 @@ export default function PageEditor({ level, intent, onIntentConsumed }: {
     setMode("write");
   }
 
-  function open(id: number) {
-    if (dirty || busy || !ready) return;
+  function open(id: number, preview = false) {
+    if (dirty || busy || !ready) {
+      if (dirty) setNotice("Save or undo your draft before following a page link.");
+      return;
+    }
     setPickerOpen(false);
     void perform(async () => {
       // Read first so failed opens cannot alter the current editor or draft.
       const document = await documents.get(id);
       await checkpoint(null);
       load(document);
+      if (preview) setMode("preview");
       setNotice("Document opened.");
     });
   }
@@ -343,6 +366,12 @@ export default function PageEditor({ level, intent, onIntentConsumed }: {
       setNotice("Your draft is still open. Save or undo changes before opening another page.");
     } else if (intent.kind === "page") {
       open(intent.id);
+    } else if (intent.kind === "new") {
+      void perform(async () => {
+        await checkpoint(null);
+        load(null);
+        window.requestAnimationFrame(() => document.getElementById("document-title")?.focus());
+      });
     } else {
       inspectNotebook(intent.filter);
     }
@@ -464,11 +493,41 @@ export default function PageEditor({ level, intent, onIntentConsumed }: {
     });
   }
 
+  function toggleLinks() {
+    if (linksOpen) { setLinksOpen(false); return; }
+    const field = editor.current;
+    if (!field) return;
+    linkRange.current = { start: field.selectionStart, end: field.selectionEnd };
+    setSymbolsOpen(false);
+    setToolsOpen(false);
+    setNotebooksOpen(false);
+    setPickerOpen(false);
+    setLinkQuery("");
+    setLinksOpen(true);
+    window.requestAnimationFrame(() => linkPanel.current?.querySelector("input")?.focus());
+  }
+
+  function insertLink(page: DocumentSummary) {
+    const field = editor.current;
+    if (!field || busy || !ready) return;
+    const { start, end } = linkRange.current;
+    const markdown = pageLink(page, body.slice(start, end));
+    setBody(body.slice(0, start) + markdown + body.slice(end));
+    setLinksOpen(false);
+    window.requestAnimationFrame(() => {
+      if (editor.current === field) {
+        field.focus();
+        field.setSelectionRange(start + markdown.length, start + markdown.length);
+      }
+    });
+  }
+
   function toggleSymbols() {
     if (symbolsOpen) { setSymbolsOpen(false); return; }
     setToolsOpen(false);
     setNotebooksOpen(false);
     setPickerOpen(false);
+    setLinksOpen(false);
     setSymbolQuery("");
     setSymbolCategory("All");
     setSymbolsOpen(true);
@@ -539,6 +598,10 @@ export default function PageEditor({ level, intent, onIntentConsumed }: {
           disabled={!ready || busy} onClick={toggleNotebooks}>Notebooks</button>
         <button type="button" ref={toolsButton} aria-expanded={toolsOpen} aria-controls={toolsOpen ? "page-tools" : undefined}
           disabled={!ready || busy} onClick={toggleTools}>Tools</button>
+        {saved && <button type="button" className="favourite-toggle" aria-pressed={favourites.includes(saved.id)}
+          aria-label={favourites.includes(saved.id) ? "Remove from favourites" : "Add to favourites"}
+          title={favourites.includes(saved.id) ? "Remove from favourites" : "Add to favourites"}
+          disabled={busy} onClick={() => onToggleFavourite(saved.id)}>{favourites.includes(saved.id) ? "★" : "☆"}</button>}
         <div className="editor-actions">
           <button type="button" className="primary-action"
             disabled={busy || !ready || !dirty || !title.trim()} onClick={save}>Save page</button>
@@ -617,7 +680,7 @@ export default function PageEditor({ level, intent, onIntentConsumed }: {
         </div>
         <div className="editor-mode" role="group" aria-label="Editor mode">
           <button type="button" aria-pressed={mode === "write"} onClick={() => setMode("write")}>Write</button>
-          <button type="button" aria-pressed={mode === "preview"} onClick={() => { setSymbolsOpen(false); setMode("preview"); }}>Preview</button>
+          <button type="button" aria-pressed={mode === "preview"} onClick={() => { setSymbolsOpen(false); setLinksOpen(false); setMode("preview"); }}>Preview</button>
           {mode === "write" && <div className="writing-tools" role="group" aria-label="Writing tools">
             {simple && <>
             <button type="button" disabled={busy || !ready} onClick={() => format("bold")}><strong>Bold</strong></button>
@@ -625,10 +688,21 @@ export default function PageEditor({ level, intent, onIntentConsumed }: {
             <button type="button" disabled={busy || !ready} onClick={() => format("heading")}>Heading</button>
             <button type="button" disabled={busy || !ready} onClick={() => format("list")}>List</button>
             </>}
+            <button type="button" ref={linkButton} aria-expanded={linksOpen}
+              disabled={busy || !ready || !items.length} onClick={toggleLinks}>Link page</button>
             <button type="button" ref={symbolsButton} aria-expanded={symbolsOpen}
               aria-controls={symbolsOpen ? "symbol-picker" : undefined}
               disabled={busy || !ready} onClick={toggleSymbols}>😊 Symbols</button>
           </div>}
+          {mode === "write" && linksOpen && <section ref={linkPanel} className="symbol-picker page-link-panel" aria-label="Insert a page link"
+            onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); setLinksOpen(false); linkButton.current?.focus(); } }}>
+            <div className="notebook-heading"><strong>Link to a saved page</strong><button type="button" onClick={() => { setLinksOpen(false); linkButton.current?.focus(); }}>Close</button></div>
+            <input aria-label="Find a page to link" value={linkQuery} placeholder="Find page…" onChange={event => setLinkQuery(event.target.value)} />
+            <div className="notebook-page-list">
+              {items.filter(page => page.title.toLocaleLowerCase().includes(linkQuery.trim().toLocaleLowerCase())).map(page => <button type="button" key={page.id} onClick={() => insertLink(page)}>{page.title}</button>)}
+              {!items.some(page => page.title.toLocaleLowerCase().includes(linkQuery.trim().toLocaleLowerCase())) && <p className="muted">No matching pages.</p>}
+            </div>
+          </section>}
           {mode === "write" && symbolsOpen && <section ref={symbolPanel} id="symbol-picker" className="symbol-picker" aria-label="Emoji and symbols"
             onKeyDown={event => {
               if (event.key === "Escape") {
@@ -660,7 +734,7 @@ export default function PageEditor({ level, intent, onIntentConsumed }: {
             onChange={event => setBody(event.target.value)} spellCheck={simple}
             placeholder={simple ? "Start writing here. This is your space." : "# Start writing\n\nYour page stays on this device."} />
         </> : <div className="markdown-preview" aria-label="Rendered Markdown">
-          {body.trim() ? <Markdown {...previewOptions}>{body}</Markdown>
+          {body.trim() ? <Markdown {...localPreviewOptions(items, id => open(id, true))}>{body}</Markdown>
             : <p className="muted">Nothing to preview yet.</p>}
         </div>}
         <div className="editor-status" aria-live="polite">

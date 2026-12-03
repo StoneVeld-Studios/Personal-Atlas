@@ -1,7 +1,7 @@
 import type { DocumentSummary, Notebook } from "./documents";
 import { notebookCards, type NotebookFilter } from "./notebooks";
 
-export type PageIntent = { kind: "page"; id: number } | { kind: "notebook"; filter: NotebookFilter };
+export type PageIntent = { kind: "new" } | { kind: "page"; id: number } | { kind: "notebook"; filter: NotebookFilter };
 
 export interface HorizonSnapshot {
   pages: DocumentSummary[];

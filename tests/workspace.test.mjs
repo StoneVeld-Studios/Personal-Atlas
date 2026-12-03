@@ -18,6 +18,10 @@ test("local preferences default safely and reject invalid values", () => {
   assert.deepEqual(parsePreferences(null), defaultPreferences);
   assert.deepEqual(parsePreferences("not JSON"), defaultPreferences);
   assert.deepEqual(parsePreferences('{"level":"unknown","textSize":"1000"}'), defaultPreferences);
-  assert.deepEqual(parsePreferences('{"level":"Explorer","textSize":"150","age":10}'), { level: "Explorer", textSize: "150" });
-  assert.deepEqual(parsePreferences('{"level":"Advanced","textSize":200}'), { level: "Advanced", textSize: "100" });
+  assert.deepEqual(parsePreferences('{"level":"Explorer","textSize":"150","age":10}'), { ...defaultPreferences, level: "Explorer", textSize: "150" });
+  assert.deepEqual(parsePreferences('{"level":"Advanced","textSize":200}'), { ...defaultPreferences, level: "Advanced", textSize: "100" });
+});
+
+test("nickname and favourites persist without changing old preferences", () => {
+  assert.deepEqual(parsePreferences(JSON.stringify({ level: "Explorer", textSize: "125", nickname: " Leon ", favourites: [7,7,8,-2,"3",0] })), { level: "Explorer", textSize: "125", nickname: "Leon", favourites: [7,8] });
 });

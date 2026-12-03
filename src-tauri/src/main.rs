@@ -21,6 +21,12 @@ async fn list_documents(store: State<'_, Store>) -> Result<Vec<DocumentSummary>,
 }
 
 #[tauri::command]
+async fn search_documents(store: State<'_, Store>, query: String, notebook_id: Option<i64>, loose_only: bool) -> Result<Vec<DocumentSummary>, String> {
+    let store = store.inner().clone();
+    run_db(move || store.search(&query, notebook_id, loose_only)).await
+}
+
+#[tauri::command]
 async fn get_document(store: State<'_, Store>, id: i64) -> Result<Document, String> {
     let store = store.inner().clone();
     run_db(move || store.get(id)).await
@@ -96,7 +102,7 @@ fn main() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![list_documents, get_document, save_document, get_recovery, replace_recovery, list_revisions, get_revision, create_backup, export_markdown, list_notebooks, create_notebook, move_document])
+        .invoke_handler(tauri::generate_handler![list_documents, search_documents, get_document, save_document, get_recovery, replace_recovery, list_revisions, get_revision, create_backup, export_markdown, list_notebooks, create_notebook, move_document])
         .run(tauri::generate_context!());
     if let Err(error) = result {
         eprintln!("Atlas runtime failed: {error}");

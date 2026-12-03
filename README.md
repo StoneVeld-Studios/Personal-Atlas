@@ -11,7 +11,7 @@ Markdown (first document format). The Linux native shell has been launched succe
 remains a development preview pending Windows GUI acceptance.
 
 - `src/`: React navigation shell and local Markdown source editor.
-- `src-tauri/`: native shell with twelve bounded document/recovery/protection/organisation commands; no general shell, file, SQL or network API exposed.
+- `src-tauri/`: native shell with bounded local document/recovery commands; no general shell, file, SQL or network API exposed.
 - `atlas_core/`: independent trusted-worker contract and initial read-only
   workspace health check. Not yet linked to the webview.
 - `scripts/`: trusted script manifests, not executable user-supplied commands.
@@ -45,7 +45,8 @@ the saved document: only **Save page** commits a revision. The last keystrokes
 may be lost if the process exits before the checkpoint completes. If an
 original page changed, recovery opens the text as a new page rather than
 overwriting it. Markdown Preview renders formatting without loading images,
-executing HTML, or opening links. Page → Tools provides revision history, verified SQLite backup, UTF-8 Markdown import and export. Delete and document links remain pending.
+executing HTML, or navigating to arbitrary files or websites. Internal page links
+are supported. Delete remains pending.
 
 Atlas stores its database as `atlas.sqlite3` in Tauri's OS-specific application
 data directory for `za.co.stoneveldstudios.personal-atlas`. Linux and Windows
@@ -58,83 +59,25 @@ Native Rust tests: `cargo test --manifest-path src-tauri/Cargo.toml`.
 
 Markdown preview tests: `npm test`.
 
-## Document protection
+## Atlas Discovery
 
-The schema 3 history migration retains the current version of each existing page; every subsequent
-save records another revision. For an earlier revision, open **Page → Tools →
-Revision history**, select it, inspect the restored draft and choose **Save
-page** to make it the newest version. Discard returns to the current saved
-page. Never assume earlier versions from before the migration are available.
-
-**Create backup** creates a verified SQLite snapshot under the app data
-directory's `backups/` folder. **Export Markdown** writes a saved version to
-`exports/`; the status shows the full destination path. **Import Markdown**
-reads a selected UTF-8 Markdown file into a new draft. Save it explicitly.
-No source file or prior export is overwritten.
-
-Backups are local and unencrypted. Keep a copy on separate trusted storage.
-The in-place database restore workflow is not implemented: retain the original
-database and use a separate recovery copy instead. No installer is published.
-
-## Atlas 10+ workspace
-
-Gateway offers **Essential**, **Explorer** and **Advanced** workspace levels.
-Essential starts with Horizon and Page; Explorer adds Connections; Advanced
-shows all five sections. Choose any level and a text size from 100–200%.
-These are local presentation preferences, not age gates or security settings.
-All levels share the same saved pages. Essential and Explorer offer simple
-writing-format buttons and approachable tool labels. All levels ask before
-discarding unsaved changes. No age or personal profile is collected.
-
-The internal Atlas 10+ usability standard is documented in
-`docs/architecture.md`. Live usability and accessibility acceptance remain
-pending; the current app is a development preview.
-
-## Personal notebooks
-
-Use **Page → Notebooks** to open the floating notebook inspector. Select
-All pages, Loose pages or a notebook to see its page list. Use **New** to
-create a notebook. Save a page first, select the destination, and choose
-**Move current page here**. Loose pages allows unfiling without deleting
-the page. The quick saved-page picker always offers all saved pages. Schema 4 preserves
-all content, history and drafts, and stores notebook membership separately.
-Creating a page does not automatically assign it to a notebook. Notebook
-membership persists locally and is included in database backups.
-
-## Emoji and symbols
-
-In Page → Write, select **Symbols**, search or choose a category, and select
-a character to insert at the writing cursor. The picker is offline and
-works independently of operating-system emoji shortcuts. Save and Preview
-work as usual. Emoji appearance depends on installed system fonts.
-
-## Linux startup troubleshooting
-
-If the native window is blank, close Atlas and stop its dev process. On Linux
-(including WSLg), try a per-process WebKit compatibility launch:
-
-```bash
-WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 npm run tauri dev
-```
-
-These variables affect only this launch; they do not modify shell settings,
-application data or Windows. They can reduce rendering performance. Report
-whether the Gateway, a startup diagnostic, or a blank window appears, and
-retain the terminal output. The exact cause of the reported blank window
-has not yet been confirmed.
-
-## Page tools
-
-Open **Tools** to inspect past versions, create a local backup, or import and
-export Markdown. Tools floats over the writing area like Notebooks; selecting
-an older version opens it as a draft. Save or undo pending edits before
-using draft-sensitive tools. Close the panel or press Escape to keep writing.
-
-## Horizon
-
-Enter the workspace to see your notebooks, saved-page counts and the six
-most recently saved pages. Select a notebook to inspect its contents, or
-select a recent page to open it in Page. Unsaved drafts remain protected.
-Horizon works entirely with existing local storage and uses no network
-services. The orbital visual theme is the first step toward a personal
-universe, not a 3D or graph editor.
+- Open **Find** in the header or press **Ctrl+P** (Cmd+P on macOS). Search
+  saved titles and body text, with optional notebook scope. Results are
+  limited to the first 100, with title matches first. SQLite literal search
+  currently folds ASCII case; non-ASCII case matching is exact.
+- **Quick capture** begins a new page and focuses Title. Pending drafts
+  are never replaced. Mark a saved page with the star to favourite it;
+  favourites are visible in Horizon and Find.
+- Set an optional nickname in Gateway to personalise the Horizon universe.
+  Nickname and favourite IDs are local UI preferences, not part of the
+  database backup; existing preferences remain compatible.
+- In Write, select text (optional) and choose **Link page** to insert
+  Markdown such as `[Engine notes](atlas:page/7)`. Preview opens the
+  resolved saved page, provided the current draft is clean. Generated links
+  remain valid after renaming or moving their target within the same database.
+  A standard relative link such as `[Engine notes](Engine%20notes.md)` resolves
+  only to a uniquely matching saved page title. No arbitrary filesystem,
+  external website or network navigation is enabled.
+- Single-page Markdown export preserves the original link text. Atlas ID links
+  are local to this database and are not portable to another Markdown reader
+  or unrelated database; a linked notebook export and backlinks remain future work.

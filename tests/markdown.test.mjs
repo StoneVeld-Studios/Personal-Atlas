@@ -19,3 +19,12 @@ test("preview HTML, remote images and links cannot create active elements", () =
   assert.ok(markup.includes("[Image: Tracker]"));
   assert.ok(markup.includes("Remote"));
 });
+
+test("only resolved local Markdown links become navigable buttons", async () => {
+  const { localPreviewOptions } = await import("../src/markdownPreview.ts");
+  const pages = [{ id: 7, title: "Engine Notes", notebookId: 1, updatedAt: "" }];
+  const body = "[Stable](atlas:page/7) [Relative](Engine%20Notes.md) [Missing](atlas:page/9) [Traversal](../Engine%20Notes.md) [External](https://example.com)";
+  const markup = renderToStaticMarkup(createElement(Markdown, { ...localPreviewOptions(pages, () => {}), children: body }));
+  assert.equal((markup.match(/<button/g) || []).length, 2);
+  assert.doesNotMatch(markup, /href=|src=|<a\s/);
+});

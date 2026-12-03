@@ -5,8 +5,8 @@ export const levels = ["Essential", "Explorer", "Advanced"] as const;
 export type WorkspaceLevel = typeof levels[number];
 export const textSizes = ["100", "125", "150", "200"] as const;
 export type TextSize = typeof textSizes[number];
-export interface Preferences { level: WorkspaceLevel; textSize: TextSize; }
-export const defaultPreferences: Preferences = { level: "Essential", textSize: "100" };
+export interface Preferences { level: WorkspaceLevel; textSize: TextSize; nickname: string; favourites: number[]; }
+export const defaultPreferences: Preferences = { level: "Essential", textSize: "100", nickname: "", favourites: [] };
 
 export const levelInfo: Record<WorkspaceLevel, string> = {
   Essential: "Write and organise your pages. A calm place to start.",
@@ -36,6 +36,8 @@ export function parsePreferences(raw: string | null): Preferences {
     const settings = value as Partial<Preferences>;
     return {
       level: levels.includes(settings.level as WorkspaceLevel) ? settings.level! : defaultPreferences.level,
+      nickname: typeof settings.nickname === "string" ? settings.nickname.replace(/[\x00-\x1f\x7f]/g, "").trim().slice(0, 48) : "",
+      favourites: Array.isArray(settings.favourites) ? [...new Set(settings.favourites.filter(id => Number.isSafeInteger(id) && id > 0))] : [],
       textSize: textSizes.includes(settings.textSize as TextSize) ? settings.textSize! : defaultPreferences.textSize,
     };
   } catch {

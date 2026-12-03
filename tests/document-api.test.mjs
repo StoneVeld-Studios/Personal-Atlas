@@ -28,3 +28,13 @@ test("saved page lookup forwards the numeric ID without writing", async () => {
     delete globalThis.window.__TAURI__;
   }
 });
+
+test("search forwards literal terms and explicit notebook filters", async () => {
+  const calls = [];
+  globalThis.window.__TAURI__ = { core: { invoke: async (command, args) => { calls.push([command, args]); return []; } } };
+  try {
+    await documents.search("100%", 4);
+    await documents.search("part", null, true);
+    assert.deepEqual(calls, [["search_documents", { query: "100%", notebookId: 4, looseOnly: false }], ["search_documents", { query: "part", notebookId: null, looseOnly: true }]]);
+  } finally { delete globalThis.window.__TAURI__; }
+});

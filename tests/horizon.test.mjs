@@ -39,3 +39,8 @@ test("Horizon navigation protects drafts but permits read-only notebook inspecti
   assert.equal(decidePageIntent({ kind: "notebook", filter: 5 }, true), "inspect");
   assert.equal(decidePageIntent({ kind: "notebook", filter: "all" }, false), "inspect");
 });
+
+test("quick capture protects an existing unsaved draft", () => {
+  assert.equal(decidePageIntent({ kind: "new" }, true), "protect");
+  assert.equal(decidePageIntent({ kind: "new" }, false), "open");
+});

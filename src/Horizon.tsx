@@ -3,6 +3,8 @@ import { documents, errorMessage } from "./documents";
 import { horizonView, type HorizonSnapshot, type PageIntent } from "./horizonModel";
 
 interface HorizonProps {
+  nickname: string;
+  favourites: readonly number[];
   headingRef?: Ref<HTMLHeadingElement>;
   onWrite: () => void;
   onNavigate: (intent: PageIntent) => void;
@@ -16,13 +18,13 @@ interface HorizonViewProps extends HorizonProps {
 }
 
 /** Real local metadata, with an empty state instead of example content. */
-export function HorizonView({ headingRef, onWrite, onNavigate, snapshot, loading, error, onRefresh }: HorizonViewProps) {
+export function HorizonView({ nickname, favourites, headingRef, onWrite, onNavigate, snapshot, loading, error, onRefresh }: HorizonViewProps) {
   const view = snapshot ? horizonView(snapshot) : null;
   return <section className="horizon-view" aria-label="Your personal workspace">
     <div className="horizon-hero">
       <div className="horizon-orbit-art" aria-hidden="true"><i /><i /><i /><b /><span /></div>
       <div className="horizon-hero-content">
-        <p className="eyebrow">YOUR UNIVERSE</p>
+        <p className="eyebrow">{nickname.trim() ? `${nickname.trim()}'s Universe` : "Your Universe"}</p>
         <h1 ref={headingRef} tabIndex={-1}>Horizon</h1>
         <p>Every page starts somewhere.</p>
         <button className="primary-action" type="button" onClick={onWrite}>Open writing space <span aria-hidden="true">→</span></button>
@@ -57,6 +59,10 @@ export function HorizonView({ headingRef, onWrite, onNavigate, snapshot, loading
       </section>
       <section className="horizon-recents" aria-labelledby="horizon-recents">
         <div className="horizon-section-heading"><h2 id="horizon-recents">Recent pages</h2></div>
+        {snapshot && snapshot.pages.some(page => favourites.includes(page.id)) && <div className="horizon-recent-list horizon-favourites">
+          <strong>★ Favourites</strong>
+          {snapshot.pages.filter(page => favourites.includes(page.id)).map(page => <button key={page.id} type="button" onClick={() => onNavigate({ kind: "page", id: page.id })}>{page.title}</button>)}
+        </div>}
         {view.recent.length === 0 ? <div className="horizon-empty"><p>Your pages will appear here.</p><button type="button" onClick={onWrite}>Start writing</button></div>
           : <div className="horizon-recent-list">
             {view.recent.map(page => <button key={page.id} type="button" onClick={() => onNavigate({ kind: "page", id: page.id })}>

@@ -43,6 +43,8 @@ export function readWithDeadline<T>(operation: Promise<T>, timeoutMs = 8000): Pr
 
 export const documents = {
   list: () => readWithDeadline(invoke<DocumentSummary[]>("list_documents")),
+  search: (query: string, notebookId: number | null = null, looseOnly = false) =>
+    readWithDeadline(invoke<DocumentSummary[]>("search_documents", { query, notebookId, looseOnly })),
   get: (id: number) => readWithDeadline(invoke<AtlasDocument>("get_document", { id })),
   save: (request: SaveRequest, draftGeneration: number) =>
     invoke<AtlasDocument>("save_document", { request, draftGeneration }),

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import PageEditor from "./PageEditor";
 import Horizon from "./Horizon";
+import Discovery from "./Discovery";
 import type { PageIntent } from "./horizonModel";
 import {
   allowedSection, availableSections, defaultPreferences, levelInfo, levels,
@@ -27,6 +28,38 @@ export default function App() {
   const [section, setSection] = useState<Section>("Horizon");
   const [visitedPage, setVisitedPage] = useState(false);
   const [pageIntent, setPageIntent] = useState<PageIntent | null>(null);
+  const [discoveryOpen, setDiscoveryOpen] = useState(false);
+  const discoveryButton = useRef<HTMLButtonElement>(null);
+  const discoveryHost = useRef<HTMLDivElement>(null);
+  function closeDiscovery() {
+    setDiscoveryOpen(false);
+    discoveryButton.current?.focus();
+  }
+  useEffect(() => {
+    if (!entered) return;
+    const keyboard = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p") {
+        event.preventDefault();
+        setDiscoveryOpen(value => !value);
+      }
+    };
+    document.addEventListener("keydown", keyboard);
+    return () => document.removeEventListener("keydown", keyboard);
+  }, [entered]);
+  useEffect(() => {
+    if (!discoveryOpen) return;
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !discoveryHost.current?.contains(event.target)) setDiscoveryOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [discoveryOpen]);
+  function toggleFavourite(id: number) {
+    setPreferences(previous => ({
+      ...previous, favourites: previous.favourites.includes(id)
+        ? previous.favourites.filter(value => value !== id) : [...previous.favourites, id],
+    }));
+  }
   const gatewayHeading = useRef<HTMLHeadingElement>(null);
   const workspaceHeading = useRef<HTMLHeadingElement>(null);
 
@@ -53,6 +86,7 @@ export default function App() {
   }
 
   function changeView(next: boolean) {
+    setDiscoveryOpen(false);
     setEntered(next);
     // Move focus into the newly visible view after React updates the DOM.
     window.requestAnimationFrame(() => {
@@ -67,6 +101,9 @@ export default function App() {
       <p className="eyebrow">PERSONAL ATLAS / MISSION 002</p>
       <h1 ref={gatewayHeading} tabIndex={-1}>Gateway</h1>
       <p>Make this workspace yours. Your pages stay on this device.</p>
+      <div className="gateway-nickname"><label htmlFor="nickname">Universe nickname (optional)</label>
+        <input id="nickname" value={preferences.nickname} maxLength={48} placeholder="Your nickname" onChange={event => setPreferences(previous => ({ ...previous, nickname: event.target.value }))} />
+      </div>
       <fieldset className="workspace-choices">
         <legend>Choose your workspace</legend>
         {levels.map(level => <label key={level} className="workspace-choice">
@@ -90,6 +127,12 @@ export default function App() {
       <header>
         <strong>Personal Atlas</strong>
         <div className="workspace-header-actions">
+          <div className="discovery-host" ref={discoveryHost}>
+            <button type="button" ref={discoveryButton} aria-expanded={discoveryOpen} title="Find pages (Ctrl+P)" onClick={() => setDiscoveryOpen(value => !value)}>⌕ Find</button>
+            {discoveryOpen && <Discovery favourites={preferences.favourites} onClose={closeDiscovery}
+              onOpen={id => { setDiscoveryOpen(false); openFromHorizon({ kind: "page", id }); }}
+              onNew={() => { setDiscoveryOpen(false); openFromHorizon({ kind: "new" }); }} />}
+          </div>
           <span className="workspace-level">{preferences.level}</span>
           <button onClick={() => changeView(false)}>Gateway / Settings</button>
         </div>
@@ -99,7 +142,7 @@ export default function App() {
           aria-current={section === item ? "page" : undefined} onClick={() => navigate(item)}>{item}</button>)}
       </nav>
       <main className={section === "Page" ? "panel page-panel" : section === "Horizon" ? "panel horizon-panel" : "panel"}>
-        {entered && section === "Horizon" && <Horizon headingRef={workspaceHeading}
+        {entered && section === "Horizon" && <Horizon nickname={preferences.nickname} favourites={preferences.favourites} headingRef={workspaceHeading}
           onWrite={() => navigate("Page")} onNavigate={openFromHorizon} />}
         {section !== "Page" && section !== "Horizon" && <div>
           <p className="eyebrow">{preferences.level === "Advanced" ? "FOUNDATION / PREVIEW" : "YOUR WORKSPACE"}</p>
@@ -108,7 +151,7 @@ export default function App() {
           <p className="muted">This section is a preview. Document editing is available in Page.</p>
         </div>}
         {visitedPage && <div className="page-editor-host" hidden={section !== "Page"}>
-          <PageEditor level={preferences.level} intent={pageIntent} onIntentConsumed={() => setPageIntent(null)} />
+          <PageEditor favourites={preferences.favourites} onToggleFavourite={toggleFavourite} level={preferences.level} intent={pageIntent} onIntentConsumed={() => setPageIntent(null)} />
         </div>}
       </main>
     </div>

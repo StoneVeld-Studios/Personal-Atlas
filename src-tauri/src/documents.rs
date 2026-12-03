@@ -150,6 +150,26 @@ fn list_documents(connection: &Connection) -> Result<Vec<DocumentSummary>> {
     rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
 }
 
+/// Literal, bounded search over saved pages only. No user-supplied SQL or schema changes.
+fn search_documents(connection: &Connection, query: &str, notebook_id: Option<i64>, loose_only: bool) -> Result<Vec<DocumentSummary>> {
+    let query = query.trim();
+    if query.chars().count() > 200 || notebook_id.is_some_and(|id| id <= 0) {
+        return Err("Invalid search filter.".into());
+    }
+    let mut statement = connection.prepare(
+        "SELECT d.id, d.title, d.updated_at, m.notebook_id
+         FROM documents d LEFT JOIN document_notebooks m ON m.document_id = d.id
+         WHERE (?2 IS NULL OR m.notebook_id = ?2)
+           AND (NOT ?3 OR m.notebook_id IS NULL)
+           AND (instr(lower(d.title), lower(?1)) > 0 OR instr(lower(d.body), lower(?1)) > 0 OR ?1 = '')
+         ORDER BY (instr(lower(d.title), lower(?1)) > 0) DESC, d.updated_at DESC, d.id DESC LIMIT 100"
+    ).map_err(db_error)?;
+    let rows = statement.query_map(params![query, notebook_id, loose_only], |r| Ok(DocumentSummary {
+        id: r.get(0)?, title: r.get(1)?, updated_at: r.get(2)?, notebook_id: r.get(3)?,
+    })).map_err(db_error)?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+}
+
 fn list_notebooks(connection: &Connection) -> Result<Vec<Notebook>> {
     let mut statement = connection.prepare(
         "SELECT n.id, n.name, COUNT(m.document_id)
@@ -302,6 +322,10 @@ impl Store {
         list_documents(&connect(&self.path)?)
     }
 
+    pub fn search(&self, query: &str, notebook_id: Option<i64>, loose_only: bool) -> Result<Vec<DocumentSummary>> {
+        search_documents(&connect(&self.path)?, query, notebook_id, loose_only)
+    }
+
     pub fn get(&self, id: i64) -> Result<Document> {
         read_document(&connect(&self.path)?, id)
     }
@@ -359,6 +383,19 @@ mod tests {
     }
     fn draft(title: &str, body: &str) -> SaveDocument {
         SaveDocument { id: None, expected_revision: None, title: title.into(), body: body.into() }
+    }
+
+    #[test]
+    fn search_matches_saved_titles_and_bodies_literally_and_filters_notebooks() {
+        let mut db = memory();
+        let first = save_document(&mut db, draft("Engine", "Part 123"), None).unwrap();
+        let second = save_document(&mut db, draft("Journal", "engine %"), None).unwrap();
+        let notebook = create_notebook(&db, "Workshop").unwrap();
+        move_document(&mut db, first.id, None, Some(notebook.id)).unwrap();
+        assert_eq!(search_documents(&db, "ENGINE", None, false).unwrap().iter().map(|p| p.id).collect::<Vec<_>>(), vec![first.id, second.id]);
+        assert_eq!(search_documents(&db, "%", None, true).unwrap()[0].id, second.id);
+        assert_eq!(search_documents(&db, "123", Some(notebook.id), false).unwrap()[0].id, first.id);
+        assert!(search_documents(&db, "' OR 1=1 --", None, false).unwrap().is_empty());
     }
 
     #[test]

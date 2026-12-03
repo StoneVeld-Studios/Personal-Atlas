@@ -429,3 +429,29 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .horizon-empty button { color: var(--text); }
 @media (max-width: 900px) { .horizon-grid { grid-template-columns: minmax(0, 1fr); } }
 :root[data-text-size="150"] .horizon-grid, :root[data-text-size="200"] .horizon-grid { grid-template-columns: minmax(0, 1fr); }
+
+/* Discovery and link insertion share the compact inspector pattern. */
+.gateway-nickname { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .75rem; }
+.gateway-nickname input { width: 100%; }
+.discovery-host { position: relative; }
+.discovery-panel { width: min(36rem, calc(100vw - 2rem)); top: calc(100% + .5rem); right: 0; z-index: 40; color: var(--text); }
+.discovery-panel input, .page-link-panel input { width: 100%; margin-bottom: .4rem; }
+.discovery-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.discovery-controls label { display: flex; align-items: center; flex: 1 1 12rem; gap: .4rem; }
+.discovery-controls select { min-width: 0; max-width: 100%; flex: 1; border: 1px solid var(--border); border-radius: 5px; background: var(--button); color: var(--text); padding: .4rem; font: inherit; }
+.discovery-panel .notebook-page-list { max-height: min(42vh, 24rem); }
+.discovery-panel small { display: block; color: var(--muted); font-size: .8rem; }
+.discovery-panel p { margin: .4rem 0; }
+.discovery-controls button[aria-pressed="true"], .favourite-toggle[aria-pressed="true"] { color: var(--yellow); border-color: var(--yellow); }
+.horizon-favourites { margin-bottom: .8rem; padding-bottom: .8rem; border-bottom: 1px solid var(--border); }
+.horizon-favourites > strong { color: var(--yellow); }
+.preview-page-link { background: transparent; border: 0; padding: 0 .1em; min-height: 0; color: var(--yellow); font: inherit; text-decoration: underline; text-underline-offset: .15em; }
+.page-link-panel .notebook-page-list { max-height: 15rem; }
+@media (max-width: 800px) { .discovery-panel { position: fixed; top: 4.5rem; right: .5rem; } }
+:root[data-text-size="150"] .discovery-panel, :root[data-text-size="200"] .discovery-panel { position: fixed; top: 5rem; right: .5rem; max-height: 65vh; overflow: auto; }
+.gateway-nickname { width: 100%; }
+.workspace header .discovery-panel strong { border: 0; padding: 0; }
+.horizon-hero-content .eyebrow { overflow-wrap: anywhere; }
+.discovery-panel { position: fixed; top: 3.85rem; right: 1rem; }
+@media (max-width: 800px) { .discovery-panel { top: 4.5rem; right: .5rem; } }
+:root[data-text-size="150"] .discovery-panel, :root[data-text-size="200"] .discovery-panel { top: 5rem; }

@@ -82,13 +82,13 @@ test("Horizon renders real notebook and recent-page metadata and truthful empty 
   });
   try {
     const { HorizonView } = await vite.ssrLoadModule("/src/Horizon.tsx");
-    const base = { onWrite() {}, onNavigate() {}, onRefresh() {}, loading: false, error: "" };
+    const base = { nickname: "", favourites: [], onWrite() {}, onNavigate() {}, onRefresh() {}, loading: false, error: "" };
     const render = snapshot => renderToStaticMarkup(React.createElement(HorizonView, { ...base, snapshot }));
     const populated = render({
       pages: [{ id: 1, title: "Example page", notebookId: 2, updatedAt: "2026-12-03" }],
       notebooks: [{ id: 2, name: "Example collection", pageCount: 1 }],
     });
-    assert.match(populated, /YOUR UNIVERSE/);
+    assert.match(populated, /Your Universe/);
     assert.match(populated, /Example collection/);
     assert.match(populated, /Example page/);
     assert.match(populated, /Recent pages/);
