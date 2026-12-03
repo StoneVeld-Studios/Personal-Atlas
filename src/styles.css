@@ -117,3 +117,38 @@ h1 { margin: .4rem 0 1rem; line-height: 1.2; }
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }
 }
+
+[hidden] { display: none !important; }
+.page-editor-heading, .editor-actions, .document-list-actions {
+  display: flex; align-items: center; gap: .65rem; flex-wrap: wrap;
+}
+.page-editor-heading { justify-content: space-between; }
+.draft-indicator { color: var(--yellow); }
+.saved-indicator { color: var(--green); }
+.editor-error { color: var(--red); }
+.document-workspace {
+  display: grid; grid-template-columns: minmax(150px, 200px) minmax(0, 1fr); gap: 1.25rem;
+}
+.document-list { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+.document-list > button { text-align: left; overflow-wrap: anywhere; }
+.document-list button[aria-current="page"] { color: var(--yellow); border-color: var(--yellow); }
+.document-content { min-width: 0; display: flex; flex-direction: column; gap: .65rem; }
+.document-content input, .document-content textarea {
+  font: inherit; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; padding: .75rem;
+  width: 100%; min-width: 0;
+}
+.document-content textarea {
+  min-height: 200px; height: 35vh; resize: vertical;
+  font-family: ui-monospace, monospace; line-height: 1.6;
+}
+.document-content input:focus-visible, .document-content textarea:focus-visible {
+  outline: 2px solid var(--yellow); outline-offset: 2px;
+}
+button:disabled { cursor: not-allowed; opacity: .55; }
+.primary-action { background: var(--green); color: #131b10; font-weight: 650; }
+.primary-action:not(:disabled):hover { background: #b4e39f; }
+@media (max-width: 900px) {
+  .document-workspace { grid-template-columns: minmax(0, 1fr); }
+  .document-list { max-height: 180px; overflow: auto; }
+}

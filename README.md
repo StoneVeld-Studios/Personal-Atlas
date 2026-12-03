@@ -6,12 +6,12 @@ Personal Atlas is a working title.
 ## Mission 002 — foundation
 
 Target desktop systems: Linux and Windows. Development: Arch Linux/WSL.
-Architecture: Tauri 2, React/TypeScript, Rust, Python 3.12+, SQLite (planned),
-Markdown (first document format). The native host and editor integration are
-not yet validated or released.
+Architecture: Tauri 2, React/TypeScript, Rust, Python 3.12+, SQLite,
+Markdown (first document format). The Linux native shell has been launched successfully. The new editor is
+a development preview pending native acceptance on Linux and Windows.
 
-- `src/`: React navigation shell; placeholders are explicitly identified.
-- `src-tauri/`: minimal native shell; no shell, file, or network IPC exposed.
+- `src/`: React navigation shell and local Markdown source editor.
+- `src-tauri/`: native shell with three bounded document commands; no general shell, file, SQL or network API exposed.
 - `atlas_core/`: independent trusted-worker contract and initial read-only
   workspace health check. Not yet linked to the webview.
 - `scripts/`: trusted script manifests, not executable user-supplied commands.
@@ -31,3 +31,21 @@ with `npm ci`, then run `npm run build` and `npm run tauri dev`.
 The frontend dependency lockfile is committed; the native Cargo lockfile and
 Linux/Windows native compilation still require verification.
 Do not run the development server on a public interface.
+
+## Local document preview
+
+Open **Page**, enter a title and Markdown text, then explicitly choose **Save page**.
+Saved pages can be reopened after restart. Existing saved revisions cannot be
+overwritten by a stale editor; copy your draft before discarding and reopening.
+Navigation preserves the draft in memory, but unsaved drafts may be lost on
+application exit. Save before closing. There is no autosave, rendered Markdown
+preview, export, delete, historical restore, or document links in this increment.
+
+Atlas stores its database as `atlas.sqlite3` in Tauri's OS-specific application
+data directory for `za.co.stoneveldstudios.personal-atlas`. Linux and Windows
+have separate local databases. No cloud synchronization or encryption at rest
+is provided. Keep sensitive or irreplaceable documents out of this development
+preview until backup and recovery have been verified. The current native input
+safety limit is 4 MiB of UTF-8 Markdown per page and 200 title characters.
+
+Native Rust tests: `cargo test --manifest-path src-tauri/Cargo.toml`.

@@ -59,3 +59,23 @@ Native prerequisites and installers: https://v2.tauri.app/start/prerequisites/
 ## Initial checkpoint evidence
 
 13 Python unit tests passed on Linux (Python 3.12); TypeScript and Vite production build passed using Node 24. Native Rust toolchain and GUI execution have not been verified. CI is configured for Python and frontend checks on Linux and Windows. No release or installer is published.
+
+## Document storage increment
+
+- A fixed, app-private SQLite file, with schema version 1 and transactional
+  saves, stores Markdown source, title, revision and UTC update timestamp.
+- The main local webview is granted only list/get/save document commands via an
+  explicit Tauri application manifest. There is no arbitrary path, SQL, shell,
+  network, or Python worker invocation from the renderer.
+- Stale revisions fail without overwriting saved data. No unsaved-draft
+  restoration or historical undo is implemented yet.
+- Six native Rust tests cover creation, exact text round trips, input rejection,
+  SQL metacharacters, schema versions, and persistence across database reopen.
+  CI now requests native compilation and tests on Linux and Windows.
+- Native UI acceptance: create a page, save, reopen, edit/save, restart and
+  confirm the saved body, including Unicode and Markdown syntax. Verify that
+  navigating away retains unsaved drafts and dirty pages cannot be replaced
+  accidentally. Use test data; do not store irreplaceable documents yet.
+
+Linux shell launch and layout verified by Leon on 3 December 2026.
+Windows GUI launch and this new native storage integration remain unverified.
