@@ -267,3 +267,19 @@ move between notebooks or return to Loose pages; restart and verify
 membership, content and revision history; create and verify a backup.
 Test native commands and UI on Linux and Windows. No destructive restore,
 notebook deletion, drawing or connections features are included yet.
+
+## Offline emoji and symbols
+
+The built-in Symbols picker is available in Write mode at every workspace
+level. Its bounded local Unicode catalogue can be searched by name or glyph
+and filtered by category. Insertion preserves selected text and restores the
+caret, avoiding splits inside UTF-16 surrogate pairs. No network service,
+clipboard permission, host hotkey, native command, or storage migration is
+required. Glyph styling depends on installed fonts; native Windows and Linux
+GUI acceptance remains pending.
+
+Notebook live acceptance on Linux: creating a notebook, moving two saved
+pages into it, and the resulting counts (two total, zero loose, two in the
+notebook) were observed. Restart persistence and backup verification remain
+separate acceptance checks. An already-filed page now displays a clear
+status instead of a disabled redundant move action.

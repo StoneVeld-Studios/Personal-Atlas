@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { formatMarkdown, type Format } from "./formatMarkdown";
 import { filterPages, type NotebookFilter } from "./notebooks";
+import { insertSymbol, searchSymbols, symbolCategories, type SymbolCategory } from "./symbols";
 import type { WorkspaceLevel } from "./workspace";
 import { importMarkdown } from "./markdownImport";
 import { previewOptions } from "./markdownPreview";
@@ -17,6 +18,11 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
   const simple = level !== "Advanced";
   const editor = useRef<HTMLTextAreaElement>(null);
   const [discardPrompt, setDiscardPrompt] = useState(false);
+  const [symbolsOpen, setSymbolsOpen] = useState(false);
+  const [symbolQuery, setSymbolQuery] = useState("");
+  const [symbolCategory, setSymbolCategory] = useState<SymbolCategory>("All");
+  const symbolsButton = useRef<HTMLButtonElement>(null);
+  const symbolSearch = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<DocumentSummary[]>([]);
   const [saved, setSaved] = useState<AtlasDocument | null>(null);
   const [title, setTitle] = useState("");
@@ -133,6 +139,7 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
     if (locked.current) return;
     locked.current = true;
     setPickerOpen(false);
+    setSymbolsOpen(false);
     setDiscardPrompt(false);
     cancelTimer();
     setBusy(true);
@@ -192,6 +199,7 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
 
   function load(document: AtlasDocument | null) {
     setHistory(null);
+    setSymbolsOpen(false);
     setSaved(document);
     setTitle(document?.title ?? "");
     setBody(document?.body ?? "");
@@ -328,6 +336,28 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
     });
   }
 
+  function toggleSymbols() {
+    if (symbolsOpen) { setSymbolsOpen(false); return; }
+    setSymbolQuery("");
+    setSymbolCategory("All");
+    setSymbolsOpen(true);
+    window.requestAnimationFrame(() => symbolSearch.current?.focus());
+  }
+
+  function addSymbol(character: string) {
+    const field = editor.current;
+    if (!field || busy || !ready) return;
+    const result = insertSymbol(body, field.selectionEnd, character);
+    setBody(result.body);
+    setSymbolsOpen(false);
+    window.requestAnimationFrame(() => {
+      if (editor.current === field) {
+        field.focus();
+        field.setSelectionRange(result.cursor, result.cursor);
+      }
+    });
+  }
+
   function discard() {
     void perform(async () => {
       await checkpoint(null);
@@ -416,7 +446,8 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
           {saved ? `Open page: ${saved.notebookId === null ? "Loose pages" : notebooks.find(item => item.id === saved.notebookId)?.name ?? "Notebook"}`
             : "New pages start in Loose pages. Save a page before moving it."}
         </p>
-        {targetNotebookId !== undefined && <button type="button" className="primary-action"
+        {targetNotebookId !== undefined && saved && saved.notebookId === targetNotebookId && <p className="saved-indicator">This page is already here.</p>}
+        {targetNotebookId !== undefined && saved?.notebookId !== targetNotebookId && <button type="button" className="primary-action"
           disabled={!saved || dirty || busy || saved.notebookId === targetNotebookId}
           onClick={movePage}>Move saved page to {targetNotebookId === null ? "Loose pages" : activeNotebook?.name ?? "this notebook"}</button>}
         {dirty && <p className="muted">Save or undo your changes before moving a page.</p>}
@@ -475,15 +506,45 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
         </div>
         <div className="editor-mode" role="group" aria-label="Editor mode">
           <button type="button" aria-pressed={mode === "write"} onClick={() => setMode("write")}>Write</button>
-          <button type="button" aria-pressed={mode === "preview"} onClick={() => setMode("preview")}>Preview</button>
+          <button type="button" aria-pressed={mode === "preview"} onClick={() => { setSymbolsOpen(false); setMode("preview"); }}>Preview</button>
         </div>
         {mode === "write" ? <>
-          {simple && <div className="writing-tools" role="group" aria-label="Format your writing">
+          <div className="writing-tools" role="group" aria-label="Writing tools">
+            {simple && <>
             <button type="button" disabled={busy || !ready} onClick={() => format("bold")}><strong>Bold</strong></button>
             <button type="button" disabled={busy || !ready} onClick={() => format("italic")}><em>Italic</em></button>
             <button type="button" disabled={busy || !ready} onClick={() => format("heading")}>Heading</button>
             <button type="button" disabled={busy || !ready} onClick={() => format("list")}>List</button>
-          </div>}
+            </>}
+            <button type="button" ref={symbolsButton} aria-expanded={symbolsOpen}
+              aria-controls={symbolsOpen ? "symbol-picker" : undefined}
+              disabled={busy || !ready} onClick={toggleSymbols}>😊 Symbols</button>
+          </div>
+          {symbolsOpen && <section id="symbol-picker" className="symbol-picker" aria-label="Emoji and symbols"
+            onKeyDown={event => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                setSymbolsOpen(false);
+                symbolsButton.current?.focus();
+              }
+            }}>
+            <div className="symbol-picker-header">
+              <label htmlFor="symbol-search">Find a symbol</label>
+              <input id="symbol-search" ref={symbolSearch} value={symbolQuery}
+                onChange={event => setSymbolQuery(event.target.value)} placeholder="e.g. star, heart, arrow" />
+              <button type="button" onClick={() => { setSymbolsOpen(false); symbolsButton.current?.focus(); }}>Close</button>
+            </div>
+            <div className="symbol-categories" role="group" aria-label="Symbol categories">
+              {symbolCategories.map(category => <button type="button" key={category}
+                aria-pressed={symbolCategory === category} onClick={() => setSymbolCategory(category)}>{category}</button>)}
+            </div>
+            <div className="symbol-grid" aria-label="Available symbols">
+              {searchSymbols(symbolQuery, symbolCategory).map(entry => <button type="button" key={entry.character}
+                disabled={busy} aria-label={entry.name} title={entry.name} onClick={() => addSymbol(entry.character)}>{entry.character}</button>)}
+            </div>
+            {searchSymbols(symbolQuery, symbolCategory).length === 0 && <p className="muted">No matches. Try another word or category.</p>}
+            <p className="muted">Choose a symbol to insert it at the cursor, after any selected text.</p>
+          </section>}
           <label className="visually-hidden" htmlFor="document-body">{simple ? "Write your page" : "Markdown source"}</label>
           <textarea ref={editor} id="document-body" value={body} disabled={busy || !ready}
             onChange={event => setBody(event.target.value)} spellCheck={simple}

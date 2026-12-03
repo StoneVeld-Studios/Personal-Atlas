@@ -99,3 +99,10 @@ Loose pages allows unfiling without deleting the page. Schema 4 preserves
 all content, history and drafts, and stores notebook membership separately.
 Creating a page does not automatically assign it to a notebook. Notebook
 membership persists locally and is included in database backups.
+
+## Emoji and symbols
+
+In Page → Write, select **Symbols**, search or choose a category, and select
+a character to insert at the writing cursor. The picker is offline and
+works independently of operating-system emoji shortcuts. Save and Preview
+work as usual. Emoji appearance depends on installed system fonts.
