@@ -121,15 +121,18 @@ export default function App() {
 
   return <>
     <main className="gateway" hidden={entered}>
-      <p className="eyebrow">PERSONAL ATLAS / MISSION 003</p>
-      <h1 ref={gatewayHeading} tabIndex={-1}>Gateway</h1>
-      <p>Make this workspace yours. Your pages stay on this device.</p>
-      <Settings preferences={preferences} patch={patchPreferences} reset={() => {
+      <header className="gateway-header">
+        <div><p className="eyebrow">PERSONAL ATLAS / MISSION 003</p><h1 ref={gatewayHeading} tabIndex={-1}>Gateway</h1></div>
+        <p className="muted">Your workspace. Your settings.</p>
+      </header>
+      <Settings active={!entered} preferences={preferences} patch={patchPreferences} reset={() => {
         setPreferences(resetPreferences);
         setSection("Horizon");
       }} />
-      <p className="muted gateway-note">You can change these choices any time. Your saved pages stay the same.</p>
-      <button className="primary-action" onClick={() => changeView(true)}>Enter workspace</button>
+      <footer className="gateway-footer">
+        <p className="muted gateway-note">Preferences apply automatically. Pages stay on this device.</p>
+        <button className="primary-action" onClick={() => changeView(true)}>Enter workspace</button>
+      </footer>
     </main>
     <div className={`workspace${focusMode ? " focus-mode" : ""}`} hidden={!entered}>
       <header>

@@ -178,3 +178,7 @@ Format now applies document font sizes (8–72 pt) to highlighted words; restori
 ## Mission 003 — Personalization & Writing Freedom
 
 Gateway settings are grouped by personalization, appearance, writing, accessibility, shortcuts, recovery, privacy and about. Atlas remains the default theme; Midnight, Parchment and High contrast are optional. Font, line spacing, page width, spellcheck, editor view and startup navigation are local preferences. Focus mode hides the workspace navigation but preserves save and edit tools. Selected-text colours and sizes render in Preview using allowlisted inline formatting. Ctrl+S saves, Ctrl+F opens literal source Find/Replace, and body undo/redo cover draft edits. Discovery supports keyboard selection and optional saved-body excerpts for the first 12 matches. Resume respects recovered drafts. No new dependency, database migration or native permission. Desktop visual acceptance pending.
+
+### Gateway refinement
+
+Gateway is now a searchable, categorized settings hub with a responsive category rail, independently scrolling options panel and permanent Enter workspace action. The Appearance preview uses the actual active palette. Workspace text size is available once under Accessibility; reset is separately confirmed under About Atlas. Existing preferences and pages remain unchanged.
