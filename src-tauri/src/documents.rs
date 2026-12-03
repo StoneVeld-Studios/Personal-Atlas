@@ -2,6 +2,7 @@
 use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::{path::{Path, PathBuf}, time::Duration};
+use crate::protection;
 
 type Result<T> = std::result::Result<T, String>;
 const DB_ERROR: &str = "Local storage could not complete this operation. Your edits have not been discarded.";
@@ -22,6 +23,14 @@ pub struct Document {
     title: String,
     body: String,
     revision: i64,
+    updated_at: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RevisionSummary {
+    revision: i64,
+    title: String,
     updated_at: String,
 }
 
@@ -63,9 +72,14 @@ fn initialize(connection: &mut Connection) -> Result<()> {
         0 => {
             tx.execute_batch(include_str!("documents_schema.sql")).map_err(db_error)?;
             tx.execute_batch(include_str!("draft_schema.sql")).map_err(db_error)?;
+            tx.execute_batch(include_str!("history_schema.sql")).map_err(db_error)?;
         }
-        1 => tx.execute_batch(include_str!("draft_schema.sql")).map_err(db_error)?,
-        2 => {},
+        1 => {
+            tx.execute_batch(include_str!("draft_schema.sql")).map_err(db_error)?;
+            tx.execute_batch(include_str!("history_schema.sql")).map_err(db_error)?;
+        }
+        2 => tx.execute_batch(include_str!("history_schema.sql")).map_err(db_error)?,
+        3 => {},
         _ => return Err("This database belongs to a newer Atlas version. No data was changed.".into()),
     }
     tx.commit().map_err(db_error)
@@ -82,6 +96,25 @@ fn read_document(connection: &Connection, id: i64) -> Result<Document> {
         "SELECT id, title, body, revision, updated_at FROM documents WHERE id = ?1",
         [id], read_row,
     ).optional().map_err(db_error)?.ok_or_else(|| "Document no longer exists.".into())
+}
+
+fn list_revisions(connection: &Connection, id: i64) -> Result<Vec<RevisionSummary>> {
+    if id <= 0 { return Err("Invalid document identifier.".into()); }
+    let mut statement = connection.prepare(
+        "SELECT revision, title, updated_at FROM document_revisions WHERE document_id = ?1 ORDER BY revision DESC"
+    ).map_err(db_error)?;
+    let rows = statement.query_map([id], |r| Ok(RevisionSummary {
+        revision: r.get(0)?, title: r.get(1)?, updated_at: r.get(2)?,
+    })).map_err(db_error)?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+}
+
+fn read_revision(connection: &Connection, id: i64, revision: i64) -> Result<Document> {
+    if id <= 0 || revision <= 0 { return Err("Invalid document revision.".into()); }
+    connection.query_row(
+        "SELECT document_id, title, body, revision, updated_at FROM document_revisions WHERE document_id = ?1 AND revision = ?2",
+        params![id, revision], read_row,
+    ).optional().map_err(db_error)?.ok_or_else(|| "This revision is unavailable.".into())
 }
 
 fn list_documents(connection: &Connection) -> Result<Vec<DocumentSummary>> {
@@ -170,6 +203,12 @@ fn save_document(connection: &mut Connection, request: SaveDocument, generation:
         _ => return Err("Invalid document revision.".into()),
     };
     let document = read_document(&tx, id)?;
+    // The saved revision and recovery-slot update share the same transaction.
+    tx.execute(
+        "INSERT INTO document_revisions (document_id, revision, title, body, updated_at)
+         SELECT id, revision, title, body, updated_at FROM documents WHERE id = ?1",
+        [id],
+    ).map_err(db_error)?;
     // Clearing the recovery slot is part of the document transaction. If the
     // generation changed, the document write also rolls back.
     if let Some(generation) = generation {
@@ -197,6 +236,23 @@ impl Store {
 
     pub fn save(&self, request: SaveDocument, generation: Option<i64>) -> Result<Document> {
         save_document(&mut connect(&self.path)?, request, generation)
+    }
+
+    pub fn history(&self, id: i64) -> Result<Vec<RevisionSummary>> {
+        list_revisions(&connect(&self.path)?, id)
+    }
+
+    pub fn revision(&self, id: i64, revision: i64) -> Result<Document> {
+        read_revision(&connect(&self.path)?, id, revision)
+    }
+
+    pub fn backup(&self) -> Result<String> {
+        protection::backup(&connect(&self.path)?, &self.path)
+    }
+
+    pub fn export(&self, id: i64, revision: i64) -> Result<String> {
+        let page = read_revision(&connect(&self.path)?, id, revision)?;
+        protection::export(&self.path, id, revision, &page.body)
     }
 
     pub fn draft(&self) -> Result<DraftState> {
@@ -316,6 +372,7 @@ mod tests {
         assert_eq!(replace_draft(&db, 0, Some(&page)).unwrap(), 1);
         assert!(save_document(&mut db, page.clone(), Some(0)).is_err());
         assert!(list_documents(&db).unwrap().is_empty());
+        assert!(list_revisions(&db, 1).unwrap().is_empty());
         assert!(read_draft(&db).unwrap().draft.is_some());
         let saved = save_document(&mut db, page, Some(1)).unwrap();
         assert_eq!(saved.body, "body");
@@ -349,6 +406,80 @@ mod tests {
         assert!(save_document(&mut db, recovered, Some(1)).is_err());
         assert_eq!(read_document(&db, original.id).unwrap().body, "updated");
         assert_eq!(read_draft(&db).unwrap().draft.unwrap().body, "unsaved");
+    }
+
+    #[test]
+    fn migration_preserves_current_revision_and_existing_draft() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch(include_str!("documents_schema.sql")).unwrap();
+        db.execute_batch(include_str!("draft_schema.sql")).unwrap();
+        db.execute("INSERT INTO documents (id, title, body, revision) VALUES (7, 'Existing', 'Original', 4)", []).unwrap();
+        let pending = SaveDocument { id: Some(7), expected_revision: Some(4), title: "Existing".into(), body: "Unsaved".into() };
+        replace_draft(&db, 0, Some(&pending)).unwrap();
+        initialize(&mut db).unwrap();
+        initialize(&mut db).unwrap();
+        assert_eq!(read_revision(&db, 7, 4).unwrap().body, "Original");
+        assert!(read_revision(&db, 7, 1).is_err());
+        assert_eq!(list_revisions(&db, 7).unwrap().len(), 1);
+        assert_eq!(read_draft(&db).unwrap().generation, 1);
+        assert_eq!(read_draft(&db).unwrap().draft.unwrap().body, "Unsaved");
+    }
+
+    #[test]
+    fn history_preserves_old_versions_and_restores_by_new_save() {
+        let mut db = memory();
+        let first = save_document(&mut db, draft("First", "original"), None).unwrap();
+        let edit = |revision, title: &str, body: &str| SaveDocument {
+            id: Some(first.id), expected_revision: Some(revision), title: title.into(), body: body.into(),
+        };
+        let second = save_document(&mut db, edit(1, "Second", "updated"), None).unwrap();
+        let old = read_revision(&db, first.id, 1).unwrap();
+        assert_eq!(old.title, "First");
+        assert!(save_document(&mut db, edit(1, "Stale", "rejected"), None).is_err());
+        let third = save_document(&mut db, edit(second.revision, &old.title, &old.body), None).unwrap();
+        assert_eq!(third.revision, 3);
+        assert_eq!(third.body, "original");
+        assert_eq!(read_revision(&db, first.id, 2).unwrap().body, "updated");
+        let revisions = list_revisions(&db, first.id).unwrap();
+        assert_eq!(revisions.iter().map(|r| r.revision).collect::<Vec<_>>(), vec![3, 2, 1]);
+        assert!(read_revision(&db, first.id + 1, 1).is_err());
+    }
+
+    #[test]
+    fn snapshot_can_restore_to_a_separate_database_with_history_and_draft() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path().join("atlas.sqlite3")).unwrap();
+        let first = store.save(draft("Initial", "old"), None).unwrap();
+        let second = store.save(SaveDocument {
+            id: Some(first.id), expected_revision: Some(first.revision),
+            title: "Latest".into(), body: "new".into(),
+        }, None).unwrap();
+        store.recover(0, Some(draft("Unsaved", "draft"))).unwrap();
+        let backup = store.backup().unwrap();
+        assert_ne!(backup, store.backup().unwrap());
+        let restored_path = dir.path().join("restored.sqlite3");
+        std::fs::copy(&backup, &restored_path).unwrap();
+        let restored = Store::open(restored_path).unwrap();
+        assert_eq!(restored.get(first.id).unwrap().body, second.body);
+        assert_eq!(restored.revision(first.id, 1).unwrap().body, "old");
+        assert_eq!(restored.draft().unwrap().draft.unwrap().body, "draft");
+        assert_eq!(restored.history(first.id).unwrap().len(), 2);
+        assert_eq!(store.get(first.id).unwrap().body, "new");
+    }
+
+    #[test]
+    fn markdown_export_is_exact_and_never_overwrites() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path().join("atlas.sqlite3")).unwrap();
+        let body = "# Unicode 🌍\n\n<script>literal</script>\r\n";
+        let saved = store.save(draft("../../unsafe-title", body), None).unwrap();
+        let a = store.export(saved.id, saved.revision).unwrap();
+        let b = store.export(saved.id, saved.revision).unwrap();
+        assert_ne!(a, b);
+        assert_eq!(std::fs::read(&a).unwrap(), body.as_bytes());
+        assert_eq!(std::fs::read(&b).unwrap(), body.as_bytes());
+        assert!(store.export(saved.id, 99).is_err());
+        assert!(Path::new(&a).starts_with(dir.path().join("exports")));
     }
 
 }

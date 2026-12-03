@@ -8,6 +8,7 @@ export interface AtlasDocument extends DocumentSummary {
   body: string;
   revision: number;
 }
+export interface RevisionSummary { revision: number; title: string; updatedAt: string; }
 export interface SaveRequest {
   id: number | null;
   expectedRevision: number | null;
@@ -43,6 +44,10 @@ export const documents = {
   get: (id: number) => readWithDeadline(invoke<AtlasDocument>("get_document", { id })),
   save: (request: SaveRequest, draftGeneration: number) =>
     invoke<AtlasDocument>("save_document", { request, draftGeneration }),
+  history: (id: number) => readWithDeadline(invoke<RevisionSummary[]>("list_revisions", { id })),
+  revision: (id: number, revision: number) => readWithDeadline(invoke<AtlasDocument>("get_revision", { id, revision })),
+  backup: () => invoke<string>("create_backup"),
+  exportMarkdown: (id: number, revision: number) => invoke<string>("export_markdown", { id, revision }),
   recovery: () => readWithDeadline(invoke<DraftState>("get_recovery")),
   replaceRecovery: (generation: number, draft: SaveRequest | null) =>
     invoke<number>("replace_recovery", { generation, draft }),

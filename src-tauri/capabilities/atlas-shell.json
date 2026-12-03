@@ -10,6 +10,10 @@
     "allow-get-document",
     "allow-save-document",
     "allow-get-recovery",
-    "allow-replace-recovery"
+    "allow-replace-recovery",
+    "allow-list-revisions",
+    "allow-get-revision",
+    "allow-create-backup",
+    "allow-export-markdown"
   ]
 }

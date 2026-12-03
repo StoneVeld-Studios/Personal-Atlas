@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
+import { importMarkdown } from "./markdownImport";
 import { previewOptions } from "./markdownPreview";
-import { documents, errorMessage, type AtlasDocument, type DocumentSummary, type SaveRequest } from "./documents";
+import { documents, errorMessage, type AtlasDocument, type DocumentSummary, type RevisionSummary, type SaveRequest } from "./documents";
 
 function sameDraft(a: SaveRequest | null, b: SaveRequest | null): boolean {
   return a === b || (a !== null && b !== null && a.id === b.id &&
@@ -19,6 +20,9 @@ export default function PageEditor() {
   const [notice, setNotice] = useState("");
   const [ready, setReady] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [history, setHistory] = useState<RevisionSummary[] | null>(null);
+  const importInput = useRef<HTMLInputElement>(null);
   const pickerButton = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"write" | "preview">("write");
@@ -172,6 +176,7 @@ export default function PageEditor() {
   }, []);
 
   function load(document: AtlasDocument | null) {
+    setHistory(null);
     setSaved(document);
     setTitle(document?.title ?? "");
     setBody(document?.body ?? "");
@@ -213,6 +218,46 @@ export default function PageEditor() {
       } catch {
         setNotice("Saved locally. Refresh the list to see other changes.");
       }
+    });
+  }
+
+  function showHistory() {
+    if (!saved || dirty || busy || !ready) return;
+    void perform(async () => {
+      setHistory(await documents.history(saved.id));
+    });
+  }
+
+  function stageRevision(revision: number) {
+    if (!saved || dirty || busy || !ready) return;
+    void perform(async () => {
+      const previous = await documents.revision(saved.id, revision);
+      if (previous.title === saved.title && previous.body === saved.body) {
+        setNotice("That revision matches your current saved page.");
+        return;
+      }
+      // Use the CURRENT revision for optimistic locking. The historical
+      // version is only a draft until the user explicitly saves it.
+      await checkpoint({ id: saved.id, expectedRevision: saved.revision, title: previous.title, body: previous.body });
+      setTitle(previous.title);
+      setBody(previous.body);
+      setMode("preview");
+      setHistory(null);
+      setToolsOpen(false);
+      setNotice(`Revision ${revision} loaded as a draft. Save page to restore it as a new revision.`);
+    });
+  }
+
+  function importFile(file: File) {
+    if (dirty || busy || !ready) return;
+    void perform(async () => {
+      const imported = await importMarkdown(file);
+      await checkpoint({ id: null, expectedRevision: null, ...imported });
+      load(null);
+      setTitle(imported.title);
+      setBody(imported.body);
+      setToolsOpen(false);
+      setNotice("Markdown imported as a new draft. Save page to keep it.");
     });
   }
 
@@ -264,6 +309,8 @@ export default function PageEditor() {
           // revision can reopen.
           if (!dirty && saved) load(await documents.get(saved.id));
         })}>Refresh</button>
+        <button type="button" aria-expanded={toolsOpen} aria-controls={toolsOpen ? "page-tools" : undefined}
+          disabled={!ready || busy} onClick={() => { setToolsOpen(value => !value); setHistory(null); }}>Tools</button>
         <div className="editor-actions">
           <button type="button" className="primary-action"
             disabled={busy || !ready || !dirty || !title.trim()} onClick={save}>Save page</button>
@@ -272,6 +319,40 @@ export default function PageEditor() {
           </button>
         </div>
       </div>
+      {toolsOpen && <div className="page-tools" id="page-tools" aria-label="Document protection and files">
+        <div className="page-tools-actions">
+          <button type="button" disabled={!saved || dirty || busy} onClick={showHistory}>Revision history</button>
+          <button type="button" disabled={busy || dirty} onClick={() => void perform(async () => {
+            const path = await documents.backup();
+            setNotice(`Verified database backup: ${path}`);
+          })}>Create backup</button>
+          <button type="button" disabled={busy || dirty} onClick={() => importInput.current?.click()}>Import Markdown</button>
+          <input ref={importInput} type="file" accept=".md,.markdown" hidden onChange={event => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) importFile(file);
+          }} />
+          <button type="button" disabled={!saved || dirty || busy} onClick={() => {
+            if (!saved) return;
+            void perform(async () => {
+              const path = await documents.exportMarkdown(saved.id, saved.revision);
+              setNotice(`Markdown exported: ${path}`);
+            });
+          }}>Export Markdown</button>
+          <button type="button" onClick={() => { setToolsOpen(false); setHistory(null); }}>Close tools</button>
+        </div>
+        {history && <div className="revision-list" aria-label="Saved revisions">
+          <p className="muted">Choose a revision to inspect and restore as a draft. Saving creates a new revision.</p>
+          {history.length === 0 && <p>No revision history is available.</p>}
+          {history.map(item => <button key={item.revision} type="button"
+            disabled={dirty || busy || item.revision === saved?.revision}
+            onClick={() => stageRevision(item.revision)}>
+            <span>Revision {item.revision}{item.revision === saved?.revision ? " · Current" : ""} — {item.title}</span>
+            <span>{new Date(item.updatedAt).toLocaleString()}</span>
+          </button>)}
+        </div>}
+        {dirty && <p className="muted">Save or discard the current draft before using document tools.</p>}
+      </div>}
       <div className="document-content">
         <div className="document-title-row">
           <label htmlFor="document-title">Title</label>

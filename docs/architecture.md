@@ -127,3 +127,38 @@ backup/restore remain unverified or unimplemented; this is not a release.
   manual conflict checks, verified database backup/restore and historical undo,
   Cargo lockfile review before packaging, and the trusted worker integration.
   Mission 002 remains a development preview.
+
+## Local document protection increment
+
+- Schema 3 is additive: it snapshots the current saved revision of every
+  existing document and preserves the recovery slot. It cannot reconstruct
+  versions that were never stored. Each future explicit save records the
+  immutable revision in the same transaction as the document and draft clear.
+- Page → Tools → Revision history lists saved revision metadata. Loading an
+  earlier revision stages it as a recoverable draft against the current saved
+  revision. Only Save page commits the restoration as a new revision; both
+  older and newer history remain intact.
+- Create backup uses SQLite VACUUM INTO with a fixed, unique destination under
+  the app data directory's backups folder. It includes all saved documents,
+  revisions and the persisted recovery slot, checks integrity/schema and
+  flushes the output before reporting success. Backups are not encrypted or
+  transferred off-device. Copy a confirmed backup to another trusted device
+  to protect against loss of this drive. Full in-place database restore is not
+  exposed; tests restore to a separate database without overwriting the live
+  store. Never replace an active database or its journal files.
+- Export Markdown writes the exact saved UTF-8 body to a fresh file under the
+  app data directory's exports folder; filenames are derived from numeric IDs
+  and revisions, not document titles. No existing file is overwritten.
+- Import Markdown accepts a single explicitly selected UTF-8 .md/.markdown
+  file up to 4 MiB. It creates a new recoverable draft, never modifies the source
+  file or silently overwrites an existing page.
+- Four allowlisted native commands provide history list/read, verified backup,
+  and export. No arbitrary file path, shell or network access is introduced.
+  Tool actions are disabled for dirty drafts until save/discard.
+
+Acceptance: reopen the migrated test page, create a backup, save a changed
+version, open history and stage the previous version, then save/reopen it.
+Check that both revisions remain. Export the saved Markdown, import it as a
+new draft, compare text and save only if desired. Test on Linux and Windows.
+A separate backup restore test must preserve history and draft. No production
+release or destructive full-database restore is approved.

@@ -11,7 +11,7 @@ Markdown (first document format). The Linux native shell has been launched succe
 remains a development preview pending Windows GUI acceptance.
 
 - `src/`: React navigation shell and local Markdown source editor.
-- `src-tauri/`: native shell with five bounded document/recovery commands; no general shell, file, SQL or network API exposed.
+- `src-tauri/`: native shell with nine bounded document/recovery/protection commands; no general shell, file, SQL or network API exposed.
 - `atlas_core/`: independent trusted-worker contract and initial read-only
   workspace health check. Not yet linked to the webview.
 - `scripts/`: trusted script manifests, not executable user-supplied commands.
@@ -45,8 +45,7 @@ the saved document: only **Save page** commits a revision. The last keystrokes
 may be lost if the process exits before the checkpoint completes. If an
 original page changed, recovery opens the text as a new page rather than
 overwriting it. Markdown Preview renders formatting without loading images,
-executing HTML, or opening links. Export, delete, historical restore, and
-document links remain pending.
+executing HTML, or opening links. Page → Tools provides revision history, verified SQLite backup, UTF-8 Markdown import and export. Delete and document links remain pending.
 
 Atlas stores its database as `atlas.sqlite3` in Tauri's OS-specific application
 data directory for `za.co.stoneveldstudios.personal-atlas`. Linux and Windows
@@ -58,3 +57,21 @@ safety limit is 4 MiB of UTF-8 Markdown per page and 200 title characters.
 Native Rust tests: `cargo test --manifest-path src-tauri/Cargo.toml`.
 
 Markdown preview tests: `npm test`.
+
+## Document protection
+
+Schema 3 retains the current version of each existing page; every subsequent
+save records another revision. For an earlier revision, open **Page → Tools →
+Revision history**, select it, inspect the restored draft and choose **Save
+page** to make it the newest version. Discard returns to the current saved
+page. Never assume earlier versions from before the migration are available.
+
+**Create backup** creates a verified SQLite snapshot under the app data
+directory's `backups/` folder. **Export Markdown** writes a saved version to
+`exports/`; the status shows the full destination path. **Import Markdown**
+reads a selected UTF-8 Markdown file into a new draft. Save it explicitly.
+No source file or prior export is overwritten.
+
+Backups are local and unencrypted. Keep a copy on separate trusted storage.
+The in-place database restore workflow is not implemented: retain the original
+database and use a separate recovery copy instead. No installer is published.

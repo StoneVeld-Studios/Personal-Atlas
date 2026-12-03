@@ -219,3 +219,12 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .markdown-preview hr { border: 0; border-top: 1px solid var(--border); }
 .preview-link { color: var(--yellow); text-decoration: underline; }
 .preview-image { color: var(--muted); font-style: italic; }
+
+/* Protection tools are tucked away so the writing surface stays spacious. */
+.page-tools { border: 1px solid #643c3e; border-radius: 6px; padding: .6rem; background: var(--surface); }
+.page-tools-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.page-tools-actions button { font-size: .85rem; padding: .35rem .65rem; }
+.page-tools p { font-size: .85rem; margin: .4rem 0; }
+.revision-list { display: flex; flex-direction: column; gap: .35rem; max-height: 180px; overflow: auto; margin-top: .4rem; }
+.revision-list button { display: flex; gap: .7rem; justify-content: space-between; flex-wrap: wrap; text-align: left; font-size: .85rem; overflow-wrap: anywhere; }
+.editor-status { overflow-wrap: anywhere; }
