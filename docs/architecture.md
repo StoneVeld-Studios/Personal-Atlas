@@ -220,3 +220,21 @@ Design references:
 - W3C WCAG 2.2: https://www.w3.org/TR/WCAG22/
 - W3C cognitive accessibility guidance: https://www.w3.org/WAI/WCAG2/supplemental/
 - UNICEF RITEC Design Toolbox: https://www.unicef.org/childrightsandbusiness/workstreams/responsible-technology/online-gaming/ritec-design-toolbox
+
+### 3 December 2026 — Linux live acceptance
+
+- Leon launched the new Gateway and Essential workspace on Linux. Screenshots
+  confirm the three level choices, text-size controls, simplified navigation,
+  formatting toolbar and expandable protection tools. Switching levels and
+  enlarged-text interaction still need separate live checks.
+- The saved original page survived schema 3 migration, was edited and saved as
+  revision 3, and the previous revision was opened as a recoverable draft.
+  Leon explicitly saved the earlier version as revision 4. The subsequent
+  history list showed revisions 4 (current), 3 and 2, confirming that restoring
+  an older version does not delete the intervening revision.
+- GitHub Actions run 47136636817 passed on Linux and Windows, including native
+  compilation and the storage/recovery/protection tests.
+  https://github.com/StoneVeld-Studios/Personal-Atlas/actions/runs/47136636817
+- Live backup creation/export/import and Windows GUI acceptance remain
+  separately unconfirmed; successful native automated tests are not a
+  substitute for live usability checks.
