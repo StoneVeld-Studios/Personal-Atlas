@@ -1,11 +1,13 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
+import VisualEditor from "./VisualEditor";
+import { toggleTask } from "./markdownModel";
 import PageTools, { type ToolSection } from "./PageTools";
 import { decidePageIntent, type PageIntent } from "./horizonModel";
 import { formatMarkdown, type Format } from "./formatMarkdown";
 import { newHistory, recordEdit, undoEdit, redoEdit } from "./editHistory";
 import { findText, replaceText } from "./textSearch";
-import { fontSizes, fontColours, formatFontSize, formatFontColour, selectedFontSize, type FontSize, type FontColour, type FontSizeResult } from "./fontSize";
+import { fontSizes, fontColours, formatFontSize, formatFontColour, selectedFontSize, toggleDecoration, formatAlignment, type Alignment, type FontSize, type FontColour, type FontSizeResult } from "./fontSize";
 import { filterPages, notebookCards, type NotebookFilter } from "./notebooks";
 import { insertSymbol, searchSymbols, symbolCategories, type SymbolCategory } from "./symbols";
 import { defaultPreferences, textTones, type Preferences, type WorkspaceLevel } from "./workspace";
@@ -96,7 +98,9 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const [history, setHistory] = useState<RevisionSummary[] | null>(null);
   const pickerButton = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLDivElement>(null);
-  const [mode, setMode] = useState<"write" | "preview">(preferences.editorView === "Preview" ? "preview" : "write");
+  const preferredMode = preferences.editorView === "Preview" ? "preview" : preferences.editorView === "Visual" ? "visual" : "write";
+  const [mode, setMode] = useState<"write" | "preview" | "visual">(preferredMode);
+  const [openTabs, setOpenTabs] = useState<number[]>([]);
   const [recoveryStatus, setRecoveryStatus] = useState<"idle" | "pending" | "saved" | "failed">("idle");
   const [recoveryError, setRecoveryError] = useState("");
   const [recoveryRetry, setRecoveryRetry] = useState(0);
@@ -339,11 +343,12 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     setSaved(document);
     setTitle(document?.title ?? "");
     resetBody(document?.body ?? "");
-    setMode(document && preferences.editorView === "Preview" ? "preview" : "write");
+    setMode(preferredMode);
+    if (document) setOpenTabs(previous => previous.includes(document.id) ? previous : [...previous, document.id]);
     setFindOpen(false);
   }
 
-  function open(id: number, preview = false) {
+  function open(id: number, preview = false, closeId?: number) {
     if (dirty || busy || !ready) {
       if (dirty) setNotice("Save or undo your draft before following a page link.");
       return;
@@ -354,8 +359,21 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
       const document = await documents.get(id);
       await checkpoint(null);
       load(document);
+      if (closeId !== undefined) setOpenTabs(previous => previous.filter(value => value !== closeId));
       if (preview) setMode("preview");
       setNotice("Document opened.");
+    });
+  }
+
+  function closeTab(id: number) {
+    if (id !== saved?.id) { setOpenTabs(previous => previous.filter(value => value !== id)); return; }
+    if (dirty || busy || !ready) return;
+    const next = openTabs.find(value => value !== id && items.some(item => item.id === value));
+    if (next !== undefined) open(next, false, id);
+    else void perform(async () => {
+      await checkpoint(null);
+      load(null);
+      setOpenTabs(previous => previous.filter(value => value !== id));
     });
   }
 
@@ -370,6 +388,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
       generation.current += 1;
       persisted.current = null;
       load(result);
+      setMode(mode);
       setRecoveryStatus("idle");
       setRecoveryError("");
       setNotice("Saved locally.");
@@ -576,7 +595,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     setBody(result.selection.body);
     setFormatOpen(false);
     setSymbolsOpen(false);
-    setNotice(`${label} updated. Open Preview to see the result.`);
+    setNotice(`${label} updated. Open Preview or Visual to see the result.`);
     window.requestAnimationFrame(() => {
       if (editor.current === field) {
         field.focus();
@@ -585,6 +604,17 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     });
   }
 
+  function applyDecoration(kind: "underline" | "highlight") {
+    const { start, end } = fontRange.current;
+    applyInlineFormat(toggleDecoration(body, start, end, kind), kind);
+  }
+  function align(value: Alignment) {
+    const { start, end } = fontRange.current;
+    applyInlineFormat(formatAlignment(body, start, end, value), "Paragraph alignment");
+  }
+  function changeTask(offset: number, checked: boolean) {
+    if (!busy && ready) setBody(toggleTask(body, offset, checked));
+  }
   function toggleLinks() {
     if (linksOpen) { setLinksOpen(false); return; }
     const field = editor.current;
@@ -820,6 +850,17 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           <button type="button" className="discard-action" disabled={busy} onClick={discard}>Yes, undo changes</button>
         </div>
       </div>}
+      {openTabs.length > 0 && <div className="page-tabs" role="group" aria-label="Open saved pages">
+        {openTabs.map(id => {
+          const item = items.find(page => page.id === id);
+          if (!item) return null;
+          return <div className="page-tab" key={id} data-current={saved?.id === id}>
+            <button type="button" disabled={busy || dirty || saved?.id === id} onClick={() => open(id)} title={item.title}>{item.title}</button>
+            <button type="button" aria-label={`Close tab ${item.title}`} disabled={busy || (saved?.id === id && dirty)} onClick={() => closeTab(id)}>×</button>
+          </div>;
+        })}
+        {dirty && <small className="muted">Save before switching pages.</small>}
+      </div>}
       <div className="document-content">
         <div className="document-title-row">
           <label htmlFor="document-title">Title</label>
@@ -829,8 +870,10 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         </div>
         <div className="editor-mode" role="group" aria-label="Editor mode">
           <button type="button" aria-pressed={mode === "write"} onClick={() => setMode("write")}>Write</button>
+          <button type="button" aria-pressed={mode === "visual"} onClick={() => { setSymbolsOpen(false); setLinksOpen(false); setFormatOpen(false); setMode("visual"); }}>Visual</button>
           <button type="button" aria-pressed={mode === "preview"} onClick={() => { setSymbolsOpen(false); setLinksOpen(false); setFormatOpen(false); setMode("preview"); }}>Preview</button>
           <div className="writing-tools" role="group" aria-label="Writing tools">
+            <button type="button" disabled={!ready || busy || !body.trim()} onClick={() => window.print()}>Print / PDF</button>
             <button type="button" onClick={showFind} disabled={!ready || busy}>Find / replace</button>
             <button type="button" ref={symbolsButton} aria-expanded={formatOpen}
               aria-controls={formatOpen ? "format-picker" : undefined}
@@ -861,6 +904,13 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
               <button type="button" disabled={busy || !ready} onClick={() => format("bold")}><strong>Bold</strong></button>
               <button type="button" disabled={busy || !ready} onClick={() => format("italic")}><em>Italic</em></button>
               <button type="button" disabled={busy || !ready} onClick={() => format("list")}>List</button>
+              <button type="button" disabled={busy || !ready} onClick={() => format("numbered")}>Numbered list</button>
+              <button type="button" disabled={busy || !ready} onClick={() => format("strike")}>Strike</button>
+              <button type="button" disabled={busy || !ready} onClick={() => applyDecoration("underline")}>Underline</button>
+              <button type="button" disabled={busy || !ready} onClick={() => applyDecoration("highlight")}>Highlight</button>
+              <button type="button" disabled={busy || !ready} onClick={() => format("quote")}>Quote</button>
+              <button type="button" disabled={busy || !ready} onClick={() => format("checklist")}>Checklist</button>
+              <button type="button" disabled={busy || !ready} onClick={() => format("table")}>Table</button>
               <button type="button" disabled={busy || !ready} aria-expanded={symbolsOpen} onClick={toggleSymbols}>😊 Symbols</button>
             </div>}
             <div className="format-options">
@@ -873,6 +923,9 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
               {mode === "write" && <label>Selected colour <select aria-label="Colour for selected text" value="" disabled={busy || !ready} onChange={event => { if (event.target.value) applyColour(event.target.value as FontColour | "default"); }}>
                 <option value="" disabled>Choose colour</option><option value="default">Default colour</option>
                 {Object.keys(fontColours).map(colour => <option key={colour} value={colour}>{colour}</option>)}
+              </select></label>}
+              {mode === "write" && <label>Paragraph alignment <select value="" disabled={busy || !ready} onChange={event => align(event.target.value as Alignment)}>
+                <option value="" disabled>Choose alignment</option>{["left", "center", "right", "justify"].map(value => <option key={value}>{value}</option>)}
               </select></label>}
               <label>Page text colour <select value={preferences.textTone} onChange={event => onPreferences({ textTone: event.target.value as Preferences["textTone"] })}>
                 {textTones.map(tone => <option key={tone} value={tone}>{tone}</option>)}
@@ -911,8 +964,11 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           <textarea ref={editor} id="document-body" value={body} disabled={busy || !ready}
             onChange={event => setBody(event.target.value)} spellCheck={preferences.spellcheck}
             placeholder={simple ? "Start writing here. This is your space." : "# Start writing\n\nYour page stays on this device."} />
-        </> : <div className={`markdown-preview${preferences.preserveLines ? " preserve-lines" : ""}`} aria-label="Rendered Markdown">
-          {body.trim() ? <Markdown {...localPreviewOptions(items, id => open(id, true))}>{body}</Markdown>
+        </> : mode === "visual" ? <VisualEditor body={body} pages={items} disabled={busy || !ready}
+          preserveLines={preferences.preserveLines} spellcheck={preferences.spellcheck} onChange={setBody}
+          onOpen={id => open(id, true)} onTask={busy || !ready ? undefined : changeTask} onUndo={undoBody} />
+          : <div className={`markdown-preview${preferences.preserveLines ? " preserve-lines" : ""}`} aria-label="Rendered Markdown">
+          {body.trim() ? <Markdown {...localPreviewOptions(items, id => open(id, true), busy || !ready ? undefined : changeTask)}>{body}</Markdown>
             : <p className="muted">Nothing to preview yet.</p>}
         </div>}
         <div className="page-metrics">
@@ -944,5 +1000,9 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         </div>
       </div>
     </div>
+    {active && <article className={`print-sheet${preferences.preserveLines ? " preserve-lines" : ""}`}>
+      <h1>{title.trim() || "Untitled page"}</h1>
+      <Markdown {...localPreviewOptions(items, () => {})}>{body}</Markdown>
+    </article>}
   </section>;
 }

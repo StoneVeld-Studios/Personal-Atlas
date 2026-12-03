@@ -16,7 +16,7 @@ test("startup shell is visible without relying on React or stylesheet imports", 
 test("Gateway and Page editor module graph imports and renders", async () => {
   const vite = await createServer({
     server: { middlewareMode: true, hmr: false, watch: null, ws: false },
-    appType: "custom",
+    appType: "custom", optimizeDeps: { noDiscovery: true, include: [] },
   });
   try {
     const { default: App } = await vite.ssrLoadModule("/src/App.tsx");
@@ -32,6 +32,7 @@ test("Gateway and Page editor module graph imports and renders", async () => {
       assert.match(editor, /document-body/);
       assert.match(editor, /Format/); assert.match(editor, /Jump link/);
       assert.match(editor, /Find \/ replace/); assert.match(editor, /Focus/);
+      assert.match(editor, /Visual/); assert.match(editor, /Print \/ PDF/);
     }
   } finally {
     await vite.close();
@@ -41,7 +42,7 @@ test("Gateway and Page editor module graph imports and renders", async () => {
 test("floating Tools renders all categories and protects draft-sensitive actions", async () => {
   const vite = await createServer({
     server: { middlewareMode: true, hmr: false, watch: null, ws: false },
-    appType: "custom",
+    appType: "custom", optimizeDeps: { noDiscovery: true, include: [] },
   });
   try {
     const { default: PageTools } = await vite.ssrLoadModule("/src/PageTools.tsx");
@@ -82,7 +83,7 @@ test("floating Tools renders all categories and protects draft-sensitive actions
 
 test("Horizon renders real notebook and recent-page metadata and truthful empty states", async () => {
   const vite = await createServer({
-    server: { middlewareMode: true, hmr: false, watch: null, ws: false }, appType: "custom",
+    server: { middlewareMode: true, hmr: false, watch: null, ws: false }, appType: "custom", optimizeDeps: { noDiscovery: true, include: [] },
   });
   try {
     const { HorizonView } = await vite.ssrLoadModule("/src/Horizon.tsx");

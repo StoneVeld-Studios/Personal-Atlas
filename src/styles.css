@@ -617,3 +617,48 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .theme-preview-body { grid-template-columns: minmax(0, 1fr); }
   .theme-preview-nav { flex-direction: row; flex-wrap: wrap; border-right: none; border-bottom: 1px solid var(--edge); }
 }
+
+/* Mission 004 — visual block writing, page tabs and portable GFM. */
+.page-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.page-tab { display: flex; min-width: 0; max-width: 16rem; border: 1px solid var(--border); border-radius: .35rem; overflow: hidden; }
+.page-tab[data-current="true"] { border-color: var(--yellow); }
+.page-tab button { border: 0; border-radius: 0; padding: .25rem .55rem; min-width: 0; }
+.page-tab button:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-tab[data-current="true"] button:first-child { color: var(--yellow); opacity: 1; }
+.visual-writing { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; min-width: 0; gap: .4rem; }
+.visual-controls, .visual-format { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.visual-controls label { flex: 1 1 14rem; min-width: 0; display: flex; align-items: center; gap: .4rem; }
+.visual-controls select { min-width: 0; flex: 1; max-width: 100%; }
+.visual-controls button, .visual-format button { padding: .35rem .55rem; }
+.visual-columns { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 auto; min-height: 0; gap: .5rem; }
+.visual-columns.editing { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+.visual-render { min-width: 0; min-height: 12rem; max-width: none !important; }
+.visual-block-editor { display: flex; flex-direction: column; gap: .4rem; min-height: 0; min-width: 0; overflow: auto; border: 1px solid var(--border); padding: .65rem; border-radius: .35rem; }
+.visual-block-editor textarea { min-height: 8rem; flex: 1 1 10rem; width: 100%; }
+.markdown-preview table, .print-sheet table { border-collapse: collapse; max-width: 100%; margin: .9rem 0; }
+.markdown-preview td, .markdown-preview th, .print-sheet td, .print-sheet th { border: 1px solid var(--border); padding: .35rem .65rem; overflow-wrap: anywhere; }
+.markdown-preview th { background: var(--button); }
+.markdown-preview .task-list-item { list-style: none; }
+.markdown-preview .task-list-item input { accent-color: var(--yellow); width: 1.05em; height: 1.05em; margin-right: .45em; vertical-align: middle; cursor: pointer; }
+.print-sheet { display: none; }
+@media (max-width: 900px) {
+  .visual-columns.editing { display: flex; flex-direction: column; overflow: auto; }
+  .visual-block-editor { flex: 0 0 auto; }
+  .visual-render { flex: 0 0 auto; }
+}
+@media print {
+  @page { margin: 18mm; }
+  :root, body { background: white !important; color: black !important; font-size: 12pt !important; }
+  body, #root, .workspace, .panel, .page-editor-host, .page-editor {
+    display: block !important; height: auto !important; max-height: none !important; min-height: 0 !important; overflow: visible !important; padding: 0 !important; margin: 0 !important; width: auto !important;
+  }
+  .gateway, .workspace > header, .workspace > nav, .page-editor > :not(.print-sheet) { display: none !important; }
+  .print-sheet { display: block !important; color: black; font-family: system-ui, sans-serif; --border: #aaa; --ink-gold: #755500; --ink-mint: #245f26; --ink-rose: #93294b; --ink-sky: #174e8f; --ink-violet: #5b368b; }
+  .print-sheet h1, .print-sheet h2, .print-sheet h3 { color: black; break-after: avoid; }
+  .print-sheet pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .print-sheet button { background: none; border: none; padding: 0; color: #333; text-decoration: underline; }
+  .print-sheet.preserve-lines p, .print-sheet.preserve-lines li { white-space: pre-line; }
+  .print-sheet tr { break-inside: avoid; }
+}
+.visual-format { border: 0; margin: 0; padding: 0; min-width: 0; }
+.visual-render [data-atlas-block] { cursor: text; }

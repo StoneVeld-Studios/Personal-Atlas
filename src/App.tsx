@@ -122,7 +122,7 @@ export default function App() {
   return <>
     <main className="gateway" hidden={entered}>
       <header className="gateway-header">
-        <div><p className="eyebrow">PERSONAL ATLAS / MISSION 003</p><h1 ref={gatewayHeading} tabIndex={-1}>Gateway</h1></div>
+        <div><p className="eyebrow">PERSONAL ATLAS / MISSION 004</p><h1 ref={gatewayHeading} tabIndex={-1}>Gateway</h1></div>
         <p className="muted">Your workspace. Your settings.</p>
       </header>
       <Settings active={!entered} preferences={preferences} patch={patchPreferences} reset={() => {

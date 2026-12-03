@@ -182,3 +182,11 @@ Gateway settings are grouped by personalization, appearance, writing, accessibil
 ### Gateway refinement
 
 Gateway is now a searchable, categorized settings hub with a responsive category rail, independently scrolling options panel and permanent Enter workspace action. The Appearance preview uses the actual active palette. Workspace text size is available once under Accessibility; reset is separately confirmed under About Atlas. Existing preferences and pages remain unchanged.
+
+## Mission 004 — Writing and document workflow
+
+- Write remains the full Markdown source editor; Visual provides a live document with block-level editing (choose or double-click a block), and Preview provides rendered layout plus interactive checklists. Visual is not yet a full word-processor-style editor; rich Markdown remains visible in the selected block's editing field.
+- Format includes underline, highlight, strikethrough, paragraph alignment, numbered lists, quotes, checklists and a Markdown table template. Tables, tasks and strikethrough use GitHub-flavoured Markdown. Checkboxes edit the draft; Save page commits the change.
+- Saved page tabs are session-local and use the existing single-draft guard. Save or discard before switching. Closing a clean active tab opens another saved tab or a blank page.
+- Print / PDF uses the operating system's print dialog and a dedicated print stylesheet; choose Print to File / PDF where available. Native print and desktop layout still need live acceptance.
+- Install pinned dependencies with `npm ci`. No database migration, new native permissions or account required. Production build and 61 frontend tests pass.

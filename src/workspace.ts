@@ -12,7 +12,7 @@ export const writingFonts = ["Original", "Sans", "Serif", "Mono"] as const;
 export const lineSpacings = ["Compact", "Comfortable", "Spacious"] as const;
 export const pageWidths = ["Full", "Reading"] as const;
 export const startupViews = ["Horizon", "Page", "Resume"] as const;
-export const editorViews = ["Write", "Preview"] as const;
+export const editorViews = ["Write", "Visual", "Preview"] as const;
 export type Theme = typeof themes[number];
 export interface Preferences { level: WorkspaceLevel; textSize: TextSize; nickname: string; favourites: number[]; textTone: TextTone; preserveLines: boolean;
   theme: Theme; writingFont: typeof writingFonts[number]; lineSpacing: typeof lineSpacings[number];

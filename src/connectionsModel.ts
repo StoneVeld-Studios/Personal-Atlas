@@ -1,4 +1,4 @@
-import { fromMarkdown } from "mdast-util-from-markdown";
+import { parseMarkdown } from "./markdownModel.ts";
 import { resolvePageLink } from "./pageLinks.ts";
 import type { DocumentSummary, Notebook } from "./documents";
 
@@ -23,7 +23,7 @@ function inlineText(node: MarkdownNode): string {
 }
 function countWords(node: MarkdownNode): number {
   const count = (text: string) => text.match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
-  if (node.type === "paragraph" || node.type === "heading") return count(inlineText(node));
+  if (node.type === "paragraph" || node.type === "heading" || node.type === "tableCell") return count(inlineText(node));
   if (node.type === "code") return count(node.value ?? "");
   return node.children?.reduce((total, child) => total + countWords(child), 0) ?? 0;
 }
@@ -32,7 +32,7 @@ export interface PageFacts { words: number; targets: number[]; unresolved: numbe
 
 /** Match the preview's CommonMark parser, including reference links; never scan code as links. */
 export function pageFacts(body: string, pages: readonly DocumentSummary[]): PageFacts {
-  const root = fromMarkdown(body);
+  const root = parseMarkdown(body);
   const definitions = new Map<string, string>();
   walk(root, node => {
     if (node.type === "definition" && node.identifier && node.url !== undefined && !definitions.has(node.identifier)) {

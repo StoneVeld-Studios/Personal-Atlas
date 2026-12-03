@@ -1,4 +1,4 @@
-import { fromMarkdown } from "mdast-util-from-markdown";
+import { parseMarkdown } from "./markdownModel.ts";
 import type { Root } from "mdast";
 import type { FormattedSelection } from "./formatMarkdown.ts";
 
@@ -8,12 +8,30 @@ export type FontSize = typeof fontSizes[number];
 type Size = FontSize | "default";
 export const fontColours = { Gold: "#efc451", Rose: "#f4a7ad", Mint: "#c8e8bd", Sky: "#a9caff", Violet: "#d6b7ff" } as const;
 export type FontColour = keyof typeof fontColours;
-type Mark = { kind: "size"; value: FontSize } | { kind: "colour"; value: FontColour };
+export type Alignment = "left" | "center" | "right" | "justify";
+const alignments: readonly Alignment[] = ["left", "center", "right", "justify"];
+type Mark = { kind: "size"; value: FontSize } | { kind: "colour"; value: FontColour } |
+  { kind: "underline"; value: true } | { kind: "highlight"; value: true } | { kind: "alignment"; value: Alignment };
 type MarkKind = Mark["kind"];
 const closing = "</span>";
-const opening = (mark: Mark) => mark.kind === "size"
-  ? `<span style="font-size: ${mark.value}pt">`
-  : `<span style="color: ${fontColours[mark.value]}">`;
+const opening = (mark: Mark) => {
+  switch (mark.kind) {
+    case "size": return `<span style="font-size: ${mark.value}pt">`;
+    case "colour": return `<span style="color: ${fontColours[mark.value]}">`;
+    case "underline": return '<span style="text-decoration: underline">';
+    case "highlight": return '<span style="background-color: #efc451">';
+    case "alignment": return `<span style="text-align: ${mark.value}">`;
+  }
+};
+function safeStyle(mark: Mark): string {
+  switch (mark.kind) {
+    case "size": return `font-size: ${mark.value / 12}rem`;
+    case "colour": return `color: var(--ink-${mark.value.toLowerCase()}, ${fontColours[mark.value]})`;
+    case "underline": return "text-decoration: underline";
+    case "highlight": return "background-color: #efc451; color: #16120b";
+    case "alignment": return `display: block; text-align: ${mark.value}`;
+  }
+}
 const validSize = (size: number): size is FontSize => fontSizes.some(value => value === size);
 
 interface Node {
@@ -37,7 +55,9 @@ function readMark(node: Node): Mark | undefined {
     const mark: Mark = { kind: "colour", value: colour };
     if (node.value === opening(mark)) return mark;
   }
-  return undefined;
+  const additional: Mark[] = [{ kind: "underline", value: true }, { kind: "highlight", value: true },
+    ...alignments.map(value => ({ kind: "alignment" as const, value }))];
+  return additional.find(mark => node.value === opening(mark));
 }
 
 /** Convert only paired, allowlisted inline tags into inert span nodes. All other HTML
@@ -63,7 +83,7 @@ function transform(node: Node, spans: FontSpan[]): void {
       }
       // rem scales with the existing workspace accessibility setting; 12pt = 1rem.
       append({ type: "atlasFontSize", children: frame.children,
-        data: { hName: "span", hProperties: { style: frame.mark.kind === "size" ? `font-size: ${frame.mark.value / 12}rem` : `color: var(--ink-${frame.mark.value.toLowerCase()}, ${fontColours[frame.mark.value]})` } } });
+        data: { hName: "span", hProperties: { style: safeStyle(frame.mark) } } });
     } else append(child);
   }
   // Unclosed tags remain ordinary disabled HTML, never silently style the rest of a page.
@@ -81,7 +101,7 @@ export function remarkFontSize() {
 }
 
 function analyze(body: string) {
-  const root = fromMarkdown(body) as unknown as Node;
+  const root = parseMarkdown(body) as unknown as Node;
   const spans: FontSpan[] = [];
   transform(root, spans);
   return { root, spans };
@@ -121,6 +141,20 @@ export function formatFontSize(body: string, from: number, to: number, size: Siz
 export function formatFontColour(body: string, from: number, to: number, colour: FontColour | "default"): FontSizeResult {
   if (colour !== "default" && !Object.hasOwn(fontColours, colour)) return { ok: false, message: "Choose a supported text colour." };
   return formatMark(body, from, to, "colour", colour === "default" ? null : { kind: "colour", value: colour });
+}
+export function toggleDecoration(body: string, from: number, to: number, kind: "underline" | "highlight"): FontSizeResult {
+  const existing = analyze(body).spans.some(span => span.mark.kind === kind &&
+    ((from === span.contentStart && to === span.contentEnd) || (from === span.start && to === span.end)));
+  return formatMark(body, from, to, kind, existing ? null : { kind, value: true });
+}
+
+/** Align a complete paragraph, never insert a block style into part of a sentence. */
+export function formatAlignment(body: string, from: number, to: number, value: Alignment): FontSizeResult {
+  if (!alignments.includes(value)) return { ok: false, message: "Choose a supported alignment." };
+  const paragraph = parseMarkdown(body).children.find(node => node.type === "paragraph" &&
+    (node.position?.start.offset ?? Infinity) <= from && (node.position?.end.offset ?? -1) >= to);
+  if (!paragraph?.position) return { ok: false, message: "Choose text within one ordinary paragraph to align it." };
+  return formatMark(body, paragraph.position.start.offset!, paragraph.position.end.offset!, "alignment", { kind: "alignment", value });
 }
 function formatMark(body: string, from: number, to: number, kind: MarkKind, mark: Mark | null): FontSizeResult {
   const start = Math.max(0, Math.min(body.length, from, to));

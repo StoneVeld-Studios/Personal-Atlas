@@ -79,7 +79,7 @@ export default function Settings({ preferences, patch, reset, active = true }: {
     </dl>,
     storage: <><p>Pages stay on this device. Draft recovery is automatic; Save page creates a revision.</p><p>Page → Tools offers backups, previous versions and Markdown files.</p><p className="muted">Recovery is not a substitute for an independent backup.</p></>,
     privacy: <p>Page storage and search are local. No account is needed. Preview does not execute raw HTML or open external page links.</p>,
-    version: <p>Personal Atlas · v0.1.0 development preview · Mission 003</p>,
+    version: <p>Personal Atlas · v0.1.0 development preview · Mission 004</p>,
     reset: <div className="settings-reset">
       {confirmReset ? <><p>Reset workspace and writing preferences? Your pages, favourites and nickname will stay.</p><div className="settings-reset-actions"><button className="reset-action" type="button" onClick={() => { reset(); setConfirmReset(false); }}>Confirm reset</button><button type="button" onClick={() => setConfirmReset(false)}>Cancel</button></div></> : <button className="reset-action" type="button" onClick={() => setConfirmReset(true)}>Reset preferences…</button>}
     </div>,
