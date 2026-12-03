@@ -28,13 +28,13 @@ export default function App() {
       {sections.map((item) => <button key={item} aria-current={section === item ? "page" : undefined}
         onClick={() => { setSection(item); if (item === "Page") setVisitedPage(true); }}>{item}</button>)}
     </nav>
-    <main className="panel">
+    <main className={section === "Page" ? "panel page-panel" : "panel"}>
       <div hidden={section === "Page"}>
       <p className="eyebrow">FOUNDATION / PREVIEW</p>
       <h1>{section}</h1><p>{descriptions[section]}</p>
       <p className="muted">This section is a preview. Document editing is available in Page; worker integration is pending.</p>
       </div>
-      {visitedPage && <div hidden={section !== "Page"}><PageEditor /></div>}
+      {visitedPage && <div className="page-editor-host" hidden={section !== "Page"}><PageEditor /></div>}
     </main>
   </div>
   </>;

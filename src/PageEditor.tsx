@@ -210,35 +210,22 @@ export default function PageEditor() {
       </span>
     </div>
     <div className="document-workspace">
-      <aside className="document-list" aria-label="Saved documents">
-        <div className="document-list-actions">
-          <button type="button" disabled={dirty || busy || !ready}
-            onClick={() => void perform(async () => { await checkpoint(null); load(null); })}>New page</button>
-          <button type="button" disabled={busy} onClick={() => void perform(ready ? refresh : initialize)}>Refresh</button>
-        </div>
-        {ready && items.length === 0 && <p className="muted">No pages saved yet.</p>}
-        {items.map(item => <button type="button" key={item.id}
-          aria-current={saved?.id === item.id ? "page" : undefined}
-          disabled={dirty || busy || !ready} onClick={() => open(item.id)}>{item.title}</button>)}
-      </aside>
-      <div className="document-content">
-        <label htmlFor="document-title">Title</label>
-        <input id="document-title" value={title} maxLength={200}
-          disabled={busy || !ready} onChange={event => setTitle(event.target.value)}
-          placeholder="Give your page a title" />
-        <div className="editor-mode" role="group" aria-label="Editor mode">
-          <button type="button" aria-pressed={mode === "write"} onClick={() => setMode("write")}>Write</button>
-          <button type="button" aria-pressed={mode === "preview"} onClick={() => setMode("preview")}>Preview</button>
-        </div>
-        {mode === "write" ? <>
-          <label htmlFor="document-body">Markdown source</label>
-          <textarea id="document-body" value={body} disabled={busy || !ready}
-            onChange={event => setBody(event.target.value)} spellCheck={false}
-            placeholder={"# Start writing\n\nYour page stays on this device."} />
-        </> : <div className="markdown-preview" aria-label="Rendered Markdown">
-          {body.trim() ? <Markdown {...previewOptions}>{body}</Markdown>
-            : <p className="muted">Nothing to preview yet.</p>}
-        </div>}
+      <div className="document-toolbar" role="group" aria-label="Document controls">
+        <button type="button" disabled={dirty || busy || !ready}
+          onClick={() => void perform(async () => { await checkpoint(null); load(null); })}>New page</button>
+        <select aria-label="Open saved page" value={saved?.id ?? ""}
+          disabled={dirty || busy || !ready || items.length === 0}
+          onChange={event => { if (event.target.value) open(Number(event.target.value)); }}>
+          <option value="" disabled>{ready && items.length === 0 ? "No saved pages yet" : "Open saved page…"}</option>
+          {items.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+        </select>
+        <button type="button" disabled={busy} onClick={() => void perform(async () => {
+          if (!ready) { await initialize(); return; }
+          await refresh();
+          // A dropdown cannot re-select its own active value. Refresh also
+          // reloads the current clean page so a stale saved revision can reopen.
+          if (!dirty && saved) load(await documents.get(saved.id));
+        })}>Refresh</button>
         <div className="editor-actions">
           <button type="button" className="primary-action"
             disabled={busy || !ready || !dirty || !title.trim()} onClick={save}>Save page</button>
@@ -246,6 +233,28 @@ export default function PageEditor() {
             Discard unsaved edits
           </button>
         </div>
+      </div>
+      <div className="document-content">
+        <div className="document-title-row">
+          <label htmlFor="document-title">Title</label>
+          <input id="document-title" value={title} maxLength={200}
+            disabled={busy || !ready} onChange={event => setTitle(event.target.value)}
+            placeholder="Give your page a title" />
+        </div>
+        <div className="editor-mode" role="group" aria-label="Editor mode">
+          <button type="button" aria-pressed={mode === "write"} onClick={() => setMode("write")}>Write</button>
+          <button type="button" aria-pressed={mode === "preview"} onClick={() => setMode("preview")}>Preview</button>
+        </div>
+        {mode === "write" ? <>
+          <label className="visually-hidden" htmlFor="document-body">Markdown source</label>
+          <textarea id="document-body" value={body} disabled={busy || !ready}
+            onChange={event => setBody(event.target.value)} spellCheck={false}
+            placeholder={"# Start writing\n\nYour page stays on this device."} />
+        </> : <div className="markdown-preview" aria-label="Rendered Markdown">
+          {body.trim() ? <Markdown {...previewOptions}>{body}</Markdown>
+            : <p className="muted">Nothing to preview yet.</p>}
+        </div>}
+        <div className="editor-status" aria-live="polite">
         {dirty && recoveryStatus === "pending" && <p role="status" className="muted">Checkpointing draft… wait before closing.</p>}
         {dirty && recoveryStatus === "saved" && <p role="status" className="saved-indicator">Draft recovery ready. Save page to commit a revision.</p>}
         {recoveryStatus === "failed" && <div role="alert" className="editor-error">
@@ -255,6 +264,7 @@ export default function PageEditor() {
         {busy && <p role="status" className="muted">Working with local storage…</p>}
         {notice && <p role="status" className="saved-indicator">{notice}</p>}
         {error && <p role="alert" className="editor-error">{error}</p>}
+        </div>
       </div>
     </div>
   </section>;

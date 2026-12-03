@@ -1,13 +1,13 @@
 :root {
   font-family: system-ui, sans-serif;
   color-scheme: dark;
-  --background: #10100f;
-  --surface: #171715;
-  --button: #22221f;
-  --border: #393935;
+  --background: #120f10;
+  --surface: #1b1617;
+  --button: #262021;
+  --border: #493537;
   --text: #f2f1e9;
   --muted: #b4b3a8;
-  --red: #e76b63;
+  --red: #ef7870;
   --yellow: #efc451;
   --green: #92ce78;
   color: var(--text);
@@ -15,7 +15,11 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; line-height: 1.55; }
+body {
+  margin: 0; min-width: 320px; line-height: 1.55;
+  background: radial-gradient(ellipse at 92% 4%, rgba(154, 36, 41, .14), transparent 68%),
+    linear-gradient(145deg, #191113 0%, var(--background) 72%);
+}
 
 button {
   font: inherit;
@@ -27,7 +31,7 @@ button {
   cursor: pointer;
   transition: background-color .15s, border-color .15s;
 }
-button:hover { background: #30302a; border-color: var(--yellow); }
+button:hover { background: #352528; border-color: var(--yellow); }
 button:focus-visible { outline: 2px solid var(--yellow); outline-offset: 3px; }
 
 .gateway {
@@ -119,7 +123,7 @@ h1 { margin: .4rem 0 1rem; line-height: 1.2; }
 }
 
 [hidden] { display: none !important; }
-.page-editor-heading, .editor-actions, .document-list-actions {
+.page-editor-heading, .editor-actions, .document-toolbar {
   display: flex; align-items: center; gap: .65rem; flex-wrap: wrap;
 }
 .page-editor-heading { justify-content: space-between; }
@@ -127,19 +131,30 @@ h1 { margin: .4rem 0 1rem; line-height: 1.2; }
 .saved-indicator { color: var(--green); }
 .editor-error { color: var(--red); }
 .document-workspace {
-  display: grid; grid-template-columns: minmax(150px, 200px) minmax(0, 1fr); gap: 1.25rem;
+  display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; gap: .55rem;
 }
-.document-list { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
-.document-list > button { text-align: left; overflow-wrap: anywhere; }
-.document-list button[aria-current="page"] { color: var(--yellow); border-color: var(--yellow); }
-.document-content { min-width: 0; display: flex; flex-direction: column; gap: .65rem; }
+.document-toolbar {
+  padding: .42rem 0 .55rem; border-bottom: 1px solid #643c3e;
+}
+.document-toolbar button, .editor-mode button { padding: .35rem .7rem; font-size: .9rem; }
+.document-toolbar select {
+  flex: 1 1 12rem; min-width: 0; max-width: 26rem; font: inherit; font-size: .9rem;
+  color: var(--text); background: var(--button); border: 1px solid var(--border);
+  border-radius: 6px; padding: .42rem .6rem; text-overflow: ellipsis;
+}
+.document-toolbar select:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+.document-toolbar select:disabled { opacity: .55; }
+.editor-actions { margin-left: auto; gap: .4rem; }
+.document-content { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: .55rem; }
+.document-title-row { display: flex; align-items: center; gap: .7rem; }
+.document-title-row input { flex: 1 1 0; }
 .document-content input, .document-content textarea {
   font: inherit; color: var(--text); background: var(--surface);
   border: 1px solid var(--border); border-radius: 6px; padding: .75rem;
   width: 100%; min-width: 0;
 }
 .document-content textarea {
-  min-height: 200px; height: 35vh; resize: vertical;
+  flex: 1 0 200px; min-height: 200px; height: auto; resize: vertical;
   font-family: ui-monospace, monospace; line-height: 1.6;
 }
 .document-content input:focus-visible, .document-content textarea:focus-visible {
@@ -148,13 +163,33 @@ h1 { margin: .4rem 0 1rem; line-height: 1.2; }
 button:disabled { cursor: not-allowed; opacity: .55; }
 .primary-action { background: var(--green); color: #131b10; font-weight: 650; }
 .primary-action:not(:disabled):hover { background: #b4e39f; }
-@media (max-width: 900px) {
-  .document-workspace { grid-template-columns: minmax(0, 1fr); }
-  .document-list { max-height: 180px; overflow: auto; }
+/* Grow the editor into the available panel rather than a fixed viewport fraction. */
+.page-panel {
+  display: flex; flex-direction: column;
+  padding: clamp(.8rem, 2.1vw, 1.8rem);
+}
+.page-editor-host, .page-editor { min-height: 0; flex: 1 1 auto; display: flex; flex-direction: column; }
+.page-editor { gap: .4rem; }
+.page-editor-heading h1 { margin-bottom: .25rem; }
+.editor-status p { margin: .15rem 0; font-size: .85rem; }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; padding: 0;
+  margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+@media (max-width: 760px), (max-height: 600px) {
+  .page-panel, .page-editor-host, .page-editor, .document-workspace, .document-content {
+    display: block; min-height: auto;
+  }
+  .document-content { display: flex; margin-top: .55rem; }
+  .editor-actions { margin-left: 0; }
+  .document-content textarea, .document-content .markdown-preview {
+    flex: none; height: clamp(230px, 48vh, 480px);
+  }
 }
 
 /* Red gives Atlas a stronger identity without competing with active navigation. */
-.workspace header { border-bottom-color: #633530; }
+.workspace header { background: linear-gradient(100deg, #2b171b, var(--surface) 65%); border-bottom-color: #783b40; }
+.workspace nav { background: linear-gradient(180deg, #26181b, var(--surface) 70%); border-right-color: #643c3e; }
 .workspace header strong { border-left-width: 5px; }
 .page-editor-heading h1 { border-left: 3px solid var(--red); padding-left: .65rem; }
 .editor-mode { display: flex; gap: .35rem; border-bottom: 1px solid #633530; }
@@ -164,7 +199,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 }
 .discard-action:not(:disabled) { color: var(--red); border-color: #854942; }
 .markdown-preview {
-  min-height: 200px; height: 35vh; overflow: auto; overflow-wrap: anywhere;
+  flex: 1 0 200px; min-height: 200px; height: auto; overflow: auto; overflow-wrap: anywhere;
   padding: 1rem 1.2rem; border: 1px solid var(--border);
   border-radius: 6px; background: var(--surface); line-height: 1.7;
 }
