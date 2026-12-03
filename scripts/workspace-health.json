@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "id": "workspace-health",
+  "title": "Workspace Health Check",
+  "operation": "inspect",
+  "platforms": ["linux", "windows"]
+}
