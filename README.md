@@ -11,7 +11,7 @@ Markdown (first document format). The Linux native shell has been launched succe
 remains a development preview pending Windows GUI acceptance.
 
 - `src/`: React navigation shell and local Markdown source editor.
-- `src-tauri/`: native shell with nine bounded document/recovery/protection commands; no general shell, file, SQL or network API exposed.
+- `src-tauri/`: native shell with twelve bounded document/recovery/protection/organisation commands; no general shell, file, SQL or network API exposed.
 - `atlas_core/`: independent trusted-worker contract and initial read-only
   workspace health check. Not yet linked to the webview.
 - `scripts/`: trusted script manifests, not executable user-supplied commands.
@@ -60,7 +60,7 @@ Markdown preview tests: `npm test`.
 
 ## Document protection
 
-Schema 3 retains the current version of each existing page; every subsequent
+The schema 3 history migration retains the current version of each existing page; every subsequent
 save records another revision. For an earlier revision, open **Page → Tools →
 Revision history**, select it, inspect the restored draft and choose **Save
 page** to make it the newest version. Discard returns to the current saved
@@ -89,3 +89,13 @@ discarding unsaved changes. No age or personal profile is collected.
 The internal Atlas 10+ usability standard is documented in
 `docs/architecture.md`. Live usability and accessibility acceptance remain
 pending; the current app is a development preview.
+
+## Personal notebooks
+
+Use **Page → Notebooks** to create a notebook, choose All pages or Loose
+pages, and filter the saved-page picker by notebook. Save a page first,
+select the desired notebook and choose **Move saved page to…**. Choosing
+Loose pages allows unfiling without deleting the page. Schema 4 preserves
+all content, history and drafts, and stores notebook membership separately.
+Creating a page does not automatically assign it to a notebook. Notebook
+membership persists locally and is included in database backups.

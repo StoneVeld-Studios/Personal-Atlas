@@ -1,6 +1,7 @@
 /** Narrow native document API. Browser previews cannot write to local storage. */
 export interface DocumentSummary {
   id: number;
+  notebookId: number | null;
   title: string;
   updatedAt: string;
 }
@@ -8,6 +9,7 @@ export interface AtlasDocument extends DocumentSummary {
   body: string;
   revision: number;
 }
+export interface Notebook { id: number; name: string; pageCount: number; }
 export interface RevisionSummary { revision: number; title: string; updatedAt: string; }
 export interface SaveRequest {
   id: number | null;
@@ -48,6 +50,10 @@ export const documents = {
   revision: (id: number, revision: number) => readWithDeadline(invoke<AtlasDocument>("get_revision", { id, revision })),
   backup: () => invoke<string>("create_backup"),
   exportMarkdown: (id: number, revision: number) => invoke<string>("export_markdown", { id, revision }),
+  notebooks: () => readWithDeadline(invoke<Notebook[]>("list_notebooks")),
+  createNotebook: (name: string) => invoke<Notebook>("create_notebook", { name }),
+  moveDocument: (id: number, expectedNotebookId: number | null, notebookId: number | null) =>
+    invoke<void>("move_document", { id, expectedNotebookId, notebookId }),
   recovery: () => readWithDeadline(invoke<DraftState>("get_recovery")),
   replaceRecovery: (generation: number, draft: SaveRequest | null) =>
     invoke<number>("replace_recovery", { generation, draft }),

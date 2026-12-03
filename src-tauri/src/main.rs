@@ -3,7 +3,7 @@
 mod documents;
 mod protection;
 
-use documents::{Document, DocumentSummary, DraftState, RevisionSummary, SaveDocument, Store};
+use documents::{Document, DocumentSummary, DraftState, Notebook, RevisionSummary, SaveDocument, Store};
 use tauri::{Manager, State};
 
 // SQLite work runs on a blocking worker, rather than freezing the UI.
@@ -68,6 +68,24 @@ async fn export_markdown(store: State<'_, Store>, id: i64, revision: i64) -> Res
     run_db(move || store.export(id, revision)).await
 }
 
+#[tauri::command]
+async fn list_notebooks(store: State<'_, Store>) -> Result<Vec<Notebook>, String> {
+    let store = store.inner().clone();
+    run_db(move || store.notebooks()).await
+}
+
+#[tauri::command]
+async fn create_notebook(store: State<'_, Store>, name: String) -> Result<Notebook, String> {
+    let store = store.inner().clone();
+    run_db(move || store.create_notebook(&name)).await
+}
+
+#[tauri::command]
+async fn move_document(store: State<'_, Store>, id: i64, expected_notebook_id: Option<i64>, notebook_id: Option<i64>) -> Result<(), String> {
+    let store = store.inner().clone();
+    run_db(move || store.move_document(id, expected_notebook_id, notebook_id)).await
+}
+
 fn main() {
     let result = tauri::Builder::default()
         .setup(|app| {
@@ -78,7 +96,7 @@ fn main() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![list_documents, get_document, save_document, get_recovery, replace_recovery, list_revisions, get_revision, create_backup, export_markdown])
+        .invoke_handler(tauri::generate_handler![list_documents, get_document, save_document, get_recovery, replace_recovery, list_revisions, get_revision, create_backup, export_markdown, list_notebooks, create_notebook, move_document])
         .run(tauri::generate_context!());
     if let Err(error) = result {
         eprintln!("Atlas runtime failed: {error}");

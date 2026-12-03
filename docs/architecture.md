@@ -238,3 +238,32 @@ Design references:
 - Live backup creation/export/import and Windows GUI acceptance remain
   separately unconfirmed; successful native automated tests are not a
   substitute for live usability checks.
+
+## Personal notebooks — organisation increment
+
+Schema 4 adds notebooks and a separate one-notebook-per-page membership
+table in an additive transaction. All prior pages, revisions and the draft
+slot remain unchanged, and existing pages initially have no membership.
+Foreign-key enforcement is explicitly enabled on database connections.
+Moving a page compares the expected current membership within an immediate
+transaction; it never edits a saved body, revision, timestamp or draft.
+Removing membership returns a page to Loose pages without deleting it.
+Three bounded native commands list/create notebooks and move a page. No
+notebook or page deletion, nesting, sharing, or arbitrary file access is
+introduced. Names are trimmed, bounded to 80 characters, checked for control
+characters, and unique using SQLite's ASCII case-insensitive comparison.
+
+Page → Notebooks opens a collapsible organisation panel in all workspace
+levels. All pages always remains available. Loose pages shows unfiled
+documents; selecting a notebook filters the saved-page picker. Creating a
+notebook, saving a new page, and explicitly moving a saved page are separate
+actions: a draft never silently acquires membership. Existing pages may be
+moved back to Loose pages. Backups now validate the schema and foreign-key
+integrity, and include notebook relationships.
+
+Acceptance gates: migrate schema 3 with an existing document, history and
+draft; create two notebooks; save and move a page; filter and reopen it;
+move between notebooks or return to Loose pages; restart and verify
+membership, content and revision history; create and verify a backup.
+Test native commands and UI on Linux and Windows. No destructive restore,
+notebook deletion, drawing or connections features are included yet.

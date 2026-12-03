@@ -6,12 +6,14 @@ use crate::protection;
 
 type Result<T> = std::result::Result<T, String>;
 const DB_ERROR: &str = "Local storage could not complete this operation. Your edits have not been discarded.";
+pub(crate) const SCHEMA_VERSION: i64 = 4;
 const MAX_BODY_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentSummary {
     id: i64,
+    notebook_id: Option<i64>,
     title: String,
     updated_at: String,
 }
@@ -20,6 +22,7 @@ pub struct DocumentSummary {
 #[serde(rename_all = "camelCase")]
 pub struct Document {
     id: i64,
+    notebook_id: Option<i64>,
     title: String,
     body: String,
     revision: i64,
@@ -32,6 +35,14 @@ pub struct RevisionSummary {
     revision: i64,
     title: String,
     updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Notebook {
+    id: i64,
+    name: String,
+    page_count: i64,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -61,11 +72,12 @@ fn connect(path: &Path) -> Result<Connection> {
     let connection = Connection::open(path).map_err(db_error)?;
     connection.busy_timeout(Duration::from_secs(3)).map_err(db_error)?;
     // Retain SQLite's durable rollback-journal semantics for explicit saves.
-    connection.execute_batch("PRAGMA synchronous = FULL;").map_err(db_error)?;
+    connection.execute_batch("PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;").map_err(db_error)?;
     Ok(connection)
 }
 
 fn initialize(connection: &mut Connection) -> Result<()> {
+    connection.execute_batch("PRAGMA foreign_keys = ON;").map_err(db_error)?;
     let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
     let version: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(db_error)?;
     match version {
@@ -73,13 +85,19 @@ fn initialize(connection: &mut Connection) -> Result<()> {
             tx.execute_batch(include_str!("documents_schema.sql")).map_err(db_error)?;
             tx.execute_batch(include_str!("draft_schema.sql")).map_err(db_error)?;
             tx.execute_batch(include_str!("history_schema.sql")).map_err(db_error)?;
+            tx.execute_batch(include_str!("notebooks_schema.sql")).map_err(db_error)?;
         }
         1 => {
             tx.execute_batch(include_str!("draft_schema.sql")).map_err(db_error)?;
             tx.execute_batch(include_str!("history_schema.sql")).map_err(db_error)?;
+            tx.execute_batch(include_str!("notebooks_schema.sql")).map_err(db_error)?;
         }
-        2 => tx.execute_batch(include_str!("history_schema.sql")).map_err(db_error)?,
-        3 => {},
+        2 => {
+            tx.execute_batch(include_str!("history_schema.sql")).map_err(db_error)?;
+            tx.execute_batch(include_str!("notebooks_schema.sql")).map_err(db_error)?;
+        }
+        3 => tx.execute_batch(include_str!("notebooks_schema.sql")).map_err(db_error)?,
+        SCHEMA_VERSION => {},
         _ => return Err("This database belongs to a newer Atlas version. No data was changed.".into()),
     }
     tx.commit().map_err(db_error)
@@ -87,13 +105,14 @@ fn initialize(connection: &mut Connection) -> Result<()> {
 
 fn read_row(row: &Row<'_>) -> rusqlite::Result<Document> {
     Ok(Document { id: row.get(0)?, title: row.get(1)?, body: row.get(2)?,
-        revision: row.get(3)?, updated_at: row.get(4)? })
+        revision: row.get(3)?, updated_at: row.get(4)?, notebook_id: row.get(5)? })
 }
 
 fn read_document(connection: &Connection, id: i64) -> Result<Document> {
     if id <= 0 { return Err("Invalid document identifier.".into()); }
     connection.query_row(
-        "SELECT id, title, body, revision, updated_at FROM documents WHERE id = ?1",
+        "SELECT d.id, d.title, d.body, d.revision, d.updated_at, m.notebook_id
+         FROM documents d LEFT JOIN document_notebooks m ON m.document_id = d.id WHERE d.id = ?1",
         [id], read_row,
     ).optional().map_err(db_error)?.ok_or_else(|| "Document no longer exists.".into())
 }
@@ -112,19 +131,72 @@ fn list_revisions(connection: &Connection, id: i64) -> Result<Vec<RevisionSummar
 fn read_revision(connection: &Connection, id: i64, revision: i64) -> Result<Document> {
     if id <= 0 || revision <= 0 { return Err("Invalid document revision.".into()); }
     connection.query_row(
-        "SELECT document_id, title, body, revision, updated_at FROM document_revisions WHERE document_id = ?1 AND revision = ?2",
+        "SELECT r.document_id, r.title, r.body, r.revision, r.updated_at, m.notebook_id
+         FROM document_revisions r LEFT JOIN document_notebooks m ON m.document_id = r.document_id
+         WHERE r.document_id = ?1 AND r.revision = ?2",
         params![id, revision], read_row,
     ).optional().map_err(db_error)?.ok_or_else(|| "This revision is unavailable.".into())
 }
 
 fn list_documents(connection: &Connection) -> Result<Vec<DocumentSummary>> {
     let mut statement = connection.prepare(
-        "SELECT id, title, updated_at FROM documents ORDER BY updated_at DESC, id DESC"
+        "SELECT d.id, d.title, d.updated_at, m.notebook_id
+         FROM documents d LEFT JOIN document_notebooks m ON m.document_id = d.id
+         ORDER BY d.updated_at DESC, d.id DESC"
     ).map_err(db_error)?;
     let rows = statement.query_map([], |r| Ok(DocumentSummary {
-        id: r.get(0)?, title: r.get(1)?, updated_at: r.get(2)?,
+        id: r.get(0)?, title: r.get(1)?, updated_at: r.get(2)?, notebook_id: r.get(3)?,
     })).map_err(db_error)?;
     rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+}
+
+fn list_notebooks(connection: &Connection) -> Result<Vec<Notebook>> {
+    let mut statement = connection.prepare(
+        "SELECT n.id, n.name, COUNT(m.document_id)
+         FROM notebooks n LEFT JOIN document_notebooks m ON m.notebook_id = n.id
+         GROUP BY n.id, n.name ORDER BY n.name COLLATE NOCASE, n.id"
+    ).map_err(db_error)?;
+    let rows = statement.query_map([], |r| Ok(Notebook {
+        id: r.get(0)?, name: r.get(1)?, page_count: r.get(2)?,
+    })).map_err(db_error)?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+}
+
+fn create_notebook(connection: &Connection, name: &str) -> Result<Notebook> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 80 || name.chars().any(char::is_control) {
+        return Err("Enter a notebook name of 1–80 characters without control characters.".into());
+    }
+    let inserted = connection.execute(
+        "INSERT INTO notebooks(name) VALUES (?1) ON CONFLICT(name) DO NOTHING", [name]
+    ).map_err(db_error)?;
+    if inserted != 1 { return Err("A notebook with that name already exists.".into()); }
+    Ok(Notebook { id: connection.last_insert_rowid(), name: name.to_owned(), page_count: 0 })
+}
+
+/// Membership is independent of revision history. Compare the previously
+/// observed notebook in the same transaction to reject stale moves.
+fn move_document(connection: &mut Connection, id: i64, expected: Option<i64>, target: Option<i64>) -> Result<()> {
+    if id <= 0 || expected.is_some_and(|n| n <= 0) || target.is_some_and(|n| n <= 0) {
+        return Err("Invalid page or notebook identifier.".into());
+    }
+    let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
+    let current = read_document(&tx, id)?;
+    if current.notebook_id != expected {
+        return Err("This page has moved elsewhere. Refresh and try again.".into());
+    }
+    if let Some(notebook_id) = target {
+        let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM notebooks WHERE id = ?1)",
+            [notebook_id], |r| r.get(0)).map_err(db_error)?;
+        if !exists { return Err("That notebook no longer exists.".into()); }
+        tx.execute("INSERT INTO document_notebooks(document_id, notebook_id) VALUES (?1, ?2)
+                    ON CONFLICT(document_id) DO UPDATE SET notebook_id = excluded.notebook_id",
+            params![id, notebook_id]).map_err(db_error)?;
+    } else {
+        // Unfiling removes only the relationship, never the document.
+        tx.execute("DELETE FROM document_notebooks WHERE document_id = ?1", [id]).map_err(db_error)?;
+    }
+    tx.commit().map_err(db_error)
 }
 
 fn read_draft(connection: &Connection) -> Result<DraftState> {
@@ -253,6 +325,18 @@ impl Store {
     pub fn export(&self, id: i64, revision: i64) -> Result<String> {
         let page = read_revision(&connect(&self.path)?, id, revision)?;
         protection::export(&self.path, id, revision, &page.body)
+    }
+
+    pub fn notebooks(&self) -> Result<Vec<Notebook>> {
+        list_notebooks(&connect(&self.path)?)
+    }
+
+    pub fn create_notebook(&self, name: &str) -> Result<Notebook> {
+        create_notebook(&connect(&self.path)?, name)
+    }
+
+    pub fn move_document(&self, id: i64, expected: Option<i64>, target: Option<i64>) -> Result<()> {
+        move_document(&mut connect(&self.path)?, id, expected, target)
     }
 
     pub fn draft(&self) -> Result<DraftState> {
@@ -480,6 +564,75 @@ mod tests {
         assert_eq!(std::fs::read(&b).unwrap(), body.as_bytes());
         assert!(store.export(saved.id, 99).is_err());
         assert!(Path::new(&a).starts_with(dir.path().join("exports")));
+    }
+
+    #[test]
+    fn notebook_migration_preserves_existing_pages_history_and_draft() {
+        let mut db = Connection::open_in_memory().unwrap();
+        for schema in [include_str!("documents_schema.sql"), include_str!("draft_schema.sql"), include_str!("history_schema.sql")] {
+            db.execute_batch(schema).unwrap();
+        }
+        db.execute("INSERT INTO documents(id,title,body,revision) VALUES (9,'Existing','latest',2)", []).unwrap();
+        db.execute("INSERT INTO document_revisions(document_id,revision,title,body,updated_at) VALUES
+            (9,1,'Existing','earlier','2026-01-01T00:00:00Z'),(9,2,'Existing','latest','2026-01-02T00:00:00Z')", []).unwrap();
+        replace_draft(&db, 0, Some(&SaveDocument {
+            id: Some(9), expected_revision: Some(2), title: "Existing".into(), body: "draft".into(),
+        })).unwrap();
+        initialize(&mut db).unwrap();
+        initialize(&mut db).unwrap();
+        assert_eq!(read_document(&db,9).unwrap().body, "latest");
+        assert_eq!(read_document(&db,9).unwrap().notebook_id, None);
+        assert_eq!(read_revision(&db,9,1).unwrap().body, "earlier");
+        assert_eq!(read_draft(&db).unwrap().draft.unwrap().body, "draft");
+        assert!(list_notebooks(&db).unwrap().is_empty());
+        assert_eq!(db.query_row("PRAGMA user_version", [], |r| r.get::<_,i64>(0)).unwrap(), SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn notebook_names_and_moves_are_validated_and_history_is_preserved() {
+        let mut db = memory();
+        let first = save_document(&mut db, draft("First", "body"), None).unwrap();
+        let notebook = create_notebook(&db, "  My stories  ").unwrap();
+        assert_eq!(notebook.name, "My stories");
+        assert!(create_notebook(&db, "my stories").is_err());
+        assert!(create_notebook(&db, " ").is_err());
+        assert!(create_notebook(&db, &"a".repeat(81)).is_err());
+        assert!(create_notebook(&db, "bad\0name").is_err());
+        assert!(move_document(&mut db, first.id, None, Some(9999)).is_err());
+        move_document(&mut db, first.id, None, Some(notebook.id)).unwrap();
+        assert_eq!(list_notebooks(&db).unwrap()[0].page_count, 1);
+        assert_eq!(list_documents(&db).unwrap()[0].notebook_id, Some(notebook.id));
+        assert!(move_document(&mut db, first.id, None, None).is_err());
+        let saved = read_document(&db, first.id).unwrap();
+        assert_eq!(saved.body, "body");
+        assert_eq!(saved.revision, 1);
+        let modified = save_document(&mut db, SaveDocument {
+            id: Some(first.id), expected_revision: Some(1), title: "First".into(), body: "updated".into(),
+        }, None).unwrap();
+        assert_eq!(modified.notebook_id, Some(notebook.id));
+        move_document(&mut db, first.id, Some(notebook.id), None).unwrap();
+        assert_eq!(read_document(&db, first.id).unwrap().notebook_id, None);
+        assert_eq!(read_document(&db, first.id).unwrap().revision, 2);
+        assert_eq!(read_revision(&db, first.id, 1).unwrap().body, "body");
+        assert_eq!(list_notebooks(&db).unwrap()[0].page_count, 0);
+        assert_eq!(list_documents(&db).unwrap().len(), 1);
+        assert!(db.execute("INSERT INTO document_notebooks(document_id,notebook_id) VALUES (999,999)", []).is_err());
+    }
+
+    #[test]
+    fn notebook_assignment_survives_backup_and_reopen() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::open(directory.path().join("atlas.sqlite3")).unwrap();
+        let page = store.save(draft("Page", "text"), None).unwrap();
+        let notebook = store.create_notebook("School").unwrap();
+        store.move_document(page.id, None, Some(notebook.id)).unwrap();
+        let backup = store.backup().unwrap();
+        let restored_path = directory.path().join("restored.sqlite3");
+        std::fs::copy(backup, &restored_path).unwrap();
+        let restored = Store::open(restored_path).unwrap();
+        assert_eq!(restored.get(page.id).unwrap().notebook_id, Some(notebook.id));
+        assert_eq!(restored.notebooks().unwrap()[0].name, "School");
+        assert_eq!(restored.notebooks().unwrap()[0].page_count, 1);
     }
 
 }

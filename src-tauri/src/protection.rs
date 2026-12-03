@@ -1,5 +1,6 @@
 //! Fixed-location snapshots and Markdown exports; no renderer-supplied paths.
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use crate::documents::SCHEMA_VERSION;
 use std::{
     fs::{self, DirBuilder, File, OpenOptions},
     io::{self, Write},
@@ -79,7 +80,11 @@ pub fn backup(connection: &Connection, database: &Path) -> Result<String> {
         let copy = Connection::open_with_flags(&output, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(sql_error)?;
         let integrity: String = copy.query_row("PRAGMA integrity_check", [], |row| row.get(0)).map_err(sql_error)?;
         let version: i64 = copy.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(sql_error)?;
-        if integrity != "ok" || version != 3 { return Err(IO_ERROR.into()); }
+        let bad_reference = copy.query_row("PRAGMA foreign_key_check", [], |row| row.get::<_, String>(0))
+            .optional().map_err(sql_error)?.is_some();
+        if integrity != "ok" || version != SCHEMA_VERSION || bad_reference {
+            return Err(IO_ERROR.into());
+        }
         drop(copy);
         OpenOptions::new().write(true).open(&output).and_then(|file| file.sync_all()).map_err(io_error)?;
         sync_folder(&folder)?;

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { formatMarkdown, type Format } from "./formatMarkdown";
+import { filterPages, type NotebookFilter } from "./notebooks";
 import type { WorkspaceLevel } from "./workspace";
 import { importMarkdown } from "./markdownImport";
 import { previewOptions } from "./markdownPreview";
-import { documents, errorMessage, type AtlasDocument, type DocumentSummary, type RevisionSummary, type SaveRequest } from "./documents";
+import { documents, errorMessage, type AtlasDocument, type DocumentSummary, type Notebook, type RevisionSummary, type SaveRequest } from "./documents";
 
 function sameDraft(a: SaveRequest | null, b: SaveRequest | null): boolean {
   return a === b || (a !== null && b !== null && a.id === b.id &&
@@ -26,6 +27,11 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
   const [ready, setReady] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [notebooksOpen, setNotebooksOpen] = useState(false);
+  const [notebooks, setNotebooks] = useState<Notebook[]>([]);
+  const [notebooksLoaded, setNotebooksLoaded] = useState(false);
+  const [notebookFilter, setNotebookFilter] = useState<NotebookFilter>("all");
+  const [notebookName, setNotebookName] = useState("");
   const [history, setHistory] = useState<RevisionSummary[] | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const pickerButton = useRef<HTMLButtonElement>(null);
@@ -40,6 +46,9 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
   const persisted = useRef<SaveRequest | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const dirty = title !== (saved?.title ?? "") || body !== (saved?.body ?? "");
+  const visiblePages = filterPages(items, notebookFilter);
+  const activeNotebook = notebooks.find(notebook => notebook.id === notebookFilter);
+  const targetNotebookId = notebookFilter === "loose" ? null : typeof notebookFilter === "number" ? notebookFilter : undefined;
   const request = (): SaveRequest => ({
     id: saved?.id ?? null, expectedRevision: saved?.revision ?? null, title, body,
   });
@@ -216,7 +225,7 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
       setRecoveryError("");
       setNotice("Saved locally.");
       setItems(previous => [
-        { id: result.id, title: result.title, updatedAt: result.updatedAt },
+        { id: result.id, notebookId: result.notebookId, title: result.title, updatedAt: result.updatedAt },
         ...previous.filter(item => item.id !== result.id),
       ]);
       try {
@@ -224,6 +233,45 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
       } catch {
         setNotice("Saved locally. Refresh the list to see other changes.");
       }
+    });
+  }
+
+  async function refreshNotebooks() {
+    const listed = await documents.notebooks();
+    setNotebooks(listed);
+    setNotebooksLoaded(true);
+    setNotebookFilter(previous => typeof previous === "number" && !listed.some(item => item.id === previous) ? "all" : previous);
+  }
+
+  function toggleNotebooks() {
+    if (notebooksOpen) { setNotebooksOpen(false); return; }
+    setNotebooksOpen(true);
+    setToolsOpen(false);
+    setHistory(null);
+    void perform(refreshNotebooks);
+  }
+
+  function createNotebook() {
+    if (!ready || busy || dirty || !notebookName.trim()) return;
+    void perform(async () => {
+      const created = await documents.createNotebook(notebookName);
+      setNotebooks(previous => [...previous, created].sort((a, b) => a.name.localeCompare(b.name)));
+      setNotebookFilter(created.id);
+      setNotebookName("");
+      setNotice("Notebook created. Save a page, then move it here.");
+    });
+  }
+
+  function movePage() {
+    if (!saved || busy || dirty || targetNotebookId === undefined || saved.notebookId === targetNotebookId) return;
+    void perform(async () => {
+      await documents.moveDocument(saved.id, saved.notebookId, targetNotebookId);
+      // Change only the membership metadata; the document and its revision
+      // stay identical, and the editor keeps its existing body.
+      setSaved({ ...saved, notebookId: targetNotebookId });
+      setItems(previous => previous.map(item => item.id === saved.id ? { ...item, notebookId: targetNotebookId } : item));
+      setNotice(targetNotebookId === null ? "Page moved to Loose pages. Nothing was deleted." : "Page moved to the notebook.");
+      try { await refreshNotebooks(); } catch { setNotice("Page moved. Refresh notebooks to update the list."); }
     });
   }
 
@@ -308,13 +356,13 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
           <button ref={pickerButton} type="button" className="saved-page-trigger"
             aria-label={saved ? `Open saved page (current: ${saved.title})` : "Open saved page"}
             aria-expanded={pickerOpen} aria-controls={pickerOpen ? "saved-page-options" : undefined}
-            disabled={dirty || busy || !ready || items.length === 0}
+            disabled={dirty || busy || !ready || visiblePages.length === 0}
             onClick={() => setPickerOpen(value => !value)}>
-            <span>{saved?.title ?? (ready && items.length === 0 ? "No saved pages yet" : "Open saved page…")}</span>
+            <span>{saved?.title ?? (ready && visiblePages.length === 0 ? (notebookFilter === "all" ? "No saved pages yet" : "No pages in this view") : "Open saved page…")}</span>
             <span aria-hidden="true">▾</span>
           </button>
           {pickerOpen && <div className="saved-page-options" id="saved-page-options" role="group" aria-label="Saved pages">
-            {items.map(item => <button type="button" key={item.id}
+            {visiblePages.map(item => <button type="button" key={item.id}
               aria-current={saved?.id === item.id ? "page" : undefined}
               disabled={dirty || busy || !ready} onClick={() => open(item.id)}>
               {item.title}
@@ -327,9 +375,12 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
           // Refresh also reloads the current clean page so a stale saved
           // revision can reopen.
           if (!dirty && saved) load(await documents.get(saved.id));
+          if (notebooksOpen) await refreshNotebooks();
         })}>Refresh</button>
+        <button type="button" aria-expanded={notebooksOpen} aria-controls={notebooksOpen ? "notebook-panel" : undefined}
+          disabled={!ready || busy} onClick={toggleNotebooks}>Notebooks</button>
         <button type="button" aria-expanded={toolsOpen} aria-controls={toolsOpen ? "page-tools" : undefined}
-          disabled={!ready || busy} onClick={() => { setToolsOpen(value => !value); setHistory(null); }}>Tools</button>
+          disabled={!ready || busy} onClick={() => { setToolsOpen(value => !value); setHistory(null); setNotebooksOpen(false); }}>Tools</button>
         <div className="editor-actions">
           <button type="button" className="primary-action"
             disabled={busy || !ready || !dirty || !title.trim()} onClick={save}>Save page</button>
@@ -338,6 +389,42 @@ export default function PageEditor({ level }: { level: WorkspaceLevel }) {
           </button>
         </div>
       </div>
+      {notebooksOpen && <section className="notebook-panel" id="notebook-panel" aria-label="Personal notebooks">
+        <div className="notebook-heading">
+          <strong>My notebooks</strong>
+          <button type="button" onClick={() => setNotebooksOpen(false)}>Close notebooks</button>
+        </div>
+        <p className="muted">Choose a notebook to find its pages. Loose pages are not in a notebook yet.</p>
+        {!notebooksLoaded && !busy && <button type="button" onClick={() => void perform(refreshNotebooks)}>Retry notebooks</button>}
+        <div className="notebook-filters" role="group" aria-label="Filter saved pages">
+          <button type="button" aria-pressed={notebookFilter === "all"} disabled={busy} onClick={() => { setNotebookFilter("all"); setPickerOpen(false); }}>All pages ({items.length})</button>
+          <button type="button" aria-pressed={notebookFilter === "loose"} disabled={busy} onClick={() => { setNotebookFilter("loose"); setPickerOpen(false); }}>Loose pages ({filterPages(items, "loose").length})</button>
+          {notebooks.map(notebook => <button type="button" key={notebook.id}
+            aria-pressed={notebookFilter === notebook.id} disabled={busy}
+            onClick={() => { setNotebookFilter(notebook.id); setPickerOpen(false); }}>
+            {notebook.name} ({filterPages(items, notebook.id).length})
+          </button>)}
+        </div>
+        <div className="notebook-create">
+          <label htmlFor="notebook-name">New notebook</label>
+          <input id="notebook-name" value={notebookName} maxLength={80} placeholder="e.g. My stories"
+            disabled={busy || dirty || !notebooksLoaded} onChange={event => setNotebookName(event.target.value)} />
+          <button type="button" disabled={busy || dirty || !notebooksLoaded || !notebookName.trim()}
+            onClick={createNotebook}>Create notebook</button>
+        </div>
+        <p className="muted">
+          {saved ? `Open page: ${saved.notebookId === null ? "Loose pages" : notebooks.find(item => item.id === saved.notebookId)?.name ?? "Notebook"}`
+            : "New pages start in Loose pages. Save a page before moving it."}
+        </p>
+        {targetNotebookId !== undefined && <button type="button" className="primary-action"
+          disabled={!saved || dirty || busy || saved.notebookId === targetNotebookId}
+          onClick={movePage}>Move saved page to {targetNotebookId === null ? "Loose pages" : activeNotebook?.name ?? "this notebook"}</button>}
+        {dirty && <p className="muted">Save or undo your changes before moving a page.</p>}
+      </section>}
+      {notebookFilter !== "all" && !notebooksOpen && <div className="notebook-filter-status">
+        <span>Showing: {notebookFilter === "loose" ? "Loose pages" : activeNotebook?.name ?? "Notebook"}</span>
+        <button type="button" onClick={() => { setNotebookFilter("all"); setPickerOpen(false); }}>Show all pages</button>
+      </div>}
       {discardPrompt && dirty && <div className="discard-confirmation" role="alert">
         <p>Undo all changes since your last save? This removes your current unsaved draft.</p>
         <div className="page-tools-actions">
