@@ -107,3 +107,18 @@ In Page → Write, select **Symbols**, search or choose a category, and select
 a character to insert at the writing cursor. The picker is offline and
 works independently of operating-system emoji shortcuts. Save and Preview
 work as usual. Emoji appearance depends on installed system fonts.
+
+## Linux startup troubleshooting
+
+If the native window is blank, close Atlas and stop its dev process. On Linux
+(including WSLg), try a per-process WebKit compatibility launch:
+
+```bash
+WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 npm run tauri dev
+```
+
+These variables affect only this launch; they do not modify shell settings,
+application data or Windows. They can reduce rendering performance. Report
+whether the Gateway, a startup diagnostic, or a blank window appears, and
+retain the terminal output. The exact cause of the reported blank window
+has not yet been confirmed.

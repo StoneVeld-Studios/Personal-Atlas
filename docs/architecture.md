@@ -301,3 +301,16 @@ stacked layout at narrow widths or larger text sizes. This uses ordinary
 buttons with accessible disclosure state instead of custom menu semantics.
 Live layout and assistive-technology verification remain pending. The
 prior live symbol insertion and save were observed in the Linux desktop.
+
+## Startup diagnostics
+
+The static HTML shell is visible before the JavaScript module graph loads.
+A small independent bootstrap imports React dynamically and hides the shell
+only after the first successful committed render. Module and uncaught render
+failures show short diagnostic codes, and a slow import reports a timeout.
+The fallback does not change or reset stored data and does not log document
+content. Gateway and Page editor module imports and server-rendering are
+covered by automated tests for all workspace levels. This does not replace
+native webview acceptance. A Linux-only, per-launch WebKit compatibility
+workaround is documented in the README while the blank-window cause is
+investigated. The notebook inspector is retained unchanged.
