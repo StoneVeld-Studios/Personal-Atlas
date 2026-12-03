@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --strictPort",
     "build": "tsc --noEmit && vite build",
-    "tauri": "tauri",
+    "tauri": "node scripts/tauri-launch.mjs",
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
