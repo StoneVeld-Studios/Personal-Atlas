@@ -1,3 +1,4 @@
+import { AtlasIcon, settingsIcons } from "./AtlasIcon";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { levels, levelInfo, textSizes, themes, writingFonts, lineSpacings, pageWidths, startupViews, editorViews, textTones, type Preferences } from "./workspace";
 import { settingGroups, searchSettings, type SettingGroupId, type SettingItemId } from "./settingsModel";
@@ -69,7 +70,7 @@ export default function Settings({ preferences, patch, reset, active = true }: {
     textSize: choice("textSize", "Workspace text size", textSizes),
     reducedMotion: toggle("reducedMotion", "Reduce motion"),
     largeControls: toggle("largeControls", "Larger controls"),
-    contrastHelp: <div className="settings-option"><span>High contrast theme</span><button type="button" onClick={() => chooseCategory("appearance")}>Appearance →</button></div>,
+    contrastHelp: <div className="settings-option"><span>High contrast theme</span><button type="button" onClick={() => chooseCategory("appearance")}><AtlasIcon name="appearance"/>Appearance →</button></div>,
     shortcuts: <dl className="shortcut-list">
       <dt>Save page</dt><dd>Ctrl+S</dd>
       <dt>Find pages</dt><dd>Ctrl+P</dd>
@@ -81,7 +82,7 @@ export default function Settings({ preferences, patch, reset, active = true }: {
     privacy: <p>Page storage and search are local. No account is needed. Preview does not execute raw HTML or open external page links.</p>,
     version: <p>Personal Atlas · v0.1.0 development preview · Mission 004</p>,
     reset: <div className="settings-reset">
-      {confirmReset ? <><p>Reset workspace and writing preferences? Your pages, favourites and workspace name will stay.</p><div className="settings-reset-actions"><button className="reset-action" type="button" onClick={() => { reset(); setConfirmReset(false); }}>Confirm reset</button><button type="button" onClick={() => setConfirmReset(false)}>Cancel</button></div></> : <button className="reset-action" type="button" onClick={() => setConfirmReset(true)}>Reset preferences…</button>}
+      {confirmReset ? <><p>Reset workspace and writing preferences? Your pages, favourites and workspace name will stay.</p><div className="settings-reset-actions"><button className="reset-action" type="button" onClick={() => { reset(); setConfirmReset(false); }}><AtlasIcon name="refresh"/>Confirm reset</button><button type="button" onClick={() => setConfirmReset(false)}><AtlasIcon name="close"/>Cancel</button></div></> : <button className="reset-action" type="button" onClick={() => setConfirmReset(true)}><AtlasIcon name="refresh"/>Reset preferences…</button>}
     </div>,
   };
   return <div className="settings-shell">
@@ -90,11 +91,11 @@ export default function Settings({ preferences, patch, reset, active = true }: {
       <input ref={searchField} id="settings-search" type="search" value={query} placeholder="Search settings…" onChange={event => setQuery(event.target.value)} onKeyDown={event => {
         if (event.key === "Escape" && query) { event.stopPropagation(); setQuery(""); }
       }}/>
-      {query && <button type="button" onClick={() => { setQuery(""); searchField.current?.focus(); }}>Clear</button>}
+      {query && <button type="button" onClick={() => { setQuery(""); searchField.current?.focus(); }}><AtlasIcon name="close"/>Clear</button>}
     </div>
     <div className="settings-layout">
       <nav className="settings-category-nav" aria-label="Settings categories">
-        {settingGroups.map(group => <button type="button" key={group.id} aria-current={!searching && category === group.id ? "page" : undefined} onClick={() => chooseCategory(group.id)}>{group.name}</button>)}
+        {settingGroups.map(group => <button type="button" key={group.id} aria-current={!searching && category === group.id ? "page" : undefined} onClick={() => chooseCategory(group.id)}><AtlasIcon name={settingsIcons[group.id]}/>{group.name}</button>)}
       </nav>
       <div className="settings-categories" ref={panel} tabIndex={0} aria-label="Settings options">
         {searching && <p className="settings-search-status" role="status">{count} matching {count === 1 ? "setting" : "settings"}</p>}

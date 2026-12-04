@@ -204,3 +204,29 @@ Preview; confirm the personalised Universe heading and prior pages survive.
   saved links, shown on selection rather than as a permanent web. Resolve
   against stable IDs, show broken links honestly, and retain plain accessible
   navigation.
+
+### Atlas visual language
+
+- App chrome uses the typed `AtlasIcon` catalogue, drawn on a common 24-unit
+  grid with currentColor. SVGs are decorative, non-focusable and local;
+  labels, disabled state, keyboard handling, selection and native operations
+  are unchanged. The actual Universe scene remains procedural and unchanged.
+- Icon-only controls retain explicit accessible names. The symbol picker
+  preserves the actual insertable glyphs, and document text/inline Jump
+  links remain unmodified. No new dependency or database migration.
+- Verify wrapping at normal and enlarged workspace text, Focus mode,
+  formatting selection, all Gateway settings categories, notebook popovers,
+  Discovery and Universe navigation. Confirm theme inheritance and keyboard
+  accessibility.
+
+### Genesis II — Region design gate
+
+The next storage increment introduces an optional folder/region membership
+for each notebook, not a second copy of its pages. The hierarchy stays
+Folder (region) → Notebook (planet) → Page (moon); unattached pages remain
+comets and existing notebooks remain visible without guessing a new region.
+Region filtering must not restrict full-Universe search. Explicit notebook
+movement changes region membership, not page IDs, text, revisions or links.
+Require a transactional, additive SQLite migration from existing workspaces,
+a backup/restore regression test, and both Linux and Windows native tests
+before release. No schema or region changes are included in the icon update.

@@ -1,3 +1,4 @@
+import { AtlasIcon, sectionIcons } from "./AtlasIcon";
 import { useEffect, useRef, useState } from "react";
 import Settings from "./Settings";
 import PageEditor from "./PageEditor";
@@ -138,7 +139,7 @@ export default function App() {
       }} />
       <footer className="gateway-footer">
         <p className="muted gateway-note">Preferences apply automatically. Pages stay on this device.</p>
-        <button className="primary-action" onClick={() => changeView(true)}>Enter workspace</button>
+        <button className="primary-action" onClick={() => changeView(true)}><AtlasIcon name="right"/>Enter workspace</button>
       </footer>
     </main>
     <div className={`workspace${focusMode ? " focus-mode" : ""}`} hidden={!entered}>
@@ -146,18 +147,18 @@ export default function App() {
         <strong>Personal Atlas</strong>
         <div className="workspace-header-actions">
           <div className="discovery-host" ref={discoveryHost}>
-            <button type="button" ref={discoveryButton} aria-expanded={discoveryOpen} title="Find pages (Ctrl+P)" onClick={() => setDiscoveryOpen(value => !value)}>⌕ Find</button>
+            <button type="button" ref={discoveryButton} aria-expanded={discoveryOpen} title="Find pages (Ctrl+P)" onClick={() => setDiscoveryOpen(value => !value)}><AtlasIcon name="search"/>Find</button>
             {discoveryOpen && <Discovery favourites={preferences.favourites} onClose={closeDiscovery}
               onOpen={id => { setDiscoveryOpen(false); openFromHorizon({ kind: "page", id }); }}
               onNew={() => { setDiscoveryOpen(false); openFromHorizon({ kind: "new" }); }} />}
           </div>
           <span className="workspace-level">{preferences.level}</span>
-          <button onClick={() => changeView(false)}>Gateway / Settings</button>
+          <button onClick={() => changeView(false)}><AtlasIcon name="settings"/>Gateway / Settings</button>
         </div>
       </header>
       <nav aria-label="Workspace sections">
         {availableSections(preferences.level).map(item => <button key={item}
-          aria-current={section === item ? "page" : undefined} onClick={() => navigate(item)}>{item}</button>)}
+          aria-current={section === item ? "page" : undefined} onClick={() => navigate(item)}><AtlasIcon name={sectionIcons[item]}/>{item}</button>)}
         <div className="sidebar-page-host" ref={setTabHost} />
       </nav>
       <main className={section === "Page" ? "panel page-panel" : section === "Horizon" ? "panel horizon-panel" : "panel"}>

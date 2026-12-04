@@ -1,3 +1,4 @@
+import { AtlasIcon, formatIcons, symbolIcons } from "./AtlasIcon";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Markdown from "react-markdown";
@@ -837,8 +838,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
             <button type="button" aria-current={current ? "true" : undefined}
               disabled={busy || !ready || (!current && dirty) || (current && active)}
               onClick={() => { onShowPage(); if (!current) open(id); }}
-              title={current ? title : item.title}>{current ? title : item.title}</button>
-            <button type="button" aria-label={`Close tab ${item.title}`} title="Close tab (keeps saved document)" disabled={busy || (current && dirty)} onClick={() => closeTab(id)}>×</button>
+              title={current ? title : item.title}><AtlasIcon name="page"/>{current ? title : item.title}</button>
+            <button type="button" aria-label={`Close tab ${item.title}`} title="Close tab (keeps saved document)" disabled={busy || (current && dirty)} onClick={() => closeTab(id)}><AtlasIcon name="close"/></button>
           </div>;
         })}
         {dirty && <small className="page-tab-notice">Save or undo to switch pages.</small>}
@@ -847,20 +848,20 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     <div className="document-workspace">
       <div className="document-toolbar" hidden={compactFocus} role="group" aria-label="Document controls">
         <button type="button" disabled={dirty || busy || !ready}
-          onClick={() => void perform(async () => { await checkpoint(null); load(null); })}>New page</button>
+          onClick={() => void perform(async () => { await checkpoint(null); load(null); })}><AtlasIcon name="newPage"/>New page</button>
         <div className="saved-page-picker" ref={picker}>
           <button ref={pickerButton} type="button" className="saved-page-trigger"
             aria-label={saved ? `Open saved page (current: ${saved.title})` : "Open saved page"}
             aria-expanded={pickerOpen} aria-controls={pickerOpen ? "saved-page-options" : undefined}
             disabled={dirty || busy || !ready || visiblePages.length === 0}
             onClick={() => { setNotebooksOpen(false); setToolsOpen(false); setPickerOpen(value => !value); }}>
-            <span>{saved?.title ?? (ready && visiblePages.length === 0 ? "No saved pages yet" : "Open saved page…")}</span>
+            <span><AtlasIcon name="pages"/>{saved?.title ?? (ready && visiblePages.length === 0 ? "No saved pages yet" : "Open saved page…")}</span>
             <span aria-hidden="true">▾</span>
           </button>
           {pickerOpen && <div className="saved-page-options" id="saved-page-options" role="group" aria-label="Saved pages">
             {visiblePages.map(item => <button type="button" key={item.id}
               aria-current={saved?.id === item.id ? "page" : undefined}
-              disabled={dirty || busy || !ready} onClick={() => open(item.id)}>
+              disabled={dirty || busy || !ready} onClick={() => open(item.id)}><AtlasIcon name="page"/>
               {item.title}
             </button>)}
           </div>}
@@ -872,19 +873,19 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           // revision can reopen.
           if (!dirty && saved) load(await documents.get(saved.id));
           if (notebooksLoaded) await refreshNotebooks();
-        })}>Refresh</button>
+        })}><AtlasIcon name="refresh"/>Refresh</button>
         <button type="button" ref={notebookButton} aria-expanded={notebooksOpen} aria-controls={notebooksOpen ? "notebook-panel" : undefined}
-          disabled={!ready || busy} onClick={toggleNotebooks}>Notebooks</button>
+          disabled={!ready || busy} onClick={toggleNotebooks}><AtlasIcon name="notebook"/>Notebooks</button>
         <button type="button" ref={toolsButton} aria-expanded={toolsOpen} aria-controls={toolsOpen ? "page-tools" : undefined}
-          disabled={!ready || busy} onClick={toggleTools}>Tools</button>
+          disabled={!ready || busy} onClick={toggleTools}><AtlasIcon name="tools"/>Tools</button>
         {saved && <button type="button" className="favourite-toggle" aria-pressed={favourites.includes(saved.id)}
           aria-label={favourites.includes(saved.id) ? "Remove from favourites" : "Add to favourites"}
           title={favourites.includes(saved.id) ? "Remove from favourites" : "Add to favourites"}
-          disabled={busy} onClick={() => onToggleFavourite(saved.id)}>{favourites.includes(saved.id) ? "★" : "☆"}</button>}
+          disabled={busy} onClick={() => onToggleFavourite(saved.id)}><AtlasIcon name={favourites.includes(saved.id) ? "favourite" : "star"}/></button>}
         <div className="editor-actions">
           <button type="button" className="primary-action"
-            disabled={busy || !ready || !dirty || !title.trim()} onClick={save}>Save page</button>
-          <button type="button" className="discard-action" disabled={busy || !dirty} onClick={() => setDiscardPrompt(true)}>
+            disabled={busy || !ready || !dirty || !title.trim()} onClick={save}><AtlasIcon name="save"/>Save page</button>
+          <button type="button" className="discard-action" disabled={busy || !dirty} onClick={() => setDiscardPrompt(true)}><AtlasIcon name="undo"/>
             {simple ? "Undo changes" : "Discard draft"}
           </button>
         </div>
@@ -893,23 +894,23 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
             <strong>Notebooks <span className="notebook-total">{notebooks.length}</span></strong>
             <div className="notebook-actions">
               <button type="button" aria-expanded={createNotebookOpen} disabled={busy || dirty || !notebooksLoaded}
-                onClick={() => setCreateNotebookOpen(value => !value)}>＋ New</button>
-              <button type="button" aria-label="Close notebooks" onClick={() => { setNotebooksOpen(false); notebookButton.current?.focus(); }}>Close</button>
+                onClick={() => setCreateNotebookOpen(value => !value)}><AtlasIcon name="plus"/>New</button>
+              <button type="button" aria-label="Close notebooks" onClick={() => { setNotebooksOpen(false); notebookButton.current?.focus(); }}><AtlasIcon name="close"/>Close</button>
             </div>
           </div>
           {createNotebookOpen && <form className="notebook-create" onSubmit={event => { event.preventDefault(); createNotebook(); }}>
             <label className="visually-hidden" htmlFor="notebook-name">Notebook name</label>
             <input autoFocus id="notebook-name" value={notebookName} maxLength={80} placeholder="Notebook name"
               disabled={busy || dirty || !notebooksLoaded} onChange={event => setNotebookName(event.target.value)} />
-            <button type="submit" disabled={busy || dirty || !notebooksLoaded || !notebookName.trim()}>Create</button>
+            <button type="submit" disabled={busy || dirty || !notebooksLoaded || !notebookName.trim()}><AtlasIcon name="check"/>Create</button>
           </form>}
-          {!notebooksLoaded && !busy && <button type="button" onClick={() => void perform(refreshNotebooks)}>Retry notebooks</button>}
+          {!notebooksLoaded && !busy && <button type="button" onClick={() => void perform(refreshNotebooks)}><AtlasIcon name="refresh"/>Retry notebooks</button>}
           <div className="notebook-browser">
             <div className="notebook-filters" role="group" aria-label="Choose a notebook">
               {cards.map(notebook =>
                 <button type="button" key={notebook.id} aria-pressed={notebookFilter === notebook.id} disabled={busy}
                   onClick={() => setNotebookFilter(notebook.id)}>
-                  <span className="notebook-card-name"><span aria-hidden="true" className="notebook-mark">{notebook.id === "all" ? "▤" : notebook.id === "loose" ? "▱" : "▥"}</span>{notebook.name}</span>
+                  <span className="notebook-card-name"><AtlasIcon name={notebook.id === "all" ? "pages" : notebook.id === "loose" ? "comet" : "notebook"}/>{notebook.name}</span>
                   <span className="notebook-count">{notebook.count}</span>
                 </button>
               )}
@@ -924,7 +925,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
                 {notebookPages.map(item => <button type="button" key={item.id}
                   aria-current={saved?.id === item.id ? "page" : undefined}
                   disabled={busy || dirty || !ready} onClick={() => open(item.id)}>
-                  <span aria-hidden="true" className="notebook-page-mark">▤</span>
+                  <AtlasIcon name={item.notebookId === null ? "comet" : "page"}/>
                   <span>{item.title}</span>
                   {saved?.id === item.id && <span className="notebook-current">Open</span>}
                 </button>)}
@@ -932,7 +933,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
               {targetNotebookId !== undefined && saved && <div className="notebook-inspect-actions">
                 {saved.notebookId === targetNotebookId
                   ? <span className="saved-indicator">Current page is here</span>
-                  : <button type="button" disabled={dirty || busy} onClick={movePage}>Move current page here</button>}
+                  : <button type="button" disabled={dirty || busy} onClick={movePage}><AtlasIcon name="move"/>Move current page here</button>}
               </div>}
               {dirty && <p className="muted">Save or undo changes to open or move pages.</p>}
             </div>
@@ -946,8 +947,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
       {discardPrompt && dirty && <div className="discard-confirmation" role="alert">
         <p>Undo all changes since your last save? This removes your current unsaved draft.</p>
         <div className="page-tools-actions">
-          <button type="button" autoFocus onClick={() => setDiscardPrompt(false)}>Keep writing</button>
-          <button type="button" className="discard-action" disabled={busy} onClick={discard}>Yes, undo changes</button>
+          <button type="button" autoFocus onClick={() => setDiscardPrompt(false)}><AtlasIcon name="write"/>Keep writing</button>
+          <button type="button" className="discard-action" disabled={busy} onClick={discard}><AtlasIcon name="undo"/>Yes, undo changes</button>
         </div>
       </div>}
       <div className="document-content">
@@ -958,14 +959,14 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
             disabled={busy || !ready} onChange={event => setTitle(event.target.value)}
             placeholder="Give your page a title" />
         </div>
-          {compactFocus && <button type="button" className="primary-action focus-toggle" disabled={busy || !ready || !dirty || !title.trim()} onClick={save}>Save page</button>}
-          {focusMode && <button type="button" className="focus-toggle" aria-expanded={focusToolsVisible} onMouseDown={event => event.preventDefault()} onClick={toggleFocusTools}>{focusToolsVisible ? "Hide tools" : "Show tools"}</button>}
-          <button className="focus-toggle" type="button" aria-pressed={focusMode} onClick={onToggleFocus}>{focusMode ? "Exit Focus" : "Focus"}</button>
+          {compactFocus && <button type="button" className="primary-action focus-toggle" disabled={busy || !ready || !dirty || !title.trim()} onClick={save}><AtlasIcon name="save"/>Save page</button>}
+          {focusMode && <button type="button" className="focus-toggle" aria-expanded={focusToolsVisible} onMouseDown={event => event.preventDefault()} onClick={toggleFocusTools}><AtlasIcon name="tools"/>{focusToolsVisible ? "Hide tools" : "Show tools"}</button>}
+          <button className="focus-toggle" type="button" aria-pressed={focusMode} onClick={onToggleFocus}><AtlasIcon name={focusMode ? "unfocus" : "focus"}/>{focusMode ? "Exit Focus" : "Focus"}</button>
         </div>
         <div className="editor-mode" role="group" aria-label="Editor mode">
-          <button type="button" aria-pressed={mode === "write"} onClick={() => changeMode("write")}>Write</button>
-          <button type="button" aria-pressed={mode === "visual"} onClick={() => changeMode("visual")}>Visual</button>
-          <button type="button" aria-pressed={mode === "preview"} onClick={() => changeMode("preview")}>Preview</button>
+          <button type="button" aria-pressed={mode === "write"} onClick={() => changeMode("write")}><AtlasIcon name="write"/>Write</button>
+          <button type="button" aria-pressed={mode === "visual"} onClick={() => changeMode("visual")}><AtlasIcon name="visual"/>Visual</button>
+          <button type="button" aria-pressed={mode === "preview"} onClick={() => changeMode("preview")}><AtlasIcon name="preview"/>Preview</button>
           <div className="writing-tools" hidden={compactFocus} role="group" aria-label="Writing tools">
             <select className="outline-select" aria-label="Heading outline" title="Jump to a heading" value="" disabled={!headings.length}
               onChange={event => { if (event.target.value) jumpHeading(Number(event.target.value)); }}>
@@ -973,38 +974,36 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
               {headings.map(heading => <option key={heading.start} value={heading.start}>{("#".repeat(heading.depth)) + " " + heading.title}</option>)}
             </select>
             {mode === "visual" && <div className="paragraph-menu" ref={paragraphPanel}>
-              <button type="button" aria-expanded={paragraphOpen} onClick={() => { setParagraphOpen(value => !value); setFormatOpen(false); setLinksOpen(false); }}>Paragraph ▾</button>
+              <button type="button" aria-expanded={paragraphOpen} onClick={() => { setParagraphOpen(value => !value); setFormatOpen(false); setLinksOpen(false); }}><AtlasIcon name="paragraph"/>Paragraph ▾</button>
               {paragraphOpen && <section className="symbol-picker paragraph-picker" aria-label="Choose a visual block">
-                <div className="notebook-heading"><strong>Paragraphs & blocks</strong><button type="button" onClick={() => setParagraphOpen(false)}>Close</button></div>
-                <button type="button" disabled={busy || !ready} onClick={() => { visual.current?.appendParagraph(); setParagraphOpen(false); }}>＋ New paragraph</button>
-                {activeBlock !== null && <button type="button" onClick={() => { visual.current?.finish(); setParagraphOpen(false); }}>Done editing block</button>}
+                <div className="notebook-heading"><strong>Paragraphs & blocks</strong><button type="button" onClick={() => setParagraphOpen(false)}><AtlasIcon name="close"/>Close</button></div>
+                <button type="button" disabled={busy || !ready} onClick={() => { visual.current?.appendParagraph(); setParagraphOpen(false); }}><AtlasIcon name="plus"/>New paragraph</button>
+                {activeBlock !== null && <button type="button" onClick={() => { visual.current?.finish(); setParagraphOpen(false); }}><AtlasIcon name="check"/>Done editing block</button>}
                 <div className="notebook-page-list">
                   {blocks.map((block, index) => <button type="button" key={block.start} disabled={busy || !ready}
                     aria-current={activeBlock === index ? "true" : undefined}
-                    onClick={() => { visual.current?.selectBlock(index); setParagraphOpen(false); }}>
-                    {index + 1}. {block.label} — {body.slice(block.start, block.end).slice(0, 65).split("\n")[0]}
-                  </button>)}
+                    onClick={() => { visual.current?.selectBlock(index); setParagraphOpen(false); }}><AtlasIcon name="paragraph"/><span>{index + 1}. {block.label} — {body.slice(block.start, block.end).slice(0, 65).split("\n")[0]}</span></button>)}
                 </div>
               </section>}
             </div>}
 
-            <button type="button" disabled={!ready || busy || !body.trim()} onClick={() => window.print()}>Print / PDF</button>
-            <button type="button" onClick={showFind} disabled={!ready || busy}>Find / replace</button>
+            <button type="button" disabled={!ready || busy || !body.trim()} onClick={() => window.print()}><AtlasIcon name="print"/>Print / PDF</button>
+            <button type="button" onClick={showFind} disabled={!ready || busy}><AtlasIcon name="search"/>Find / replace</button>
             <button type="button" ref={symbolsButton} aria-expanded={formatOpen}
               aria-controls={formatOpen ? "format-picker" : undefined}
-              onMouseDown={event => event.preventDefault()} onClick={toggleFormat}>Format ▾</button>
+              onMouseDown={event => event.preventDefault()} onClick={toggleFormat}><AtlasIcon name="format"/>Format ▾</button>
             {mode !== "preview" && <>
-              <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => format("heading")}>Heading</button>
+              <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => format("heading")}><AtlasIcon name="heading"/>Heading</button>
               <button type="button" ref={linkButton} aria-expanded={linksOpen}
-                disabled={!canFormat || !items.length} onMouseDown={event => event.preventDefault()} onClick={toggleLinks}>Jump link</button>
+                disabled={!canFormat || !items.length} onMouseDown={event => event.preventDefault()} onClick={toggleLinks}><AtlasIcon name="jump"/>Jump link</button>
             </>}
           </div>
           {mode !== "preview" && linksOpen && <section ref={linkPanel} className="symbol-picker page-link-panel" aria-label="Insert a page link"
             onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); setLinksOpen(false); linkButton.current?.focus(); } }}>
-            <div className="notebook-heading"><strong>Jump link · choose a page</strong><button type="button" onClick={() => { setLinksOpen(false); linkButton.current?.focus(); }}>Close</button></div>
+            <div className="notebook-heading"><strong>Jump link · choose a page</strong><button type="button" onClick={() => { setLinksOpen(false); linkButton.current?.focus(); }}><AtlasIcon name="close"/>Close</button></div>
             <input aria-label="Find a page to link" value={linkQuery} placeholder="Find page…" onChange={event => setLinkQuery(event.target.value)} />
             <div className="notebook-page-list">
-              {items.filter(page => page.title.toLocaleLowerCase().includes(linkQuery.trim().toLocaleLowerCase())).map(page => <button type="button" key={page.id} onClick={() => insertLink(page)}>{page.title}</button>)}
+              {items.filter(page => page.title.toLocaleLowerCase().includes(linkQuery.trim().toLocaleLowerCase())).map(page => <button type="button" key={page.id} onClick={() => insertLink(page)}><AtlasIcon name="jump"/><span>{page.title}</span></button>)}
               {!items.some(page => page.title.toLocaleLowerCase().includes(linkQuery.trim().toLocaleLowerCase())) && <p className="muted">No matching pages.</p>}
             </div>
           </section>}
@@ -1012,7 +1011,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
             onKeyDown={event => {
               if (event.key === "Escape") { event.stopPropagation(); setFormatOpen(false); symbolsButton.current?.focus(); }
             }}>
-            <div className="notebook-heading"><strong>Format & appearance</strong><button type="button" onMouseDown={event => event.preventDefault()} onClick={() => setFormatOpen(false)}>Close</button></div>
+            <div className="notebook-heading"><strong>Format & appearance</strong><button type="button" onMouseDown={event => event.preventDefault()} onClick={() => setFormatOpen(false)}><AtlasIcon name="close"/>Close</button></div>
             {mode !== "preview" && <div className="format-selection" aria-live="polite">
               {selectionPreview ? <><small>{renderedAlignment ? "Selected block · alignment only (double-click to edit text)" : `Selected text · ${selectionPreview.length} characters`}</small><mark>{selectionPreview.slice(0, 240)}{selectionPreview.length > 240 ? "…" : ""}</mark></>
                 : <small>{mode === "visual" && activeBlock === null ? "Choose a paragraph or double-click a block to edit." : "Select text for character formatting, or place the cursor for paragraph formatting."}</small>}
@@ -1022,16 +1021,16 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
               <div className="format-categories" role="group" aria-label="Formatting categories">
                 {(["Text", "Paragraph", "Insert", "Symbols", "History", "Appearance"] as const).map(category =>
                   <button key={category} type="button" disabled={mode === "preview" && category !== "Appearance"} aria-pressed={formatSection === category}
-                    onMouseDown={event => event.preventDefault()} onClick={() => { setFormatSection(category); setFontFeedback(""); }}>{category}</button>)}
+                    onMouseDown={event => event.preventDefault()} onClick={() => { setFormatSection(category); setFontFeedback(""); }}><AtlasIcon name={formatIcons[category]}/>{category}</button>)}
               </div>
               <div className="format-content">
                 {formatSection === "Text" && <>
                   <div className="format-actions">
-                    <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => format("bold")}><strong>Bold</strong></button>
-                    <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => format("italic")}><em>Italic</em></button>
-                    <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => format("strike")}>Strike</button>
-                    <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => applyDecoration("underline")}>Underline</button>
-                    <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => applyDecoration("highlight")}>Highlight</button>
+                    <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => format("bold")}><AtlasIcon name="bold"/><strong>Bold</strong></button>
+                    <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => format("italic")}><AtlasIcon name="italic"/><em>Italic</em></button>
+                    <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => format("strike")}><AtlasIcon name="strike"/>Strike</button>
+                    <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => applyDecoration("underline")}><AtlasIcon name="underline"/>Underline</button>
+                    <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => applyDecoration("highlight")}><AtlasIcon name="highlight"/>Highlight</button>
                   </div>
                   <div className="format-options compact">
                     <label>Font size <select aria-label="Font size for selected text" value={currentFontSize ?? ""} disabled={!canFormatText}
@@ -1052,13 +1051,13 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
                   </select></label></div>
                   <div className="format-actions">
                     {([["heading", "Heading"], ["list", "List"], ["numbered", "Numbered list"], ["quote", "Quote"], ["checklist", "Checklist"]] as const).map(([command, label]) =>
-                      <button key={command} type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => format(command)}>{label}</button>)}
+                      <button key={command} type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => format(command)}><AtlasIcon name={command}/>{label}</button>)}
                   </div>
                 </>}
                 {formatSection === "Insert" && <div className="format-actions">
-                  <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => format("table")}>Table</button>
-                  <button type="button" disabled={!canFormatText || !items.length} onMouseDown={event => event.preventDefault()} onClick={toggleLinks}>Jump link</button>
-                  <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => setFormatSection("Symbols")}>Symbols</button>
+                  <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => format("table")}><AtlasIcon name="table"/>Table</button>
+                  <button type="button" disabled={!canFormatText || !items.length} onMouseDown={event => event.preventDefault()} onClick={toggleLinks}><AtlasIcon name="jump"/>Jump link</button>
+                  <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => setFormatSection("Symbols")}><AtlasIcon name="symbols"/>Symbols</button>
                 </div>}
                 {formatSection === "Symbols" && <>
                   <div className="symbol-picker-header">
@@ -1066,7 +1065,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
                     <input id="symbol-search" ref={symbolSearch} value={symbolQuery} onChange={event => setSymbolQuery(event.target.value)} placeholder="e.g. star, heart, arrow" />
                   </div>
                   <div className="symbol-categories" role="group" aria-label="Symbol categories">
-                    {symbolCategories.map(category => <button type="button" key={category} aria-pressed={symbolCategory === category} onMouseDown={event => event.preventDefault()} onClick={() => setSymbolCategory(category)}>{category}</button>)}
+                    {symbolCategories.map(category => <button type="button" key={category} aria-pressed={symbolCategory === category} onMouseDown={event => event.preventDefault()} onClick={() => setSymbolCategory(category)}><AtlasIcon name={symbolIcons[category]}/>{category}</button>)}
                   </div>
                   <div className="symbol-grid" aria-label="Available symbols">
                     {searchSymbols(symbolQuery, symbolCategory).map(entry => <button type="button" key={entry.character} disabled={!canFormatText} aria-label={entry.name} title={entry.name} onMouseDown={event => event.preventDefault()} onClick={() => addSymbol(entry.character)}>{entry.character}</button>)}
@@ -1074,8 +1073,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
                   {searchSymbols(symbolQuery, symbolCategory).length === 0 && <p className="muted">No matches. Try another word or category.</p>}
                 </>}
                 {formatSection === "History" && <div className="format-actions">
-                  <button type="button" disabled={busy || !ready || !editHistory.past.length} onMouseDown={event => event.preventDefault()} onClick={() => undoBody()}>Undo</button>
-                  <button type="button" disabled={busy || !ready || !editHistory.future.length} onMouseDown={event => event.preventDefault()} onClick={() => undoBody(true)}>Redo</button>
+                  <button type="button" disabled={busy || !ready || !editHistory.past.length} onMouseDown={event => event.preventDefault()} onClick={() => undoBody()}><AtlasIcon name="undo"/>Undo</button>
+                  <button type="button" disabled={busy || !ready || !editHistory.future.length} onMouseDown={event => event.preventDefault()} onClick={() => undoBody(true)}><AtlasIcon name="redo"/>Redo</button>
                 </div>}
                 {formatSection === "Appearance" && <div className="format-options compact">
                   <label>Page text colour <select value={preferences.textTone} onChange={event => onPreferences({ textTone: event.target.value as Preferences["textTone"] })}>
@@ -1091,11 +1090,11 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         </div>
         {findOpen && mode === "write" && <section className="page-find" aria-label="Find and replace in page">
           <label>Find <input ref={findInput} value={findQuery} onChange={event => { setFindQuery(event.target.value); findNextOffset.current = 0; setConfirmReplaceAll(false); }} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); findNext(); } }}/></label>
-          <button type="button" disabled={!findQuery} onClick={findNext}>Next</button>
+          <button type="button" disabled={!findQuery} onClick={findNext}><AtlasIcon name="right"/>Next</button>
           <label>Replace <input value={replacement} onChange={event => { setReplacement(event.target.value); setConfirmReplaceAll(false); }}/></label>
-          <button type="button" disabled={!findQuery || busy} onClick={() => replaceMatch()}>Replace</button>
-          <button type="button" disabled={!findQuery || busy} onClick={() => confirmReplaceAll ? replaceMatch(true) : setConfirmReplaceAll(true)}>{confirmReplaceAll ? "Confirm all" : "Replace all"}</button>
-          <button type="button" onClick={() => setFindOpen(false)}>Close</button>
+          <button type="button" disabled={!findQuery || busy} onClick={() => replaceMatch()}><AtlasIcon name="replace"/>Replace</button>
+          <button type="button" disabled={!findQuery || busy} onClick={() => confirmReplaceAll ? replaceMatch(true) : setConfirmReplaceAll(true)}><AtlasIcon name="replace"/>{confirmReplaceAll ? "Confirm all" : "Replace all"}</button>
+          <button type="button" onClick={() => setFindOpen(false)}><AtlasIcon name="close"/>Close</button>
           <small role="status">{confirmReplaceAll ? "Replace every literal match in this draft?" : findMessage || "Searches Markdown source. Changes stay in your draft until saved."}</small>
         </section>}
         {mode === "write" ? <>
@@ -1114,13 +1113,13 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           <span>{facts.words} {facts.words === 1 ? "word" : "words"}</span>
           <span>{facts.targets.length} jump {facts.targets.length === 1 ? "link" : "links"}</span>
           <button ref={routeButton} type="button" disabled={!saved} aria-expanded={routesOpen}
-            onClick={() => { setRoutesOpen(value => !value); setFormatOpen(false); }}>Backlinks{routes ? ` · ${routes.incoming.length}` : index.loading ? " · …" : ""} ▾</button>
+            onClick={() => { setRoutesOpen(value => !value); setFormatOpen(false); }}><AtlasIcon name="connections"/>Backlinks{routes ? ` · ${routes.incoming.length}` : index.loading ? " · …" : ""} ▾</button>
           {routesOpen && saved && <section ref={routePanel} className="notebook-panel page-routes-panel" aria-label="Saved page connections"
             onKeyDown={event => { if (event.key === "Escape") { setRoutesOpen(false); routeButton.current?.focus(); } }}>
-            <div className="notebook-heading"><strong>Saved page connections</strong><button type="button" onClick={() => { setRoutesOpen(false); routeButton.current?.focus(); }}>Close</button></div>
+            <div className="notebook-heading"><strong>Saved page connections</strong><button type="button" onClick={() => { setRoutesOpen(false); routeButton.current?.focus(); }}><AtlasIcon name="close"/>Close</button></div>
             {dirty && <p className="muted">Save your draft to update these connections.</p>}
             {index.loading && <p role="status">Reading saved pages…</p>}
-            {index.error && <p role="alert">{index.error} <button type="button" onClick={index.refresh}>Retry</button></p>}
+            {index.error && <p role="alert">{index.error} <button type="button" onClick={index.refresh}><AtlasIcon name="refresh"/>Retry</button></p>}
             {index.snapshot && <ConnectionRoutes snapshot={index.snapshot} id={saved.id} onOpen={id => open(id, true)} />}
           </section>}
           <span className={`page-save-status ${dirty ? "draft-indicator" : "saved-indicator"}`} role="status" title={dirty ? "Save or undo your changes before opening another page." : undefined}>
@@ -1135,7 +1134,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         {simple && dirty && !title.trim() && <p className="muted">Give your page a title before saving.</p>}
         {recoveryStatus === "failed" && <div role="alert" className="editor-error">
           <p>Recovery not confirmed: {recoveryError}</p>
-          <button type="button" disabled={busy} onClick={() => setRecoveryRetry(value => value + 1)}>Retry recovery</button>
+          <button type="button" disabled={busy} onClick={() => setRecoveryRetry(value => value + 1)}><AtlasIcon name="refresh"/>Retry recovery</button>
         </div>}
         {busy && <p role="status" className="muted">Working with local storage…</p>}
         {error && <p role="alert" className="editor-error">{error}</p>}

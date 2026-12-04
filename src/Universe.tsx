@@ -1,3 +1,4 @@
+import { AtlasIcon } from "./AtlasIcon";
 import { memo, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import type { HorizonSnapshot, PageIntent } from "./horizonModel";
 import { buildUniverse, locateWorld, searchUniverse, worldPosition, moonPosition, seededNoise, cometPosition, cometDust,
@@ -210,51 +211,51 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
             travel(matches[0].world.id, matches[0].page?.id); setQuery("");
           } }}/>
         {query.trim() && <div className="universe-search-results">
-          <div className="universe-result-heading"><span role="status">{matches.length} matches</span><button onClick={() => setQuery("")}>Close</button></div>
+          <div className="universe-result-heading"><span role="status">{matches.length} matches</span><button onClick={() => setQuery("")}><AtlasIcon name="close"/>Close</button></div>
           {matches.slice(resultPage * 30, (resultPage + 1) * 30).map(match => <button key={match.page ? `page-${match.page.id}` : `world-${match.world.id}`} type="button"
             onClick={() => { travel(match.world.id, match.page?.id); setQuery(""); }}>
-            <strong>{match.page?.title ?? match.world.name}</strong><small>{match.page ? `Markdown · ${match.world.name}` : "Destination"}</small>
+            <strong><AtlasIcon name={match.world.id === "loose" ? "comet" : match.page ? "moon" : "planet"}/>{match.page?.title ?? match.world.name}</strong><small>{match.page ? `Markdown · ${match.world.name}` : "Destination"}</small>
           </button>)}
-          {matches.length > 30 && <div className="universe-pagination"><button disabled={!resultPage} onClick={() => setResultPage(value => value - 1)}>Previous</button><button disabled={(resultPage + 1) * 30 >= matches.length} onClick={() => setResultPage(value => value + 1)}>Next</button></div>}
+          {matches.length > 30 && <div className="universe-pagination"><button disabled={!resultPage} onClick={() => setResultPage(value => value - 1)}><AtlasIcon name="left"/>Previous</button><button disabled={(resultPage + 1) * 30 >= matches.length} onClick={() => setResultPage(value => value + 1)}><AtlasIcon name="right"/>Next</button></div>}
         </div>}
       </div>
-      <button onClick={() => reset()}>Overview</button>
-      <button aria-pressed={exploring} onClick={() => { if (exploring) reset(); else { setPan(camera); setSelected(null); setSelectedPage(null); setExploring(true); } }}>Explore</button>
-      <button aria-pressed={paused || reducedMotion} disabled={reducedMotion} onClick={() => setPaused(value => !value)}>{paused || reducedMotion ? "Motion paused" : "Pause motion"}</button>
-      <button className="primary-action" onClick={() => onNavigate({ kind: "new" })}>+ New page</button>
+      <button onClick={() => reset()}><AtlasIcon name="overview"/>Overview</button>
+      <button aria-pressed={exploring} onClick={() => { if (exploring) reset(); else { setPan(camera); setSelected(null); setSelectedPage(null); setExploring(true); } }}><AtlasIcon name="explore"/>Explore</button>
+      <button aria-pressed={paused || reducedMotion} disabled={reducedMotion} onClick={() => setPaused(value => !value)}><AtlasIcon name="pause"/>{paused || reducedMotion ? "Motion paused" : "Pause motion"}</button>
+      <button className="primary-action" onClick={() => onNavigate({ kind: "new" })}><AtlasIcon name="newPage"/>New page</button>
     </div>
     <div className="universe-layout">
       <div className={`universe-scene${paused || reducedMotion ? " universe-paused" : ""}`}>
         <Scene worlds={visible} selected={selected} selectedPage={selectedPage} orbitPage={currentOrbit} camera={camera}
           paused={paused || reducedMotion} visit={visit} favourites={favourites} onWorld={travel} onPage={travel}/>
         <div className="universe-coordinate">GENESIS / SECTOR {currentSector + 1} OF {sectorCount}</div>
-        {!visible.length && <div className="universe-empty"><strong>Every universe starts somewhere.</strong><p>Create a notebook or save your first page.</p><button onClick={() => onNavigate({kind: "notebook", filter: "all"})}>Open notebooks</button></div>}
+        {!visible.length && <div className="universe-empty"><strong>Every universe starts somewhere.</strong><p>Create a notebook or save your first page.</p><button onClick={() => onNavigate({kind: "notebook", filter: "all"})}><AtlasIcon name="notebook"/>Open notebooks</button></div>}
         {exploring && <div className="universe-flight-controls" aria-label="Free camera controls">
-          <button aria-label="Move left" onClick={() => move(-65, 0)}>←</button><button aria-label="Move up" onClick={() => move(0, -65)}>↑</button><button aria-label="Move down" onClick={() => move(0, 65)}>↓</button><button aria-label="Move right" onClick={() => move(65, 0)}>→</button>
-          <button aria-label="Zoom out" onClick={() => move(0, 0, pan.zoom - .25)}>−</button><button aria-label="Zoom in" onClick={() => move(0, 0, pan.zoom + .25)}>+</button>
+          <button aria-label="Move left" onClick={() => move(-65, 0)}><AtlasIcon name="left"/></button><button aria-label="Move up" onClick={() => move(0, -65)}><AtlasIcon name="up"/></button><button aria-label="Move down" onClick={() => move(0, 65)}><AtlasIcon name="down"/></button><button aria-label="Move right" onClick={() => move(65, 0)}><AtlasIcon name="right"/></button>
+          <button aria-label="Zoom out" onClick={() => move(0, 0, pan.zoom - .25)}><AtlasIcon name="minus"/></button><button aria-label="Zoom in" onClick={() => move(0, 0, pan.zoom + .25)}><AtlasIcon name="plus"/></button>
         </div>}
-        <div className="universe-legend"><span>● Planet · notebook</span><span>◦ Moon · Markdown</span><span>☄ Comet · loose page</span></div>
+        <div className="universe-legend"><span><AtlasIcon name="planet"/>Planet · notebook</span><span><AtlasIcon name="moon"/>Moon · Markdown</span><span><AtlasIcon name="comet"/>Comet · loose page</span></div>
       </div>
       <aside className="universe-inspector" aria-label="Universe navigator">
         <p className="eyebrow">{world ? "DESTINATION" : "NAVIGATOR"}</p>
         <h2>{world?.name ?? "Your universe"}</h2>
-        {sectorCount > 1 && <div className="universe-pagination"><button disabled={!currentSector} onClick={() => reset(currentSector - 1)}>‹ Sector</button><span>{currentSector + 1}/{sectorCount}</span><button disabled={currentSector + 1 >= sectorCount} onClick={() => reset(currentSector + 1)}>Sector ›</button></div>}
+        {sectorCount > 1 && <div className="universe-pagination"><button aria-label="Previous sector" disabled={!currentSector} onClick={() => reset(currentSector - 1)}><AtlasIcon name="left"/>Sector</button><span>{currentSector + 1}/{sectorCount}</span><button aria-label="Next sector" disabled={currentSector + 1 >= sectorCount} onClick={() => reset(currentSector + 1)}><AtlasIcon name="right"/>Sector</button></div>}
         {world ? <>
           <p className="muted">{world.pages.length} saved {world.pages.length === 1 ? "page" : "pages"}</p>
           {page && <div className="universe-selection"><small className="muted">Selected {world.id === "loose" ? "comet" : "moon"}</small><strong>{page.title}</strong>
-            <button className="primary-action" onClick={() => onNavigate({kind: "page", id: page.id})}>Open in Page →</button>
-            <button onClick={() => onNavigate({kind: "rename", id: page.id})}>Rename page</button>
-            <button onClick={() => onNavigate({kind: "organize", id: page.id})}>{world.id === "loose" ? "Assign to notebook" : "Move page"}</button>
+            <button className="primary-action" onClick={() => onNavigate({kind: "page", id: page.id})}><AtlasIcon name="page"/>Open in Page →</button>
+            <button onClick={() => onNavigate({kind: "rename", id: page.id})}><AtlasIcon name="write"/>Rename page</button>
+            <button onClick={() => onNavigate({kind: "organize", id: page.id})}><AtlasIcon name="move"/>{world.id === "loose" ? "Assign to notebook" : "Move page"}</button>
           </div>}
-          <button onClick={() => onNavigate({kind: "notebook", filter: world.id})}>Inspect {world.id === "loose" ? "loose pages" : "notebook"} →</button>
-          {orbitCount > 1 && <div className="universe-pagination"><button aria-label="Previous orbit page" disabled={!currentOrbit} onClick={() => {setOrbitPage(currentOrbit - 1); setSelectedPage(null);}}>‹</button><span>{currentOrbit + 1} / {orbitCount}</span><button aria-label="Next orbit page" disabled={currentOrbit + 1 >= orbitCount} onClick={() => {setOrbitPage(currentOrbit + 1); setSelectedPage(null);}}>›</button></div>}
+          <button onClick={() => onNavigate({kind: "notebook", filter: world.id})}><AtlasIcon name={world.id === "loose" ? "comet" : "notebook"}/>Inspect {world.id === "loose" ? "loose pages" : "notebook"} →</button>
+          {orbitCount > 1 && <div className="universe-pagination"><button aria-label="Previous orbit page" disabled={!currentOrbit} onClick={() => {setOrbitPage(currentOrbit - 1); setSelectedPage(null);}}><AtlasIcon name="left"/></button><span>{currentOrbit + 1} / {orbitCount}</span><button aria-label="Next orbit page" disabled={currentOrbit + 1 >= orbitCount} onClick={() => {setOrbitPage(currentOrbit + 1); setSelectedPage(null);}}><AtlasIcon name="right"/></button></div>}
           <div className="universe-list">{world.pages.slice(currentOrbit * MOONS_PER_VIEW, (currentOrbit + 1) * MOONS_PER_VIEW).map(item =>
-            <button key={item.id} aria-pressed={selectedPage === item.id} onClick={() => travel(world.id, item.id)}>{favourites.includes(item.id) ? "★ " : world.id === "loose" ? "☄ " : "◦ "}{item.title}</button>)}</div>
+            <button key={item.id} aria-pressed={selectedPage === item.id} onClick={() => travel(world.id, item.id)}><AtlasIcon name={favourites.includes(item.id) ? "favourite" : world.id === "loose" ? "comet" : "moon"}/>{item.title}</button>)}</div>
           {!world.pages.length && <p className="muted">No moons yet.</p>}
         </> : <>
           <p className="muted">Travel to a destination, or find any saved page above.</p>
-          <div className="universe-list">{visible.map(item => <button key={item.id} onClick={() => travel(item.id)}><span>{item.id === "loose" ? "☄ " : "● "}{item.name}</span><small>{item.pages.length} pages</small></button>)}</div>
-          <button onClick={() => onNavigate({kind: "notebook", filter: "all"})}>Manage notebooks →</button>
+          <div className="universe-list">{visible.map(item => <button key={item.id} onClick={() => travel(item.id)}><span><AtlasIcon name={item.id === "loose" ? "comet" : "planet"}/>{item.name}</span><small>{item.pages.length} {item.pages.length === 1 ? "page" : "pages"}</small></button>)}</div>
+          <button onClick={() => onNavigate({kind: "notebook", filter: "all"})}><AtlasIcon name="notebook"/>Manage notebooks →</button>
         </>}
       </aside>
     </div>

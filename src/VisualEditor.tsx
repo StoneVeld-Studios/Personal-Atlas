@@ -1,3 +1,4 @@
+import { AtlasIcon } from "./AtlasIcon";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import Markdown from "react-markdown";
 import { visualBlocks, replaceSourceRange, type SourceRange } from "./markdownModel";
@@ -154,7 +155,7 @@ export default function VisualEditor({ ref, body, pages, disabled, preserveLines
         {body.trim() ? <Markdown {...localPreviewOptions(pages, onOpen, onTask, true)}>{body}</Markdown> : <p className="muted">Choose Paragraph ▾ to start writing.</p>}
       </div>
       {current && <section className="visual-block-editor" aria-label="Edit selected block">
-        <div className="visual-block-header"><strong>Selected block</strong><button type="button" onClick={finish}>Done</button></div>
+        <div className="visual-block-header"><strong>Selected block</strong><button type="button" onClick={finish}><AtlasIcon name="check"/>Done</button></div>
         <textarea ref={field} aria-label="Selected block text" disabled={disabled} spellCheck={spellcheck} wrap={wordWrap ? "soft" : "off"}
           value={body.slice(current.start, current.end)} onChange={event => replace(event.target.value)}
           onSelect={() => { const selected = selection(); if (selected) onSelectionChange(selected); }}

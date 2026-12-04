@@ -1,3 +1,4 @@
+import { AtlasIcon } from "./AtlasIcon";
 import { useRef, type Ref } from "react";
 import type { RevisionSummary } from "./documents";
 
@@ -27,23 +28,23 @@ export default function PageTools(props: PageToolsProps) {
   const blocked = !props.ready || props.busy || props.dirty;
   const pageBlocked = blocked || props.savedRevision === null;
   const historyLabel = props.simple ? "Past versions" : "Revision history";
-  const categories: { id: ToolSection; label: string; mark: string }[] = [
-    { id: "history", label: historyLabel, mark: "↺" },
-    { id: "backup", label: "Backup", mark: "▣" },
-    { id: "files", label: "Files", mark: "▤" },
+  const categories: { id: ToolSection; label: string }[] = [
+    { id: "history", label: historyLabel },
+    { id: "backup", label: "Backup" },
+    { id: "files", label: "Files" },
   ];
 
   return <section ref={props.panelRef} className="notebook-panel page-tools-panel" id="page-tools" aria-label="Page tools">
     <div className="notebook-heading">
       <strong>Tools</strong>
-      <button type="button" aria-label="Close tools" onClick={props.onClose}>Close</button>
+      <button type="button" aria-label="Close tools" onClick={props.onClose}><AtlasIcon name="close"/>Close</button>
     </div>
     <div className="notebook-browser">
       <div className="notebook-filters" role="group" aria-label="Tool categories">
         {categories.map(category => <button key={category.id} type="button"
           aria-pressed={props.section === category.id}
           onClick={() => props.onSection(category.id)}>
-          <span className="notebook-card-name"><span className="notebook-mark" aria-hidden="true">{category.mark}</span>{category.label}</span>
+          <span className="notebook-card-name"><AtlasIcon name={category.id === "files" ? "folder" : category.id}/>{category.label}</span>
         </button>)}
       </div>
       <div className="notebook-inspect">
@@ -52,14 +53,14 @@ export default function PageTools(props: PageToolsProps) {
         </div>
         {props.section === "history" && <>
           {props.savedRevision === null ? <p className="muted">Save a page to see its versions.</p>
-            : props.history === null ? <button className="tool-action" type="button" disabled={pageBlocked} onClick={props.onHistory}>View {props.simple ? "past versions" : "revision history"}</button>
+            : props.history === null ? <button className="tool-action" type="button" disabled={pageBlocked} onClick={props.onHistory}><AtlasIcon name="history"/>View {props.simple ? "past versions" : "revision history"}</button>
             : <div className="revision-list" aria-label="Saved revisions">
               {props.history.length === 0 && <p className="muted">No saved versions yet.</p>}
               {props.history.map(item => <button key={item.revision} type="button"
                 aria-current={item.revision === props.savedRevision ? "true" : undefined}
                 disabled={pageBlocked || item.revision === props.savedRevision}
                 onClick={() => props.onRevision(item.revision)}>
-                <span>{props.simple ? "Version" : "Revision"} {item.revision}{item.revision === props.savedRevision ? " · Current" : ""}</span>
+                <span><AtlasIcon name="history"/>{props.simple ? "Version" : "Revision"} {item.revision}{item.revision === props.savedRevision ? " · Current" : ""}</span>
                 <span className="muted">{new Date(item.updatedAt).toLocaleString()}</span>
                 <span className="revision-title">{item.title}</span>
               </button>)}
@@ -67,12 +68,12 @@ export default function PageTools(props: PageToolsProps) {
             </div>}
         </>}
         {props.section === "backup" && <>
-          <button className="tool-action" type="button" disabled={blocked} onClick={props.onBackup}>Create backup</button>
+          <button className="tool-action" type="button" disabled={blocked} onClick={props.onBackup}><AtlasIcon name="backup"/>Create backup</button>
           <p className="muted">Make a local copy of your workspace.</p>
         </>}
         {props.section === "files" && <div className="tool-file-actions">
-          <button type="button" disabled={blocked} onClick={() => fileInput.current?.click()}>{props.simple ? "Open text file (.md)" : "Import Markdown"}</button>
-          <button type="button" disabled={pageBlocked} onClick={props.onExport}>{props.simple ? "Save text file (.md)" : "Export Markdown"}</button>
+          <button type="button" disabled={blocked} onClick={() => fileInput.current?.click()}><AtlasIcon name="import"/>{props.simple ? "Open text file (.md)" : "Import Markdown"}</button>
+          <button type="button" disabled={pageBlocked} onClick={props.onExport}><AtlasIcon name="export"/>{props.simple ? "Save text file (.md)" : "Export Markdown"}</button>
         </div>}
         {props.dirty && <p className="muted">Save or undo changes to use these tools.</p>}
         {props.busy && <p role="status" className="muted">Working…</p>}

@@ -790,3 +790,17 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .universe-list { flex: 1 1 auto; min-height: 3rem; overflow-y: auto; }
 .universe-list button { flex-shrink: 0; }
 .universe-list button[aria-pressed="true"] { border-color: var(--yellow); color: var(--yellow); background: var(--selected); }
+
+/* Atlas glyphs use currentColor: the theme and button states remain in charge.
+   Inline layout avoids changing established wrapping or toolbar flex geometry. */
+.atlas-icon { display: inline-block; width: 1.1em; height: 1.1em; vertical-align: -.18em; margin-inline-end: .35em; flex: none; line-height: 1; pointer-events: none; }
+.atlas-icon svg { display: block; width: 100%; height: 100%; }
+.page-tab button:last-child > .atlas-icon, .favourite-toggle > .atlas-icon,
+.universe-flight-controls button > .atlas-icon, .universe-pagination button[aria-label] > .atlas-icon { margin-inline-end: 0; }
+.notebook-card-name > .atlas-icon, .notebook-page-list button > .atlas-icon,
+.horizon-recent-list button > .atlas-icon { margin-inline-end: 0; }
+.horizon-world .horizon-world-icon .atlas-icon { width: 1.75rem; height: 1.75rem; margin: 0; background: none; border-radius: 0; }
+.horizon-world-icon .atlas-icon svg { color: var(--yellow); }
+.saved-page-trigger > span:first-child { flex: 1; }
+.document-toolbar > button, .editor-mode .writing-tools > button, .writing-tools .paragraph-menu > button { padding-inline: .48rem; }
+.universe-legend .atlas-icon { width: 1em; height: 1em; }

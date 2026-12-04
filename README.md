@@ -126,3 +126,11 @@ before either action. Page IDs remain stable.
 
 Desktop shortcuts are a planned cross-platform installation feature, not
 implemented here. Linux and Windows remain target platforms.
+
+### Atlas visual language
+
+App controls now share a local, scalable SVG icon family. Familiar text labels
+remain, including the page and formatting actions; icon-only close/favourite
+and camera controls keep their accessible names. Actual inserted symbols and
+document link text are never decorated or changed. Planet, moon and comet
+glyphs identify the same things in the Navigator, legend and page lists.

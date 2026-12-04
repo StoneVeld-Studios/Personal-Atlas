@@ -63,7 +63,8 @@ test("floating Tools renders all categories and protects draft-sensitive actions
       onBackup: noop, onImport: noop, onExport: noop,
     };
     const render = (section, changes = {}) =>
-      renderToStaticMarkup(React.createElement(PageTools, { ...base, section, ...changes }));
+      renderToStaticMarkup(React.createElement(PageTools, { ...base, section, ...changes }))
+        .replace(/<span class="atlas-icon"[^>]*><svg[\s\S]*?<\/svg><\/span>/g, "");
     const history = render("history");
     assert.match(history, /class="notebook-panel page-tools-panel"/);
     assert.match(history, /aria-current="true" disabled=""/);

@@ -1,3 +1,4 @@
+import { AtlasIcon } from "./AtlasIcon";
 import { useEffect, useRef, useState } from "react";
 import { matchExcerpt } from "./textSearch";
 import { documents, errorMessage, type DocumentSummary, type Notebook } from "./documents";
@@ -79,7 +80,7 @@ export default function Discovery({ favourites, onOpen, onNew, onClose }: Props)
   return <section className="discovery-panel notebook-panel" aria-label="Find pages" onKeyDown={event => {
     if (event.key === "Escape") { event.stopPropagation(); onClose(); }
   }}>
-    <div className="notebook-heading"><strong>Atlas Discovery</strong><button type="button" onClick={onClose}>Close</button></div>
+    <div className="notebook-heading"><strong>Atlas Discovery</strong><button type="button" onClick={onClose}><AtlasIcon name="close"/>Close</button></div>
     <label className="visually-hidden" htmlFor="atlas-search">Search saved page titles and text</label>
     <input id="atlas-search" ref={field} value={query} maxLength={200} placeholder="Find a title or words inside a page…" onChange={event => { setSettledQuery(null); setQuery(event.target.value); }}
       onKeyDown={event => {
@@ -98,15 +99,15 @@ export default function Discovery({ favourites, onOpen, onNew, onClose }: Props)
         <option value="all">All pages</option><option value="loose">Loose pages</option>
         {notebooks.map(notebook => <option key={notebook.id} value={notebook.id}>{notebook.name}</option>)}
       </select></label>
-      <button type="button" aria-pressed={onlyFavourites} onClick={() => { setSettledQuery(null); setOnlyFavourites(value => !value); }}>★ Favourites</button>
-      <button type="button" onClick={onNew}>＋ Quick capture</button>
+      <button type="button" aria-pressed={onlyFavourites} onClick={() => { setSettledQuery(null); setOnlyFavourites(value => !value); }}><AtlasIcon name="star"/>Favourites</button>
+      <button type="button" onClick={onNew}><AtlasIcon name="newPage"/>Quick capture</button>
     </div>
-    {(error || notebookError) && <p role="alert" className="editor-error">{error || notebookError} <button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
+    {(error || notebookError) && <p role="alert" className="editor-error">{error || notebookError} <button type="button" onClick={() => setRetry(value => value + 1)}><AtlasIcon name="refresh"/>Retry</button></p>}
     <p className="muted" role="status">{loading ? "Searching…" : `${visible.length} ${visible.length === 1 ? "match" : "matches"}${results.length >= 100 && !(onlyFavourites && !query.trim()) ? " (first 100 results; narrow your search)" : ""}`}</p>
     <p className="muted">↑ ↓ select · Enter opens</p>
     <div className="notebook-page-list">
       {!loading && visible.map((page, index) => <button type="button" key={page.id} className={index === activeIndex ? "discovery-active" : undefined} ref={element => { if (element && index === activeIndex) element.scrollIntoView({ block: "nearest" }); }} onClick={() => onOpen(page.id)}>
-        <span aria-hidden="true" className="notebook-page-mark">{favourites.includes(page.id) ? "★" : "▤"}</span>
+        <AtlasIcon name={favourites.includes(page.id) ? "favourite" : page.notebookId === null ? "comet" : "page"}/>
         <span>{page.title}<small>{page.notebookId === null ? "Loose pages" : notebooks.find(notebook => notebook.id === page.notebookId)?.name ?? "Notebook"}</small>
         {excerpts.has(page.id) && <small className="search-excerpt">{excerpts.get(page.id)!.before}<mark>{excerpts.get(page.id)!.match}</mark>{excerpts.get(page.id)!.after}</small>}</span>
       </button>)}
