@@ -179,3 +179,28 @@ Preview; confirm the personalised Universe heading and prior pages survive.
   check one comet becomes one moon and ID Jump links still resolve.
 - Verify backup creation using Tools > Backup and retain a copy separately.
   A production-database restore is not part of this test.
+
+### Genesis I — Wandering comets and page actions
+
+- App-session visit phase shifts individual comet positions by a small,
+  deterministic amount on entering Universe. Phase, dust and locations are
+  presentation only; refresh does not advance the phase. Reduced motion
+  retains a static sky on each visit, with no new animation.
+- Selected-page Rename and Move/Assign intents reuse the existing editor's
+  recovery, revision and notebook membership safeguards. Rename requires
+  explicit Save; Move requires explicit destination confirmation. Neither
+  operation creates or deletes documents.
+- Test: return from Page to Universe twice with motion paused, then select
+  the same comet and verify identity; rename, assign, and move it back,
+  checking the same ID and body. Repeat with an unrelated unsaved draft and
+  confirm neither intent can overwrite it.
+- Desktop shortcut design (deferred): installed Linux and Windows hosts
+  may later create OS-native launchers carrying a validated workspace identity
+  and stable document ID. Resolve only known local documents, route through
+  draft guards and a single running app instance; no shell or script execution.
+  Missing or mismatched workspace/page must fail safely. Test both installers
+  before exposing the option; raw Markdown export is a separate operation.
+- Jump-link visualisation (deferred): transparent wormhole routes from actual
+  saved links, shown on selection rather than as a permanent web. Resolve
+  against stable IDs, show broken links honestly, and retain plain accessible
+  navigation.

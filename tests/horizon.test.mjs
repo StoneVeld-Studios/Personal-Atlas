@@ -44,3 +44,10 @@ test("quick capture protects an existing unsaved draft", () => {
   assert.equal(decidePageIntent({ kind: "new" }, true), "protect");
   assert.equal(decidePageIntent({ kind: "new" }, false), "open");
 });
+
+test("Universe rename and move entry points never replace an unsafe draft", () => {
+  for (const kind of ["rename", "organize"]) {
+    assert.equal(decidePageIntent({ kind, id: 7 }, true), "protect");
+    assert.equal(decidePageIntent({ kind, id: 7 }, false), "open");
+  }
+});

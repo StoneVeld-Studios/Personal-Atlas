@@ -23,6 +23,7 @@ interface SceneProps {
   orbitPage: number;
   camera: Point & { zoom: number };
   paused: boolean;
+  visit: number;
   favourites: readonly number[];
   onWorld: (id: WorldId) => void;
   onPage: (world: WorldId, id: number) => void;
@@ -49,7 +50,7 @@ const Comet = memo(function Comet({ id, angle }: { id: number; angle: number }) 
 });
 
 /** No external textures, assets or network calls. The star field is decorative. */
-function Scene({ worlds, selected, selectedPage, orbitPage, camera, paused, favourites, onWorld, onPage }: SceneProps) {
+function Scene({ worlds, selected, selectedPage, orbitPage, camera, paused, visit, favourites, onWorld, onPage }: SceneProps) {
   const [seconds, setSeconds] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -95,7 +96,7 @@ function Scene({ worlds, selected, selectedPage, orbitPage, camera, paused, favo
         const pageOffset = active ? orbitPage * MOONS_PER_VIEW : 0;
         const pages = world.pages.slice(pageOffset, pageOffset + (active ? MOONS_PER_VIEW : 6));
         const moons = pages.map((page, i) => ({
-          page, ...(isLoose ? cometPosition(page.id, i, pages.length, seconds) : { ...moonPosition(i, pages.length, seconds), angle: 0 }),
+          page, ...(isLoose ? cometPosition(page.id, i, pages.length, seconds, visit) : { ...moonPosition(i, pages.length, seconds), angle: 0 }),
         })).sort((a, b) => a.depth - b.depth);
         const renderMoon = (moon: typeof moons[number]) => <g key={moon.page.id}
           className={`universe-object ${isLoose ? "universe-comet" : "universe-moon"}${selectedPage === moon.page.id ? " is-selected" : ""}`}
@@ -159,10 +160,11 @@ interface UniverseProps {
   snapshot: HorizonSnapshot;
   favourites: readonly number[];
   reducedMotion: boolean;
+  visit: number;
   onNavigate: (intent: PageIntent) => void;
 }
 
-export default function Universe({ snapshot, favourites, reducedMotion, onNavigate }: UniverseProps) {
+export default function Universe({ snapshot, favourites, reducedMotion, visit, onNavigate }: UniverseProps) {
   const worlds = useMemo(() => buildUniverse(snapshot), [snapshot]);
   const [sector, setSector] = useState(0);
   const [selected, setSelected] = useState<WorldId | null>(null);
@@ -224,7 +226,7 @@ export default function Universe({ snapshot, favourites, reducedMotion, onNaviga
     <div className="universe-layout">
       <div className={`universe-scene${paused || reducedMotion ? " universe-paused" : ""}`}>
         <Scene worlds={visible} selected={selected} selectedPage={selectedPage} orbitPage={currentOrbit} camera={camera}
-          paused={paused || reducedMotion} favourites={favourites} onWorld={travel} onPage={travel}/>
+          paused={paused || reducedMotion} visit={visit} favourites={favourites} onWorld={travel} onPage={travel}/>
         <div className="universe-coordinate">GENESIS / SECTOR {currentSector + 1} OF {sectorCount}</div>
         {!visible.length && <div className="universe-empty"><strong>Every universe starts somewhere.</strong><p>Create a notebook or save your first page.</p><button onClick={() => onNavigate({kind: "notebook", filter: "all"})}>Open notebooks</button></div>}
         {exploring && <div className="universe-flight-controls" aria-label="Free camera controls">
@@ -240,7 +242,10 @@ export default function Universe({ snapshot, favourites, reducedMotion, onNaviga
         {world ? <>
           <p className="muted">{world.pages.length} saved {world.pages.length === 1 ? "page" : "pages"}</p>
           {page && <div className="universe-selection"><small className="muted">Selected {world.id === "loose" ? "comet" : "moon"}</small><strong>{page.title}</strong>
-            <button className="primary-action" onClick={() => onNavigate({kind: "page", id: page.id})}>Open in Page →</button></div>}
+            <button className="primary-action" onClick={() => onNavigate({kind: "page", id: page.id})}>Open in Page →</button>
+            <button onClick={() => onNavigate({kind: "rename", id: page.id})}>Rename page</button>
+            <button onClick={() => onNavigate({kind: "organize", id: page.id})}>{world.id === "loose" ? "Assign to notebook" : "Move page"}</button>
+          </div>}
           <button onClick={() => onNavigate({kind: "notebook", filter: world.id})}>Inspect {world.id === "loose" ? "loose pages" : "notebook"} →</button>
           {orbitCount > 1 && <div className="universe-pagination"><button aria-label="Previous orbit page" disabled={!currentOrbit} onClick={() => {setOrbitPage(currentOrbit - 1); setSelectedPage(null);}}>‹</button><span>{currentOrbit + 1} / {orbitCount}</span><button aria-label="Next orbit page" disabled={currentOrbit + 1 >= orbitCount} onClick={() => {setOrbitPage(currentOrbit + 1); setSelectedPage(null);}}>›</button></div>}
           <div className="universe-list">{world.pages.slice(currentOrbit * MOONS_PER_VIEW, (currentOrbit + 1) * MOONS_PER_VIEW).map(item =>

@@ -8,6 +8,7 @@ interface HorizonProps {
   nickname: string;
   reducedMotion?: boolean;
   universeOpen: boolean;
+  universeVisit?: number;
   onUniverseOpenChange: (open: boolean) => void;
   favourites: readonly number[];
   headingRef?: Ref<HTMLHeadingElement>;
@@ -23,7 +24,7 @@ interface HorizonViewProps extends HorizonProps {
 }
 
 /** Real local metadata, with an empty state instead of example content. */
-export function HorizonView({ nickname, favourites, headingRef, onWrite, onNavigate, snapshot, loading, error, onRefresh, reducedMotion = false, universeOpen, onUniverseOpenChange }: HorizonViewProps) {
+export function HorizonView({ nickname, favourites, headingRef, onWrite, onNavigate, snapshot, loading, error, onRefresh, reducedMotion = false, universeOpen, universeVisit = 0, onUniverseOpenChange }: HorizonViewProps) {
   const view = snapshot ? horizonView(snapshot) : null;
   if (universeOpen) return <section className="horizon-view" aria-label="Your personal workspace">
     <div className="genesis-heading"><div><p className="eyebrow">{nickname.trim() || "Your Universe"} / GENESIS</p><h1 ref={headingRef} tabIndex={-1}>Universe</h1></div>
@@ -31,7 +32,7 @@ export function HorizonView({ nickname, favourites, headingRef, onWrite, onNavig
     </div>
     {loading && <p role="status" className="muted">Reading your workspace…</p>}
     {error && <p role="alert" className="editor-error">{error} Try Refresh.</p>}
-    {snapshot && <Suspense fallback={<p role="status" className="muted">Preparing your universe…</p>}><Universe snapshot={snapshot} favourites={favourites} reducedMotion={reducedMotion} onNavigate={onNavigate}/></Suspense>}
+    {snapshot && <Suspense fallback={<p role="status" className="muted">Preparing your universe…</p>}><Universe snapshot={snapshot} favourites={favourites} reducedMotion={reducedMotion} visit={universeVisit} onNavigate={onNavigate}/></Suspense>}
   </section>;
   return <section className="horizon-view" aria-label="Your personal workspace">
     <div className="horizon-hero">

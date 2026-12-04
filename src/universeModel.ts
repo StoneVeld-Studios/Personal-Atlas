@@ -78,19 +78,19 @@ export function seededNoise(seed: number): number {
 }
 
 /** Loose pages drift across an unoccupied patch of space, never around a fake planet.
- * A stable ID controls variation; time only changes presentation. */
-export function cometPosition(id: number, index: number, count: number, seconds: number): Point & { depth: number; angle: number } {
+ * A stable ID controls variation; time and visit phase only change presentation. */
+export function cometPosition(id: number, index: number, count: number, seconds: number, visit = 0): Point & { depth: number; angle: number } {
   const columns = Math.max(1, Math.min(count, 3));
   const rows = Math.ceil(count / columns);
   const row = Math.floor(index / columns);
   const rowCount = Math.min(columns, count - row * columns);
   const x = (index % columns - (rowCount - 1) / 2) * 65;
   const y = (row - (rows - 1) / 2) * 39;
-  const phase = seconds * .032 + seededNoise(id * 13) * Math.PI * 2;
+  const phase = seconds * .032 + seededNoise(id * 13) * Math.PI * 2 + visit * 1.15;
   const direction = -34 + seededNoise(id * 17 + 2) * 68;
   return {
     x: x + Math.sin(phase) * 8,
-    y: y + Math.cos(phase * .73) * 6,
+    y: y + Math.cos(phase) * 6,
     depth: Math.sin(phase),
     angle: direction,
   };

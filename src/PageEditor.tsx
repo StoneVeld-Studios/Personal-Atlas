@@ -379,7 +379,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     setParagraphOpen(false);
   }
 
-  function open(id: number, preview = false, closeId?: number) {
+  function open(id: number, preview = false, closeId?: number, action?: "rename" | "organize") {
     if (dirty || busy || !ready) {
       if (dirty) setNotice("Save or undo your draft before following a page link.");
       return;
@@ -388,11 +388,26 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     void perform(async () => {
       // Read first so failed opens cannot alter the current editor or draft.
       const document = await documents.get(id);
+      // Fetch destinations before replacing the editor; a failed read is harmless.
+      if (action === "organize") await refreshNotebooks();
       await checkpoint(null);
       load(document);
       if (closeId !== undefined) setOpenTabs(previous => previous.filter(value => value !== closeId));
       if (preview) setMode("preview");
-      setNotice("Document opened.");
+      if (action === "rename") {
+        setNotice("Change the title, then choose Save page.");
+        window.requestAnimationFrame(() => {
+          const titleInput = window.document.getElementById("document-title") as HTMLInputElement | null;
+          titleInput?.focus();
+          titleInput?.select();
+        });
+      } else if (action === "organize") {
+        setNotebookFilter(document.notebookId ?? "loose");
+        setCreateNotebookOpen(false);
+        setNotebooksOpen(true);
+        setNotice("Choose a destination notebook or Loose pages, then move the current page.");
+        window.requestAnimationFrame(() => notebookPanel.current?.querySelector<HTMLButtonElement>('[aria-label="Close notebooks"]')?.focus());
+      } else setNotice("Document opened.");
     });
   }
 
@@ -466,8 +481,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     const decision = decidePageIntent(intent, dirty);
     if (decision === "protect") {
       setNotice("Your draft is still open. Save or undo changes before opening another page.");
-    } else if (intent.kind === "page") {
-      open(intent.id);
+    } else if (intent.kind === "page" || intent.kind === "rename" || intent.kind === "organize") {
+      open(intent.id, false, undefined, intent.kind === "page" ? undefined : intent.kind);
     } else if (intent.kind === "new") {
       void perform(async () => {
         await checkpoint(null);

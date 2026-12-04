@@ -31,6 +31,11 @@ export default function App() {
   const [focusMode, setFocusMode] = useState(false);
   const [section, setSection] = useState<Section>("Horizon");
   const [universeOpen, setUniverseOpen] = useState(false);
+  const [universeVisit, setUniverseVisit] = useState(0);
+  // Only entering the sky advances its visual phase; refreshing metadata does not.
+  useEffect(() => {
+    if (entered && section === "Horizon" && universeOpen) setUniverseVisit(value => value + 1);
+  }, [entered, section, universeOpen]);
   const [tabHost, setTabHost] = useState<HTMLDivElement | null>(null);
   const [visitedPage, setVisitedPage] = useState(false);
   const [pageIntent, setPageIntent] = useState<PageIntent | null>(null);
@@ -156,7 +161,7 @@ export default function App() {
         <div className="sidebar-page-host" ref={setTabHost} />
       </nav>
       <main className={section === "Page" ? "panel page-panel" : section === "Horizon" ? "panel horizon-panel" : "panel"}>
-        {entered && section === "Horizon" && <Horizon nickname={preferences.nickname} universeOpen={universeOpen} onUniverseOpenChange={setUniverseOpen} reducedMotion={preferences.reducedMotion} favourites={preferences.favourites} headingRef={workspaceHeading}
+        {entered && section === "Horizon" && <Horizon nickname={preferences.nickname} universeOpen={universeOpen} universeVisit={universeVisit} onUniverseOpenChange={setUniverseOpen} reducedMotion={preferences.reducedMotion} favourites={preferences.favourites} headingRef={workspaceHeading}
           onWrite={() => navigate("Page")} onNavigate={openFromHorizon} />}
         {entered && section === "Connections" && <Connections headingRef={workspaceHeading} onOpen={id => openFromHorizon({ kind: "page", id })} />}
         {section !== "Page" && section !== "Horizon" && section !== "Connections" && <div>

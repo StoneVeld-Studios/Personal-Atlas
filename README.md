@@ -113,3 +113,16 @@ without exiting Focus. Save remains available in the compact Focus view.
 Loose pages drift as individual comets with seeded dust and mist, without
 an artificial planet, centre nucleus or orbital ring. The loose-page label,
 search and navigator still allow inspection of the full collection.
+
+### Genesis I — Wandering comets and page actions
+
+Every return to Universe advances the visual phase of loose comets, even
+when continuous motion is paused. Refreshing does not advance that phase;
+nothing in the database is changed. Select a moon or comet in the map or
+Navigator to open it, rename it, or move/assign it. Rename opens the existing
+title field; save explicitly. Move/assign opens the existing notebook
+destination chooser; confirm the move there. Dirty draft protection applies
+before either action. Page IDs remain stable.
+
+Desktop shortcuts are a planned cross-platform installation feature, not
+implemented here. Linux and Windows remain target platforms.

@@ -64,3 +64,17 @@ test("loose pages have deterministic distinct trajectories and a bounded dusty t
   assert.equal(dust.particles.length, 36);
   assert.ok(dust.particles.every(p => p.x <= 0 && p.x >= -dust.length && p.radius > 0 && p.opacity > 0 && p.opacity <= 1));
 });
+
+test("comets change position on each Universe visit even with time paused", async () => {
+  const { cometPosition } = await vite.ssrLoadModule("/src/universeModel.ts");
+  for (let id = 1; id <= 50; id++) {
+    for (let visit = 0; visit < 30; visit++) {
+      const a = cometPosition(id, 0, 1, 0, visit);
+      const b = cometPosition(id, 0, 1, 0, visit + 1);
+      const distance = Math.hypot(a.x - b.x, a.y - b.y);
+      assert.ok(distance > 6 && distance < 9);
+      assert.equal(a.angle, b.angle);
+      assert.deepEqual(a, cometPosition(id, 0, 1, 0, visit));
+    }
+  }
+});
