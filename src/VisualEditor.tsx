@@ -8,6 +8,8 @@ import type { DocumentSummary } from "./documents";
 
 export interface VisualEditorHandle {
   selection: () => SourceRange | null;
+  renderedSelection: () => SourceRange | null;
+  applyAlignment: (result: FormattedSelection, block: SourceRange) => boolean;
   apply: (result: FormattedSelection) => boolean;
   selectBlock: (index: number) => void;
   appendParagraph: () => void;
@@ -91,6 +93,34 @@ export default function VisualEditor({ ref, body, pages, disabled, preserveLines
     if (!current || !field.current || disabled || separator.current) return null;
     return { start: current.start + field.current.selectionStart, end: current.start + field.current.selectionEnd };
   }
+  /** A DOM selection identifies a whole rendered block for alignment only.
+   * Never guess character offsets from rendered text with hidden Markdown. */
+  function renderedSelection(): SourceRange | null {
+    if (disabled || !rendered.current) return null;
+    const selected = window.getSelection();
+    if (!selected || selected.isCollapsed || selected.rangeCount !== 1) return null;
+    const domRange = selected.getRangeAt(0);
+    const element = (node: globalThis.Node) => node instanceof Element ? node : node.parentElement;
+    const start = element(domRange.startContainer)?.closest("[data-atlas-block]");
+    const end = element(domRange.endContainer)?.closest("[data-atlas-block]");
+    if (!start || start !== end || !rendered.current.contains(start)) return null;
+    const block = blocks.find(candidate => candidate.start === Number(start.getAttribute("data-atlas-block")));
+    if (!block || !["Heading", "Paragraph"].includes(block.label)) return null;
+    return { start: block.start, end: block.end };
+  }
+
+  function applyAlignment(result: FormattedSelection, block: SourceRange): boolean {
+    if (disabled || !blocks.some(candidate => candidate.start === block.start && candidate.end === block.end)) return false;
+    const nextEnd = block.end + result.body.length - body.length;
+    if (!result.body.startsWith(body.slice(0, block.start)) || result.body.slice(nextEnd) !== body.slice(block.end)) return false;
+    if (current && current.start === block.start && current.end === block.end) return apply(result);
+    // Keep the full-page Visual view instead of opening a source editor.
+    expected.current = result.body;
+    setRange(null);
+    separator.current = "";
+    onChange(result.body);
+    return true;
+  }
   function apply(result: FormattedSelection): boolean {
     if (!current || disabled || separator.current) return false;
     const delta = result.body.length - body.length;
@@ -110,7 +140,7 @@ export default function VisualEditor({ ref, body, pages, disabled, preserveLines
     setRange(null); setMessage(""); separator.current = "";
   }
   useImperativeHandle(ref, () => ({
-    selection, apply, selectBlock, appendParagraph, finish,
+    selection, renderedSelection, applyAlignment, apply, selectBlock, appendParagraph, finish,
     jumpHeading: offset => rendered.current?.querySelector(`[data-atlas-heading="${offset}"]`)?.scrollIntoView({ block: "start" }),
   }));
 

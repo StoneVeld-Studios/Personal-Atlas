@@ -148,13 +148,20 @@ export function toggleDecoration(body: string, from: number, to: number, kind: "
   return formatMark(body, from, to, kind, existing ? null : { kind, value: true });
 }
 
-/** Align a complete paragraph, never insert a block style into part of a sentence. */
+/** Align one complete paragraph or heading, preserving its Markdown structure. */
 export function formatAlignment(body: string, from: number, to: number, value: Alignment): FontSizeResult {
   if (!alignments.includes(value)) return { ok: false, message: "Choose a supported alignment." };
-  const paragraph = parseMarkdown(body).children.find(node => node.type === "paragraph" &&
+  const block = parseMarkdown(body).children.find(node =>
+    (node.type === "paragraph" || node.type === "heading") &&
     (node.position?.start.offset ?? Infinity) <= from && (node.position?.end.offset ?? -1) >= to);
-  if (!paragraph?.position) return { ok: false, message: "Choose text within one ordinary paragraph to align it." };
-  return formatMark(body, paragraph.position.start.offset!, paragraph.position.end.offset!, "alignment", { kind: "alignment", value });
+  if (!block || (block.type !== "paragraph" && block.type !== "heading")) {
+    return { ok: false, message: "Choose one paragraph or heading to align." };
+  }
+  // Only wrap phrasing content, not the # marker or Setext underline.
+  const start = block.children[0]?.position?.start.offset;
+  const end = block.children.at(-1)?.position?.end.offset;
+  if (start === undefined || end === undefined) return { ok: false, message: "Choose a non-empty paragraph or heading." };
+  return formatMark(body, start, end, "alignment", { kind: "alignment", value });
 }
 function formatMark(body: string, from: number, to: number, kind: MarkKind, mark: Mark | null): FontSizeResult {
   const single = formatSingleMark(body, from, to, kind, mark);

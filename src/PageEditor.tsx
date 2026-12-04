@@ -53,6 +53,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const [formatSection, setFormatSection] = useState<"Text" | "Paragraph" | "Insert" | "Symbols" | "History" | "Appearance">("Text");
   const [selectionPreview, setSelectionPreview] = useState("");
   const formatTarget = useRef<FormatTarget | null>(null);
+  const [renderedAlignment, setRenderedAlignment] = useState(false);
 
   const [discardPrompt, setDiscardPrompt] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
@@ -590,10 +591,10 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     setCurrentFontSize(selectedFontSize(body, range.start, range.end));
   }
 
-  function applyFormatting(result: FormattedSelection, label?: string) {
+  function applyFormatting(result: FormattedSelection, label?: string, alignmentBlock?: SourceRange) {
     if (busy || !ready) return;
     if (mode === "visual") {
-      if (!visual.current?.apply(result)) {
+      if (!(alignmentBlock ? visual.current?.applyAlignment(result, alignmentBlock) : visual.current?.apply(result))) {
         setFontFeedback("Select a complete editable block first, or use Write."); return;
       }
     } else {
@@ -604,8 +605,13 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         if (editor.current === field) revealSelection(field, result.start, result.end);
       });
     }
-    formatTarget.current = { body: result.body, mode, range: { start: result.start, end: result.end } };
-    setSelectionPreview(result.body.slice(result.start, result.end));
+    // A direct Visual alignment keeps the entire block targeted so repeated
+    // choices work even after the DOM selection disappears on re-render.
+    const nextRange = alignmentBlock
+      ? { start: alignmentBlock.start, end: alignmentBlock.end + result.body.length - body.length }
+      : { start: result.start, end: result.end };
+    formatTarget.current = { body: result.body, mode, range: nextRange };
+    setSelectionPreview(result.body.slice(nextRange.start, nextRange.end));
     setCurrentFontSize(selectedFontSize(result.body, result.start, result.end));
     setFontFeedback(label ? `${label} updated. See the result in Visual or Preview.` : "Formatting updated.");
     if (!formatOpen) setNotice(label ? `${label} updated.` : "Formatting updated.");
@@ -619,10 +625,12 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
 
   function toggleFormat() {
     if (formatOpen) { setFormatOpen(false); return; }
-    const range = sourceSelection(false);
+    const rendered = mode === "visual" ? visual.current?.renderedSelection() : null;
+    setRenderedAlignment(Boolean(rendered));
+    const range = rendered ?? sourceSelection(false);
     if (range) rememberFormattingSelection(range);
     else { formatTarget.current = null; setSelectionPreview(""); setCurrentFontSize(undefined); }
-    setFormatSection(mode === "preview" || !range ? "Appearance" : "Text");
+    setFormatSection(rendered ? "Paragraph" : mode === "preview" || !range ? "Appearance" : "Text");
     setFontFeedback("");
     setFormatOpen(true);
     setParagraphOpen(false);
@@ -651,7 +659,10 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }
   function align(value: Alignment) {
     const range = sourceSelection();
-    if (range) applyInlineFormat(formatAlignment(body, range.start, range.end, value), "Paragraph alignment");
+    if (!range) { setFontFeedback("Choose one paragraph or heading to align."); return; }
+    const result = formatAlignment(body, range.start, range.end, value);
+    if (!result.ok) { setFontFeedback(result.message); return; }
+    applyFormatting(result.selection, "Alignment", renderedAlignment ? range : undefined);
   }
   function changeTask(offset: number, checked: boolean) {
     if (!busy && ready) setBody(toggleTask(body, offset, checked));
@@ -764,6 +775,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }, [active, dirty, title, body, busy, ready, findOpen, focusMode, formatOpen, paragraphOpen, toolsOpen, notebooksOpen, pickerOpen, linksOpen, routesOpen]);
 
   const canFormat = !busy && ready && mode !== "preview" && (mode === "write" || activeBlock !== null);
+  const canFormatText = canFormat && !renderedAlignment;
+  const canAlign = canFormat || (!busy && ready && mode === "visual" && renderedAlignment);
   const selectionChanged = (range: SourceRange) => {
     // Do not let native focus/selection notifications replace a captured range.
     if (formatOpen && formatTarget.current?.body !== body && document.activeElement instanceof HTMLTextAreaElement) rememberFormattingSelection(range);
@@ -954,7 +967,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
             }}>
             <div className="notebook-heading"><strong>Format & appearance</strong><button type="button" onMouseDown={event => event.preventDefault()} onClick={() => setFormatOpen(false)}>Close</button></div>
             {mode !== "preview" && <div className="format-selection" aria-live="polite">
-              {selectionPreview ? <><small>Selected text · {selectionPreview.length} characters</small><mark>{selectionPreview.slice(0, 240)}{selectionPreview.length > 240 ? "…" : ""}</mark></>
+              {selectionPreview ? <><small>{renderedAlignment ? "Selected block · alignment only (double-click to edit text)" : `Selected text · ${selectionPreview.length} characters`}</small><mark>{selectionPreview.slice(0, 240)}{selectionPreview.length > 240 ? "…" : ""}</mark></>
                 : <small>{mode === "visual" && activeBlock === null ? "Choose a paragraph or double-click a block to edit." : "Select text for character formatting, or place the cursor for paragraph formatting."}</small>}
             </div>}
             {fontFeedback && <p role="status" className="format-feedback">{fontFeedback}</p>}
@@ -967,19 +980,19 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
               <div className="format-content">
                 {formatSection === "Text" && <>
                   <div className="format-actions">
-                    <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => format("bold")}><strong>Bold</strong></button>
-                    <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => format("italic")}><em>Italic</em></button>
-                    <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => format("strike")}>Strike</button>
-                    <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => applyDecoration("underline")}>Underline</button>
-                    <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => applyDecoration("highlight")}>Highlight</button>
+                    <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => format("bold")}><strong>Bold</strong></button>
+                    <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => format("italic")}><em>Italic</em></button>
+                    <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => format("strike")}>Strike</button>
+                    <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => applyDecoration("underline")}>Underline</button>
+                    <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => applyDecoration("highlight")}>Highlight</button>
                   </div>
                   <div className="format-options compact">
-                    <label>Font size <select aria-label="Font size for selected text" value={currentFontSize ?? ""} disabled={!canFormat}
+                    <label>Font size <select aria-label="Font size for selected text" value={currentFontSize ?? ""} disabled={!canFormatText}
                       onChange={event => { if (event.target.value) applyFontSize(event.target.value === "default" ? "default" : Number(event.target.value) as FontSize); }}>
                       <option value="" disabled>Choose size</option><option value="default">Default size</option>
                       {fontSizes.map(size => <option key={size} value={size}>{size} pt</option>)}
                     </select></label>
-                    <label>Selected colour <select aria-label="Colour for selected text" value="" disabled={!canFormat}
+                    <label>Selected colour <select aria-label="Colour for selected text" value="" disabled={!canFormatText}
                       onChange={event => { if (event.target.value) applyColour(event.target.value as FontColour | "default"); }}>
                       <option value="" disabled>Choose colour</option><option value="default">Default colour</option>
                       {Object.keys(fontColours).map(colour => <option key={colour} value={colour}>{colour}</option>)}
@@ -987,17 +1000,17 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
                   </div>
                 </>}
                 {formatSection === "Paragraph" && <>
-                  <div className="format-options compact"><label>Alignment <select value="" disabled={!canFormat} onChange={event => align(event.target.value as Alignment)}>
+                  <div className="format-options compact"><label>Alignment <select aria-label="Paragraph or heading alignment" value="" disabled={!canAlign} onChange={event => align(event.target.value as Alignment)}>
                     <option value="" disabled>Choose alignment</option>{["left", "center", "right", "justify"].map(value => <option key={value}>{value}</option>)}
                   </select></label></div>
                   <div className="format-actions">
                     {([["heading", "Heading"], ["list", "List"], ["numbered", "Numbered list"], ["quote", "Quote"], ["checklist", "Checklist"]] as const).map(([command, label]) =>
-                      <button key={command} type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => format(command)}>{label}</button>)}
+                      <button key={command} type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => format(command)}>{label}</button>)}
                   </div>
                 </>}
                 {formatSection === "Insert" && <div className="format-actions">
-                  <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => format("table")}>Table</button>
-                  <button type="button" disabled={!canFormat || !items.length} onMouseDown={event => event.preventDefault()} onClick={toggleLinks}>Jump link</button>
+                  <button type="button" disabled={!canFormatText} onMouseDown={event => event.preventDefault()} onClick={() => format("table")}>Table</button>
+                  <button type="button" disabled={!canFormatText || !items.length} onMouseDown={event => event.preventDefault()} onClick={toggleLinks}>Jump link</button>
                   <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => setFormatSection("Symbols")}>Symbols</button>
                 </div>}
                 {formatSection === "Symbols" && <>
@@ -1009,7 +1022,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
                     {symbolCategories.map(category => <button type="button" key={category} aria-pressed={symbolCategory === category} onMouseDown={event => event.preventDefault()} onClick={() => setSymbolCategory(category)}>{category}</button>)}
                   </div>
                   <div className="symbol-grid" aria-label="Available symbols">
-                    {searchSymbols(symbolQuery, symbolCategory).map(entry => <button type="button" key={entry.character} disabled={!canFormat} aria-label={entry.name} title={entry.name} onMouseDown={event => event.preventDefault()} onClick={() => addSymbol(entry.character)}>{entry.character}</button>)}
+                    {searchSymbols(symbolQuery, symbolCategory).map(entry => <button type="button" key={entry.character} disabled={!canFormatText} aria-label={entry.name} title={entry.name} onMouseDown={event => event.preventDefault()} onClick={() => addSymbol(entry.character)}>{entry.character}</button>)}
                   </div>
                   {searchSymbols(symbolQuery, symbolCategory).length === 0 && <p className="muted">No matches. Try another word or category.</p>}
                 </>}

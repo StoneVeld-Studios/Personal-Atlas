@@ -60,7 +60,7 @@ test("alignment is paragraph-scoped, repeatable, and rejects cross-block selecti
   assert.equal(right.ok, true);
   assert.equal(right.selection.body.match(/text-align:/g).length, 1);
   assert.equal(formatAlignment(body, 0, body.length, "justify").ok, false);
-  assert.equal(formatAlignment("# title", 2, 6, "center").ok, false);
+  assert.equal(formatAlignment("# title", 2, 6, "center").ok, true);
 });
 
 test("table insertion stays outside the enclosing link or paragraph and keeps the prior text", () => {
@@ -81,4 +81,17 @@ test("visual editing replaces only the chosen block and preserves references, li
   assert.deepEqual(pageFacts(result.body, pages).targets, [1]);
   assert.throws(() => replaceSourceRange(body, { start: -1, end: 0 }, ""), RangeError);
   assert.equal(parsePreferences('{"editorView":"Visual"}').editorView, "Visual");
+});
+
+test("heading alignment preserves levels, decorations, Setext syntax and repeated changes", () => {
+  for (const [body, level] of [["#### Another **Test** Block", 4], ["Title\n=====", 1], ["## Heading ##", 2]]) {
+    const centered = formatAlignment(body, 0, body.length, "center");
+    assert.equal(centered.ok, true, centered.message);
+    assert.match(render(centered.selection.body), new RegExp(`<h${level}><span style="display:block;text-align:center">`));
+    const right = formatAlignment(centered.selection.body, centered.selection.start, centered.selection.end, "right");
+    assert.equal(right.ok, true, right.message);
+    assert.equal((right.selection.body.match(/text-align:/g) || []).length, 1);
+    assert.match(render(right.selection.body), /text-align:right/);
+    assert.equal(pageFacts(right.selection.body, []).words, pageFacts(body, []).words);
+  }
 });
