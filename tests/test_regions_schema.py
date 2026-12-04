@@ -1,6 +1,7 @@
 """Exercise the actual additive SQL migration independently of the native toolchain."""
 import sqlite3
 import unittest
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -12,7 +13,7 @@ class RegionSchemaTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             source = Path(folder) / "atlas.sqlite3"
             backup = Path(folder) / "backup.sqlite3"
-            with sqlite3.connect(source) as db:
+            with closing(sqlite3.connect(source)) as db:
                 db.execute("PRAGMA foreign_keys = ON")
                 for name in ("documents", "draft", "history", "notebooks"):
                     db.executescript((SCHEMAS / f"{name}_schema.sql").read_text())
@@ -37,7 +38,7 @@ class RegionSchemaTests(unittest.TestCase):
                     db.execute("INSERT INTO notebook_regions VALUES (99,4)")
                 db.commit()
                 db.execute("VACUUM INTO ?", (str(backup),))
-            with sqlite3.connect(backup) as restored:
+            with closing(sqlite3.connect(backup)) as restored:
                 self.assertEqual(restored.execute("PRAGMA integrity_check").fetchone(), ("ok",))
                 self.assertEqual(restored.execute("PRAGMA foreign_key_check").fetchall(), [])
                 self.assertEqual(restored.execute("SELECT * FROM notebook_regions").fetchall(), [(2, 4)])
