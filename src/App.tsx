@@ -30,6 +30,7 @@ export default function App() {
   const [everEntered, setEverEntered] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [section, setSection] = useState<Section>("Horizon");
+  const [universeOpen, setUniverseOpen] = useState(false);
   const [visitedPage, setVisitedPage] = useState(false);
   const [pageIntent, setPageIntent] = useState<PageIntent | null>(null);
   const [discoveryOpen, setDiscoveryOpen] = useState(false);
@@ -122,7 +123,7 @@ export default function App() {
   return <>
     <main className="gateway" hidden={entered}>
       <header className="gateway-header">
-        <div><p className="eyebrow">PERSONAL ATLAS / MISSION 004</p><h1 ref={gatewayHeading} tabIndex={-1}>Gateway</h1></div>
+        <div><p className="eyebrow">PERSONAL ATLAS / GENESIS</p><h1 ref={gatewayHeading} tabIndex={-1}>Gateway</h1></div>
         <p className="muted">Your workspace. Your settings.</p>
       </header>
       <Settings active={!entered} preferences={preferences} patch={patchPreferences} reset={() => {
@@ -153,7 +154,7 @@ export default function App() {
           aria-current={section === item ? "page" : undefined} onClick={() => navigate(item)}>{item}</button>)}
       </nav>
       <main className={section === "Page" ? "panel page-panel" : section === "Horizon" ? "panel horizon-panel" : "panel"}>
-        {entered && section === "Horizon" && <Horizon nickname={preferences.nickname} favourites={preferences.favourites} headingRef={workspaceHeading}
+        {entered && section === "Horizon" && <Horizon nickname={preferences.nickname} universeOpen={universeOpen} onUniverseOpenChange={setUniverseOpen} reducedMotion={preferences.reducedMotion} favourites={preferences.favourites} headingRef={workspaceHeading}
           onWrite={() => navigate("Page")} onNavigate={openFromHorizon} />}
         {entered && section === "Connections" && <Connections headingRef={workspaceHeading} onOpen={id => openFromHorizon({ kind: "page", id })} />}
         {section !== "Page" && section !== "Horizon" && section !== "Connections" && <div>

@@ -1,9 +1,14 @@
-import { useEffect, useState, type Ref } from "react";
+import { lazy, Suspense, useEffect, useState, type Ref } from "react";
 import { documents, errorMessage } from "./documents";
 import { horizonView, type HorizonSnapshot, type PageIntent } from "./horizonModel";
 
+const Universe = lazy(() => import("./Universe"));
+
 interface HorizonProps {
   nickname: string;
+  reducedMotion?: boolean;
+  universeOpen: boolean;
+  onUniverseOpenChange: (open: boolean) => void;
   favourites: readonly number[];
   headingRef?: Ref<HTMLHeadingElement>;
   onWrite: () => void;
@@ -18,8 +23,16 @@ interface HorizonViewProps extends HorizonProps {
 }
 
 /** Real local metadata, with an empty state instead of example content. */
-export function HorizonView({ nickname, favourites, headingRef, onWrite, onNavigate, snapshot, loading, error, onRefresh }: HorizonViewProps) {
+export function HorizonView({ nickname, favourites, headingRef, onWrite, onNavigate, snapshot, loading, error, onRefresh, reducedMotion = false, universeOpen, onUniverseOpenChange }: HorizonViewProps) {
   const view = snapshot ? horizonView(snapshot) : null;
+  if (universeOpen) return <section className="horizon-view" aria-label="Your personal workspace">
+    <div className="genesis-heading"><div><p className="eyebrow">{nickname.trim() || "Your Universe"} / GENESIS</p><h1 ref={headingRef} tabIndex={-1}>Universe</h1></div>
+      <div><button onClick={() => onUniverseOpenChange(false)}>← Horizon</button><button onClick={onRefresh} disabled={loading}>Refresh</button></div>
+    </div>
+    {loading && <p role="status" className="muted">Reading your workspace…</p>}
+    {error && <p role="alert" className="editor-error">{error} Try Refresh.</p>}
+    {snapshot && <Suspense fallback={<p role="status" className="muted">Preparing your universe…</p>}><Universe snapshot={snapshot} favourites={favourites} reducedMotion={reducedMotion} onNavigate={onNavigate}/></Suspense>}
+  </section>;
   return <section className="horizon-view" aria-label="Your personal workspace">
     <div className="horizon-hero">
       <div className="horizon-orbit-art" aria-hidden="true"><i /><i /><i /><b /><span /></div>
@@ -27,7 +40,8 @@ export function HorizonView({ nickname, favourites, headingRef, onWrite, onNavig
         <p className="eyebrow">{nickname.trim() ? nickname.trim() : "Your Universe"}</p>
         <h1 ref={headingRef} tabIndex={-1}>Horizon</h1>
         <p>Every page starts somewhere.</p>
-        <button className="primary-action" type="button" onClick={onWrite}>Open writing space <span aria-hidden="true">→</span></button>
+        <div className="horizon-hero-actions"><button className="primary-action" type="button" onClick={() => onUniverseOpenChange(true)} disabled={!snapshot}>Enter Universe <span aria-hidden="true">→</span></button>
+        <button type="button" onClick={onWrite}>Open writing space</button></div>
       </div>
       {view && <div className="horizon-metrics" aria-label="Workspace totals">
         <button type="button" onClick={() => onNavigate({ kind: "notebook", filter: "all" })}><strong>{view.pageCount}</strong><span>Pages</span></button>

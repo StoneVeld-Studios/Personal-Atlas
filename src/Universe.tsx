@@ -1,0 +1,231 @@
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import type { HorizonSnapshot, PageIntent } from "./horizonModel";
+import { buildUniverse, locateWorld, searchUniverse, worldPosition, moonPosition, seededNoise,
+  MAP_WIDTH, MAP_HEIGHT, WORLDS_PER_SECTOR, MOONS_PER_VIEW, type World, type WorldId, type Point } from "./universeModel";
+
+const PALETTES = [
+  ["#f6ce97", "#ae5336", "#382125", "#b86a49"],
+  ["#e7d7ac", "#847958", "#252d35", "#ad9977"],
+  ["#c0e3e6", "#426f87", "#14212f", "#7dabbf"],
+  ["#d9d1ae", "#6d7959", "#1e292b", "#a6b892"],
+];
+const STARS = Array.from({ length: 220 }, (_, i) => ({
+  x: seededNoise(i * 3) * MAP_WIDTH, y: seededNoise(i * 3 + 1) * MAP_HEIGHT,
+  radius: .35 + seededNoise(i * 3 + 2) ** 4 * 1.6,
+  opacity: .15 + seededNoise(i * 3 + 3) * .64,
+}));
+const truncate = (name: string, length = 25) => name.length > length ? name.slice(0, length - 1) + "…" : name;
+
+interface SceneProps {
+  worlds: World[];
+  selected: WorldId | null;
+  selectedPage: number | null;
+  orbitPage: number;
+  camera: Point & { zoom: number };
+  paused: boolean;
+  favourites: readonly number[];
+  onWorld: (id: WorldId) => void;
+  onPage: (world: WorldId, id: number) => void;
+}
+
+function activate(event: KeyboardEvent<SVGGElement>, action: () => void) {
+  if (event.key === "Enter" || event.key === " ") { event.preventDefault(); action(); }
+}
+
+/** No external textures, assets or network calls. The star field is decorative. */
+function Scene({ worlds, selected, selectedPage, orbitPage, camera, paused, favourites, onWorld, onPage }: SceneProps) {
+  const [seconds, setSeconds] = useState(0);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [systemReduced, setSystemReduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const change = () => setSystemReduced(media.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
+  useEffect(() => {
+    if (paused || hovered || focused || systemReduced || !worlds.length) return;
+    const timer = window.setInterval(() => setSeconds(value => value + .1), 100);
+    return () => window.clearInterval(timer);
+  }, [paused, hovered, focused, systemReduced, worlds.length]);
+  return <svg className="universe-sky" viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} aria-label="Universe map"
+    onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}
+    onFocus={() => setFocused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
+    <defs>
+      <radialGradient id="genesis-space"><stop stopColor="#182334"/><stop offset="1" stopColor="#05080f"/></radialGradient>
+      <radialGradient id="genesis-nebula"><stop stopColor="#8d5b68" stopOpacity=".18"/><stop offset="1" stopColor="#8d5b68" stopOpacity="0"/></radialGradient>
+      <clipPath id="genesis-sphere"><circle r="39.6"/></clipPath>
+      <radialGradient id="genesis-moon" cx="27%" cy="24%" r="76%"><stop stopColor="#e3e5df"/><stop offset=".55" stopColor="#838e98"/><stop offset="1" stopColor="#202735"/></radialGradient>
+      {PALETTES.map(([light, middle, dark], index) => <radialGradient key={index} id={`genesis-planet-${index}`} cx="30%" cy="24%" r="80%">
+        <stop stopColor={light}/><stop offset=".45" stopColor={middle}/><stop offset="1" stopColor={dark}/>
+      </radialGradient>)}
+    </defs>
+    <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill="url(#genesis-space)"/>
+    <ellipse cx="780" cy="130" rx="430" ry="200" fill="url(#genesis-nebula)" transform="rotate(-24 780 130)"/>
+    <g aria-hidden="true" className="universe-parallax" style={{ transform: `translate(${-camera.x * .035}px,${-camera.y * .035}px)` }}>
+      {STARS.map((star, index) => <circle key={index} cx={star.x} cy={star.y} r={star.radius} opacity={star.opacity} fill="#e5e9f6"/>)}
+    </g>
+    <g className="universe-camera" style={{ transform: `translate(${MAP_WIDTH / 2}px,${MAP_HEIGHT / 2}px) scale(${camera.zoom}) translate(${-camera.x}px,${-camera.y}px)` }}>
+      {worlds.map((world, index) => {
+        const pos = worldPosition(index, worlds.length);
+        const isLoose = world.id === "loose";
+        const active = selected === world.id;
+        const palette = isLoose ? 0 : Math.abs(Number(world.id)) % PALETTES.length;
+        const colours = PALETTES[palette] ?? PALETTES[0]!;
+        const pageOffset = active ? orbitPage * MOONS_PER_VIEW : 0;
+        const pages = world.pages.slice(pageOffset, pageOffset + (active ? MOONS_PER_VIEW : 6));
+        const moons = pages.map((page, i) => ({
+          page, ...moonPosition(i, pages.length, seconds),
+        })).sort((a, b) => a.depth - b.depth);
+        const renderMoon = (moon: typeof moons[number]) => <g key={moon.page.id}
+          className={`universe-object universe-moon${selectedPage === moon.page.id ? " is-selected" : ""}`}
+          transform={`translate(${moon.x} ${moon.y})`} role="button" tabIndex={selected === null || active ? 0 : -1}
+          aria-label={`${isLoose ? "Comet" : "Moon"}: ${moon.page.title}`}
+          onClick={() => onPage(world.id, moon.page.id)} onKeyDown={event => activate(event, () => onPage(world.id, moon.page.id))}>
+          <title>{moon.page.title} · Markdown page{favourites.includes(moon.page.id) ? " · Favourite" : ""}</title>
+          {isLoose && <path d="M -32 -8 Q -8 -3 0 0 L -29 5 Z" fill="#8bd3e7" opacity=".35"/>}
+          <circle r={13} fill="transparent" className="universe-hit"/>
+          <circle r={isLoose ? 5 : 5.7 + moon.depth * 1.6} fill="url(#genesis-moon)" stroke="#aeccda" strokeWidth=".45"/>
+          {favourites.includes(moon.page.id) && <circle cx="8" cy="-7" r="2" fill="#f5d275"/>}
+          {selectedPage === moon.page.id && <circle r="11" fill="none" stroke="#f5d275" strokeWidth="1.1"/>}
+        </g>;
+        return <g key={world.id} transform={`translate(${pos.x} ${pos.y})`}>
+          <g fill="none" stroke="#9aadc9" strokeOpacity={active ? .42 : .22} strokeWidth=".7" aria-hidden="true">
+            {pages.length > 0 && <ellipse rx="77" ry="47.74"/>}
+            {pages.length > 6 && <ellipse rx="107" ry="66.34"/>}
+          </g>
+          {moons.filter(moon => moon.depth < 0).map(renderMoon)}
+          <g className="universe-object" role="button" tabIndex={selected === null || active ? 0 : -1} aria-label={`${isLoose ? "Loose pages" : "Planet: " + world.name}, ${world.pages.length} pages`}
+            onClick={() => onWorld(world.id)} onKeyDown={event => activate(event, () => onWorld(world.id))}>
+            <title>{world.name} · {world.pages.length} saved pages</title>
+            {isLoose ? <g><circle r="28" fill="#89bfd3" fillOpacity=".04" stroke="#89bfd3" strokeDasharray="3 6" strokeOpacity=".6"/>
+              <path d="M -19 8 L 5 -5 L 19 -2 L 4 5 Z" fill="#87b8cf" opacity=".7"/><circle cx="8" cy="-3" r="5" fill="#d7e9ef"/></g>
+              : <g><circle r="43" fill="none" stroke={colours[3]} strokeOpacity=".15" strokeWidth="6"/>
+                <circle r="40" fill={`url(#genesis-planet-${palette})`} stroke={colours[3]} strokeWidth=".6"/>
+                <g clipPath="url(#genesis-sphere)" aria-hidden="true">
+                  {Array.from({ length: 28 }, (_, i) => {
+                    const seed = Number(world.id) * 83 + i * 7;
+                    const x = seededNoise(seed) * 82 - 41;
+                    const y = seededNoise(seed + 1) * 82 - 41;
+                    return <ellipse key={i} cx={x} cy={y} rx={3 + seededNoise(seed + 2) * 16}
+                      ry={1 + seededNoise(seed + 3) * 4} fill={i % 2 ? colours[2] : colours[0]}
+                      opacity={.035 + seededNoise(seed + 4) * .09} transform={`rotate(-15 ${x} ${y})`}/>;
+                  })}
+                </g>
+                <path d="M -34 -17 Q -2 -29 36 -13 M -39 0 Q 1 -14 39 4 M -32 18 Q 0 9 30 19"
+                  fill="none" stroke={colours[0]} strokeWidth="4" opacity=".09"/>
+                <path d="M -27 -27 Q -37 -16 -39 -4" fill="none" stroke={colours[0]} strokeWidth="1.8" opacity=".5"/>
+              </g>}
+            <circle r="49" className="universe-hit" fill="transparent" stroke={active ? "#f5d275" : "transparent"} strokeWidth="1"/>
+          </g>
+          {moons.filter(moon => moon.depth >= 0).map(renderMoon)}
+          <text y="88" textAnchor="middle" className="universe-map-label" fill="#e7e8ed" fontSize="13">{truncate(world.name)}</text>
+          <text y="104" textAnchor="middle" fill="#9baabd" fontSize="10">{world.pages.length} {isLoose ? "comets" : "moons"}{!active && world.pages.length > 6 ? " · select to inspect" : ""}</text>
+        </g>;
+      })}
+    </g>
+  </svg>;
+}
+
+interface UniverseProps {
+  snapshot: HorizonSnapshot;
+  favourites: readonly number[];
+  reducedMotion: boolean;
+  onNavigate: (intent: PageIntent) => void;
+}
+
+export default function Universe({ snapshot, favourites, reducedMotion, onNavigate }: UniverseProps) {
+  const worlds = useMemo(() => buildUniverse(snapshot), [snapshot]);
+  const [sector, setSector] = useState(0);
+  const [selected, setSelected] = useState<WorldId | null>(null);
+  const [selectedPage, setSelectedPage] = useState<number | null>(null);
+  const [orbitPage, setOrbitPage] = useState(0);
+  const [query, setQuery] = useState("");
+  const [resultPage, setResultPage] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [exploring, setExploring] = useState(false);
+  const [pan, setPan] = useState({ x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2, zoom: 1 });
+  const sectorCount = Math.max(1, Math.ceil(worlds.length / WORLDS_PER_SECTOR));
+  const currentSector = Math.min(sector, sectorCount - 1);
+  const visible = worlds.slice(currentSector * WORLDS_PER_SECTOR, (currentSector + 1) * WORLDS_PER_SECTOR);
+  const world = visible.find(item => item.id === selected);
+  const index = world ? visible.indexOf(world) : -1;
+  const page = world?.pages.find(item => item.id === selectedPage);
+  const matches = useMemo(() => searchUniverse(worlds, query), [worlds, query]);
+  const orbitCount = Math.max(1, Math.ceil((world?.pages.length ?? 0) / MOONS_PER_VIEW));
+  const currentOrbit = Math.min(orbitPage, orbitCount - 1);
+  const camera = exploring ? pan : world ? { ...worldPosition(index, visible.length), zoom: 2.05 } : { x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2, zoom: 1 };
+  function travel(id: WorldId, pageId?: number) {
+    const destination = worlds.find(item => item.id === id);
+    if (!destination) return;
+    setSector(locateWorld(worlds, id));
+    setSelected(id);
+    setSelectedPage(pageId ?? null);
+    setOrbitPage(pageId === undefined ? 0 : Math.max(0, Math.floor(destination.pages.findIndex(item => item.id === pageId) / MOONS_PER_VIEW)));
+    setExploring(false);
+  }
+  function reset(nextSector = currentSector) {
+    setSector(nextSector); setSelected(null); setSelectedPage(null); setOrbitPage(0); setExploring(false);
+  }
+  function move(dx: number, dy: number, zoom = pan.zoom) {
+    setPan(previous => ({ x: Math.min(MAP_WIDTH, Math.max(0, previous.x + dx)),
+      y: Math.min(MAP_HEIGHT, Math.max(0, previous.y + dy)), zoom: Math.min(3, Math.max(.8, zoom)) }));
+  }
+  return <section className="universe-view" aria-label="Genesis Universe">
+    <div className="universe-toolbar">
+      <div className="universe-search">
+        <input aria-label="Search Universe" placeholder="⌕ Find a planet or page…" value={query}
+          onChange={event => { setQuery(event.target.value); setResultPage(0); }}
+          onKeyDown={event => { if (event.key === "Escape") setQuery(""); else if (event.key === "Enter" && matches[0]) {
+            travel(matches[0].world.id, matches[0].page?.id); setQuery("");
+          } }}/>
+        {query.trim() && <div className="universe-search-results">
+          <div className="universe-result-heading"><span role="status">{matches.length} matches</span><button onClick={() => setQuery("")}>Close</button></div>
+          {matches.slice(resultPage * 30, (resultPage + 1) * 30).map(match => <button key={match.page ? `page-${match.page.id}` : `world-${match.world.id}`} type="button"
+            onClick={() => { travel(match.world.id, match.page?.id); setQuery(""); }}>
+            <strong>{match.page?.title ?? match.world.name}</strong><small>{match.page ? `Markdown · ${match.world.name}` : "Destination"}</small>
+          </button>)}
+          {matches.length > 30 && <div className="universe-pagination"><button disabled={!resultPage} onClick={() => setResultPage(value => value - 1)}>Previous</button><button disabled={(resultPage + 1) * 30 >= matches.length} onClick={() => setResultPage(value => value + 1)}>Next</button></div>}
+        </div>}
+      </div>
+      <button onClick={() => reset()}>Overview</button>
+      <button aria-pressed={exploring} onClick={() => { if (exploring) reset(); else { setPan(camera); setSelected(null); setSelectedPage(null); setExploring(true); } }}>Explore</button>
+      <button aria-pressed={paused || reducedMotion} disabled={reducedMotion} onClick={() => setPaused(value => !value)}>{paused || reducedMotion ? "Motion paused" : "Pause motion"}</button>
+      <button className="primary-action" onClick={() => onNavigate({ kind: "new" })}>+ New page</button>
+    </div>
+    <div className="universe-layout">
+      <div className={`universe-scene${paused || reducedMotion ? " universe-paused" : ""}`}>
+        <Scene worlds={visible} selected={selected} selectedPage={selectedPage} orbitPage={currentOrbit} camera={camera}
+          paused={paused || reducedMotion} favourites={favourites} onWorld={travel} onPage={travel}/>
+        <div className="universe-coordinate">GENESIS / SECTOR {currentSector + 1} OF {sectorCount}</div>
+        {!visible.length && <div className="universe-empty"><strong>Every universe starts somewhere.</strong><p>Create a notebook or save your first page.</p><button onClick={() => onNavigate({kind: "notebook", filter: "all"})}>Open notebooks</button></div>}
+        {exploring && <div className="universe-flight-controls" aria-label="Free camera controls">
+          <button aria-label="Move left" onClick={() => move(-65, 0)}>←</button><button aria-label="Move up" onClick={() => move(0, -65)}>↑</button><button aria-label="Move down" onClick={() => move(0, 65)}>↓</button><button aria-label="Move right" onClick={() => move(65, 0)}>→</button>
+          <button aria-label="Zoom out" onClick={() => move(0, 0, pan.zoom - .25)}>−</button><button aria-label="Zoom in" onClick={() => move(0, 0, pan.zoom + .25)}>+</button>
+        </div>}
+        <div className="universe-legend"><span>● Planet · notebook</span><span>◦ Moon · Markdown</span><span>☄ Comet · loose page</span></div>
+      </div>
+      <aside className="universe-inspector" aria-label="Universe navigator">
+        <p className="eyebrow">{world ? "DESTINATION" : "NAVIGATOR"}</p>
+        <h2>{world?.name ?? "Your universe"}</h2>
+        {sectorCount > 1 && <div className="universe-pagination"><button disabled={!currentSector} onClick={() => reset(currentSector - 1)}>‹ Sector</button><span>{currentSector + 1}/{sectorCount}</span><button disabled={currentSector + 1 >= sectorCount} onClick={() => reset(currentSector + 1)}>Sector ›</button></div>}
+        {world ? <>
+          <p className="muted">{world.pages.length} saved {world.pages.length === 1 ? "page" : "pages"}</p>
+          {page && <div className="universe-selection"><small className="muted">Selected {world.id === "loose" ? "comet" : "moon"}</small><strong>{page.title}</strong>
+            <button className="primary-action" onClick={() => onNavigate({kind: "page", id: page.id})}>Open in Page →</button></div>}
+          <button onClick={() => onNavigate({kind: "notebook", filter: world.id})}>Inspect {world.id === "loose" ? "loose pages" : "notebook"} →</button>
+          {orbitCount > 1 && <div className="universe-pagination"><button aria-label="Previous orbit page" disabled={!currentOrbit} onClick={() => {setOrbitPage(currentOrbit - 1); setSelectedPage(null);}}>‹</button><span>{currentOrbit + 1} / {orbitCount}</span><button aria-label="Next orbit page" disabled={currentOrbit + 1 >= orbitCount} onClick={() => {setOrbitPage(currentOrbit + 1); setSelectedPage(null);}}>›</button></div>}
+          <div className="universe-list">{world.pages.slice(currentOrbit * MOONS_PER_VIEW, (currentOrbit + 1) * MOONS_PER_VIEW).map(item =>
+            <button key={item.id} aria-pressed={selectedPage === item.id} onClick={() => travel(world.id, item.id)}>{favourites.includes(item.id) ? "★ " : "◦ "}{item.title}</button>)}</div>
+          {!world.pages.length && <p className="muted">No moons yet.</p>}
+        </> : <>
+          <p className="muted">Travel to a destination, or find any saved page above.</p>
+          <div className="universe-list">{visible.map(item => <button key={item.id} onClick={() => travel(item.id)}><span>{item.id === "loose" ? "☄ " : "● "}{item.name}</span><small>{item.pages.length} pages</small></button>)}</div>
+          <button onClick={() => onNavigate({kind: "notebook", filter: "all"})}>Manage notebooks →</button>
+        </>}
+      </aside>
+    </div>
+    <p className="universe-note muted">Live local metadata · Camera movement never moves files · Select a moon to inspect, then open it in Page.</p>
+  </section>;
+}
