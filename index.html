@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>Personal Atlas</title>
+    <style>
+      html { background: #120f10; color: #f2f1e9; font-family: system-ui, sans-serif; }
+      body { margin: 0; }
+      #atlas-startup { max-width: 38rem; margin: 20vh auto 0; padding: 1.5rem; }
+      #atlas-startup h1 { border-left: 4px solid #ef7870; padding-left: .7rem; }
+      #atlas-startup p { color: #efc451; line-height: 1.6; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <section id="atlas-startup" role="status" aria-live="polite">
+      <h1>Personal Atlas</h1>
+      <p id="atlas-startup-detail">Starting workspace…</p>
+    </section>
+    <div id="root" hidden></div>
+    <script type="module" src="/src/startup.ts"></script>
+  </body>
+</html>

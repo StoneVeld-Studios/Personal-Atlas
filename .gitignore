@@ -1,0 +1,12 @@
+node_modules/
+dist/
+src-tauri/target/
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+*.sqlite
+*.sqlite3
+*.db
+.atlas/

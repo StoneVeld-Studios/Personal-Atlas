@@ -1,0 +1,333 @@
+# Mission 002 — Linux and Windows foundation
+
+## Approved direction
+
+Gateway → Atlas workspace (Horizon, Page, Connections, Workshop) → Script
+Command Centre (Jobs, Missions, Ledger). Local-first; Markdown is the first
+document format. Tauri, React/TypeScript and Rust form the native boundary;
+Python 3.12+ performs trusted, bounded worker operations; SQLite persistence
+is implemented in the document preview. Linux and Windows share application logic; only OS adapters
+vary. No macOS build target in this mission. The name remains provisional.
+
+## Security boundaries
+
+The renderer is untrusted as a source of authority. No generic command,
+shell, arbitrary file or remote network API is exposed by the foundation.
+The trusted registry validates manifests with exact known fields, refuses
+unknown IDs and rejects privilege expansion. Only compiled-in registered
+handlers execute. Never load a Python module, subprocess command, or
+executor from a mutable manifest. The initial health check reads only
+metadata for an explicitly selected real directory; it does not traverse
+files, modify documents or send data. Native workspace selection,
+cancellation/timeouts, external worker isolation, durable job state, and
+authorization must be implemented before exposing execution to the UI.
+
+The eventual document pipeline: inspect → propose formatting → preview →
+explicit apply → undo using a verified snapshot. No worker may silently
+write a file. Restrict writes to a user-selected workspace; check path
+containment, links and concurrent edits at actual write time. Never store
+personal data/secrets in Git or expose a network listener.
+
+## Vertical slice and initial catalogue
+
+1. Gateway and settings; workspace navigation.
+2. Markdown edit, atomic save and reopen with conflict handling.
+3. Trusted manifest registry and worker invocation boundary.
+4. Command Centre, job history and explicit preview/apply/undo.
+5. Initial scripts: Workspace Health Check, Dependency Inspector,
+   Document Statistics, Heading Inspector, Reference Validator,
+   Whitespace Formatter, Heading Normaliser, Table of Contents Generator,
+   Document Snapshot, Document Restore.
+
+The initial increment contained navigation placeholders and the first registered
+read-only worker. The subsequent document increment adds SQLite and a Markdown
+source editor. The other nine scripts, worker IPC, snapshot/restore, and
+packaging remain future work.
+
+## Verification gates
+
+- Standard-library Python worker tests on Linux and Windows.
+- Review the committed npm lockfile; create and verify the Cargo lockfile before packaging.
+- Build/typecheck React, compile Tauri on native Windows and Linux, test
+  actual GUI on both. WSLg may exercise Linux only; it is not Windows proof.
+- Verify denied IPC, no access outside an explicitly chosen workspace,
+  malformed manifests, safe failures and absence of secrets in logs.
+- Test document format, reopen, crash recovery and undo before users rely
+  on the editor. No release until acceptance is documented.
+
+Native prerequisites and installers: https://v2.tauri.app/start/prerequisites/
+
+## Initial checkpoint evidence
+
+13 Python unit tests passed on Linux (Python 3.12); TypeScript and Vite production build passed using Node 24. Native Rust toolchain and GUI execution have not been verified. CI is configured for Python and frontend checks on Linux and Windows. No release or installer is published.
+
+## Document storage increment
+
+- A fixed, app-private SQLite file, with schema version 1 and transactional
+  saves, stores Markdown source, title, revision and UTC update timestamp.
+- The main local webview is granted only list/get/save document commands via an
+  explicit Tauri application manifest. There is no arbitrary path, SQL, shell,
+  network, or Python worker invocation from the renderer.
+- Stale revisions fail without overwriting saved data. No unsaved-draft
+  restoration or historical undo is implemented yet.
+- Six native Rust tests cover creation, exact text round trips, input rejection,
+  SQL metacharacters, schema versions, and persistence across database reopen.
+  CI now requests native compilation and tests on Linux and Windows.
+- Native UI acceptance: create a page, save, reopen, edit/save, restart and
+  confirm the saved body, including Unicode and Markdown syntax. Verify that
+  navigating away retains unsaved drafts and dirty pages cannot be replaced
+  accidentally. Use test data; do not store irreplaceable documents yet.
+
+Linux shell launch and layout verified by Leon on 3 December 2026.
+On 3 December 2026, Linux UI acceptance confirmed that a test page was created,
+saved, and remained listed after closing and relaunching Atlas. The manual
+restart check passed. GitHub Actions run 47118030956 passed the Linux and Windows
+native test matrix, including all six document tests and the 13 Python tests.
+https://github.com/StoneVeld-Studios/Personal-Atlas/actions/runs/47118030956
+Windows GUI launch, manual dirty-draft/conflict handling, crash recovery, and
+backup/restore remain unverified or unimplemented; this is not a release.
+
+## Reading and draft recovery increment
+
+- Database schema 2 is an additive, transactional migration from version 1.
+  Existing saved pages and revisions are preserved. A single local recovery
+  slot is independent of the committed documents table.
+- Checkpoints are debounced and serialized by the editor. The native generation
+  guard refuses stale recovery writes. Saving a document and clearing its
+  recovery slot occur in one transaction; either both operations succeed or
+  neither does. Recovery opens a conflicting original as a new page.
+- Two additional allowlisted commands read and replace the recovery slot.
+  No generic file, process, network or SQL API is introduced.
+- The reading view uses react-markdown with static text replacements for links
+  and images, and ignores HTML. Source text is never interpreted as executable
+  content.
+- Acceptance: open the original saved test page after migration, preview its
+  heading/list formatting, then create an unsaved draft, wait for recovery
+  confirmation, close/relaunch and revisit Page. Confirm the draft, save and
+  restart again to confirm it was cleared without duplicating the page.
+- A process exit before the recovery status confirms success may lose the
+  most recent unsaved keystrokes. No full database backup or revision history
+  is implemented yet.
+
+## Atlas Discovery — milestone after Horizon
+
+Product direction: a calm local-first writing and knowledge workspace, with
+progressive disclosure, accessible controls, and optional personal identity.
+The same document foundation should serve writers, songwriters, practical
+work and education; avoid separate vertical products or mandatory setup.
+Search, capture and recovery precede elaborate customisation and visual maps.
+
+This milestone adds a read-only, parameterised saved-document search command
+(limit 100; ASCII case folding), a floating global search inspector with
+notebook scope, favourites and a draft-safe quick capture intent. No database
+schema migration is required. Nickname and favourites are additive local UI
+preferences, separate from database backup. Internal page links use stable
+database IDs, resolve against known saved pages, and render as local action
+buttons rather than active navigation URLs. Simple relative Markdown filenames
+resolve only on unique exact title matches; external and unsafe links remain
+inert. Single-page export retains the Markdown exactly, including local IDs.
+No arbitrary local file access, remote image loading or external navigation.
+Backlinks, linked notebook export, cross-device sync and visual graph remain
+future milestones.
+
+Review gates: (1) find a saved page by title or body, filter it and favourite
+it; (2) create a new page using quick capture and confirm draft protection;
+(3) create links across notebooks, rename the target, and follow a link in
+Preview; confirm the personalised Universe heading and prior pages survive.
+
+## Genesis I — Living Universe (4 December 2026)
+
+- Horizon retains the overview and exposes an optional Universe navigator.
+  A pure ID-ordered metadata projection maps notebooks to planets, saved
+  Markdown pages to moons and unassigned pages to comet fields. Decorative
+  stars and background dust have no data identity. No content is invented.
+- The SVG scene uses procedural shading, elliptical orbit motion and camera
+  transitions; orbit motion pauses when hovered or keyboard-focused.
+  Reduced-motion preferences and an explicit pause stop nonessential motion.
+  Free exploration changes view coordinates only.
+- Six destinations per sector, twelve pages per focused orbit and thirty
+  search results per result page bound rendered detail. Title/notebook
+  search covers the full local metadata snapshot, including hidden sectors.
+  Selection is independent of animation and opens via the existing PageIntent
+  recovery and dirty-draft guards. The HTML navigator provides a non-spatial
+  keyboard route to every object.
+- Future Genesis increments: real typed assets (image nebulae, code belts),
+  link inspection (wormholes), organisation and task reminders; trusted
+  script probes must reflect real allowlisted execution state rather than
+  fictional progress. No worker execution or new storage capabilities here.
+- Acceptance: use real saved notebooks and loose pages; search for a title
+  outside the displayed sector, travel, inspect and open it; create a page,
+  return to Universe and confirm its appearance. Pause motion, explore,
+  return to overview, and confirm camera actions did not change data.
+  Verify opening and creating pages never replace a dirty draft.
+  Validate native Linux WebKitGTK and Windows WebView2 separately.
+
+### Genesis I — Workspace polish (4 December 2026)
+
+- Open-page session tabs are rendered into the existing workspace navigation
+  rail, with no new persisted UI or database state. All opening and closing
+  actions preserve the existing draft, recovery and saved-document guards.
+- Focus hides the navigation rail and optional tool chrome, retaining mode
+  selection, Save, Exit Focus and an explicit Show tools control.
+- The loose destination is a navigable label/field, not a celestial body.
+  Every displayed comet is a saved page; deterministic seed-based dust,
+  curved trails and slow bounded drift are solely visual. Ordinary planets
+  and moon orbits are unchanged.
+- Native acceptance: create and save three pages; switch and close session
+  tabs, confirm saved pages remain in the picker; verify dirty-draft guard
+  and recovery after restart. Move a loose page into a notebook and back;
+  check one comet becomes one moon and ID Jump links still resolve.
+- Verify backup creation using Tools > Backup and retain a copy separately.
+  A production-database restore is not part of this test.
+
+### Genesis I — Wandering comets and page actions
+
+- App-session visit phase shifts individual comet positions by a small,
+  deterministic amount on entering Universe. Phase, dust and locations are
+  presentation only; refresh does not advance the phase. Reduced motion
+  retains a static sky on each visit, with no new animation.
+- Selected-page Rename and Move/Assign intents reuse the existing editor's
+  recovery, revision and notebook membership safeguards. Rename requires
+  explicit Save; Move requires explicit destination confirmation. Neither
+  operation creates or deletes documents.
+- Test: return from Page to Universe twice with motion paused, then select
+  the same comet and verify identity; rename, assign, and move it back,
+  checking the same ID and body. Repeat with an unrelated unsaved draft and
+  confirm neither intent can overwrite it.
+- Desktop shortcut design (deferred): installed Linux and Windows hosts
+  may later create OS-native launchers carrying a validated workspace identity
+  and stable document ID. Resolve only known local documents, route through
+  draft guards and a single running app instance; no shell or script execution.
+  Missing or mismatched workspace/page must fail safely. Test both installers
+  before exposing the option; raw Markdown export is a separate operation.
+- Jump-link visualisation (deferred): transparent wormhole routes from actual
+  saved links, shown on selection rather than as a permanent web. Resolve
+  against stable IDs, show broken links honestly, and retain plain accessible
+  navigation.
+
+### Atlas visual language
+
+- App chrome uses the typed `AtlasIcon` catalogue, drawn on a common 24-unit
+  grid with currentColor. SVGs are decorative, non-focusable and local;
+  labels, disabled state, keyboard handling, selection and native operations
+  are unchanged. The actual Universe scene remains procedural and unchanged.
+- Icon-only controls retain explicit accessible names. The symbol picker
+  preserves the actual insertable glyphs, and document text/inline Jump
+  links remain unmodified. No new dependency or database migration.
+- Verify wrapping at normal and enlarged workspace text, Focus mode,
+  formatting selection, all Gateway settings categories, notebook popovers,
+  Discovery and Universe navigation. Confirm theme inheritance and keyboard
+  accessibility.
+
+### Genesis I — Linux acceptance and targeted refinements (4 December 2026)
+
+- Native Arch Linux/WSL acceptance: draft recovery after restart; backup creation,
+  SQLite integrity and foreign-key checks, schema and full table-content
+  comparison; opening a copied backup in an isolated XDG workspace; stable Jump
+  link resolution; loading earlier revisions as protected drafts and saving as
+  newer revisions without erasing history.
+- Markdown export was opened and edited in an external editor, then imported
+  as a new protected draft and saved as an independent page. Unicode and Atlas
+  link text survived the round trip. Native Print to File produced a readable
+  one-page A4 PDF with visible emoji, headings and no workspace chrome. Minor
+  PDF font warnings and narrow margins merit later cross-platform print testing.
+- This is evidence for the exercised Linux paths, not a production restore or
+  Windows GUI acceptance. The source backup and original workspace were not
+  overwritten. History retains every saved title/body snapshot; no retention
+  limit or automatic cleanup has been introduced.
+- Targeted UI refinement: the Tools selector is narrower on normal desktop
+  layouts, with the existing stacked layout at small or enlarged-text sizes.
+  Revision rows keep their natural height within a scrollable list instead of
+  shrinking into neighbouring rows. The offline symbol picker adds a Universe
+  category and ten general-purpose entries; shared celestial glyphs remain
+  available in their original categories. No database or storage changes.
+
+### Genesis II — Region design gate
+
+The next storage increment introduces an optional folder/region membership
+for each notebook, not a second copy of its pages. The hierarchy stays
+Folder (region) → Notebook (planet) → Page (moon); unattached pages remain
+comets and existing notebooks remain visible without guessing a new region.
+Region filtering must not restrict full-Universe search. Explicit notebook
+movement changes region membership, not page IDs, text, revisions or links.
+Require a transactional, additive SQLite migration from existing workspaces,
+a backup/restore regression test, and both Linux and Windows native tests
+before release. No schema or region changes were included in the icon update.
+
+
+### Genesis II — Regions, first increment
+
+- Schema 5 adds only `regions` and `notebook_regions` plus an index, in the
+  existing immediate migration transaction. Old notebooks start unassigned.
+  There is no new page, revision, body, draft or notebook copy. Region names
+  use the existing 1–80 character notebook naming rule and SQLite NOCASE
+  uniqueness. No rename/delete or nested-region operations are exposed yet.
+- Page > Notebooks > New region creates an empty region. Select a notebook,
+  choose a destination and explicitly press Move notebook. The native
+  transaction checks the previously observed membership and validates both
+  IDs; Unassigned removes only the region relationship. The UI blocks
+  mutations while a page draft is dirty. No page revision is generated.
+- Universe defaults to All regions; selecting a region filters the current
+  sector and resets the camera, not data. Unassigned & loose includes
+  unassigned notebooks and standalone comets. Search remains global and
+  travels to a matching destination's region when necessary. The visual
+  sky continues to use the established planet/moon/comet geometry; graphical
+  regional boundaries are a later design increment.
+- Verification: additive schema migration, table preservation and SQLite
+  snapshot integrity exercised with synthetic data; native Rust tests cover
+  v4 migration, stale/invalid moves and backup reopening, and must run in CI.
+  Browser smoke using a mock native bridge confirmed creation, explicit
+  movement, filtering and cross-region search. Native Linux and Windows
+  acceptance remains pending. Use an isolated copy of a fresh schema-4
+  backup for the first native migration test; keep the original untouched.
+  Do not downgrade a schema-5 database in place.
+
+### Genesis II — Visual region increment
+
+- The native Arch/WSL isolated schema-4 migration, cross-region travel,
+  creation of two regions, assignment of both notebooks, new backup and
+  restart were verified on 4 pages and 21 revisions. All five original
+  tables matched the original backup exactly; all seven tables matched
+  the new backup, with no SQLite integrity or foreign-key errors.
+- All regions now groups assigned notebooks by stable region ID before
+  sector pagination, leaving unassigned notebooks and comets outside the
+  coloured territories. Region outlines follow row and sector boundaries
+  so they never enclose an unrelated planet. Selecting a map label or
+  navigator region enters that region; empty regions remain reachable
+  from the navigator and dropdown. Search stays global and uses the same
+  ordering as the scene and camera. The region-free layout is unchanged.
+- This is a presentation-only change: no storage migration, new native
+  commands, new dependencies, or page writes. Visual native acceptance
+  is separate from the previously verified persistence tests.
+
+### Genesis II — Jump routes (Wormholes)
+
+- Select a saved moon or comet and explicitly choose Inspect Jump routes.
+  Only the selected saved body is read through the existing bounded
+  get_document command; the shared Markdown parser resolves stable links
+  and unique relative Markdown filenames against the full Universe snapshot.
+  Code, images and non-local links do not create routes. Broken or ambiguous
+  local links are counted separately.
+- The inspector lists distinct outgoing destinations with their notebook or
+  loose-page location, paginated to twelve. A self-link is identified as
+  the selected page. A destination uses the existing camera travel function,
+  including region, sector and orbit selection; opening it in Page remains
+  a separate draft-protected action.
+- Cyan dashed curves and target rings represent actual links only when
+  their endpoints are rendered in the current scene. Routes outside the
+  visible scene remain accessible through the inspector. Closing inspection,
+  changing selection or leaving the Universe discards read results.
+  Failures are shown with Retry; old in-flight reads cannot replace a new
+  selection. No background indexing, database migration, native permission,
+  content mutation or new dependency is introduced.
+- Local acceptance: production frontend build, 92 frontend tests (including
+  four route tests), and 14 Python tests passed. The native machine was
+  offline and the local Chromium executable unavailable, so interactive
+  browser and native desktop acceptance remain pending.
+- Manual review: in an isolated workspace, create links to another moon,
+  a page in a different region or sector, a loose comet, and a nonexistent
+  ID. Inspect the source, verify the link count and unresolved warning,
+  travel to each destination, then open in Page. Confirm same-planet paths
+  track orbital positions, pause reduces motion, and selection changes or
+  failed reads do not display stale links. Check keyboard navigation and
+  large text. No database changes should result from inspection or travel.

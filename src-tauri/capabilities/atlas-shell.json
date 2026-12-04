@@ -1,0 +1,26 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "atlas-shell",
+  "description": "Main local window may manage Atlas documents and its single recovery draft.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-list-documents",
+    "allow-search-documents",
+    "allow-get-document",
+    "allow-save-document",
+    "allow-get-recovery",
+    "allow-replace-recovery",
+    "allow-list-revisions",
+    "allow-get-revision",
+    "allow-create-backup",
+    "allow-export-markdown",
+    "allow-list-notebooks",
+    "allow-create-notebook",
+    "allow-move-document",
+    "allow-list-regions",
+    "allow-create-region",
+    "allow-move-notebook"
+  ]
+}
