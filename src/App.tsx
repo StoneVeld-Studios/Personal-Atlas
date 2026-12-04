@@ -31,6 +31,7 @@ export default function App() {
   const [focusMode, setFocusMode] = useState(false);
   const [section, setSection] = useState<Section>("Horizon");
   const [universeOpen, setUniverseOpen] = useState(false);
+  const [tabHost, setTabHost] = useState<HTMLDivElement | null>(null);
   const [visitedPage, setVisitedPage] = useState(false);
   const [pageIntent, setPageIntent] = useState<PageIntent | null>(null);
   const [discoveryOpen, setDiscoveryOpen] = useState(false);
@@ -152,6 +153,7 @@ export default function App() {
       <nav aria-label="Workspace sections">
         {availableSections(preferences.level).map(item => <button key={item}
           aria-current={section === item ? "page" : undefined} onClick={() => navigate(item)}>{item}</button>)}
+        <div className="sidebar-page-host" ref={setTabHost} />
       </nav>
       <main className={section === "Page" ? "panel page-panel" : section === "Horizon" ? "panel horizon-panel" : "panel"}>
         {entered && section === "Horizon" && <Horizon nickname={preferences.nickname} universeOpen={universeOpen} onUniverseOpenChange={setUniverseOpen} reducedMotion={preferences.reducedMotion} favourites={preferences.favourites} headingRef={workspaceHeading}
@@ -164,7 +166,7 @@ export default function App() {
           <p className="muted">This section is a preview. Document editing is available in Page.</p>
         </div>}
         {visitedPage && <div className="page-editor-host" hidden={section !== "Page"}>
-          <PageEditor active={entered && section === "Page"} focusMode={focusMode} onToggleFocus={() => setFocusMode(value => !value)} preferences={preferences} onPreferences={patchPreferences} favourites={preferences.favourites} onToggleFavourite={toggleFavourite} level={preferences.level} intent={pageIntent} onIntentConsumed={() => setPageIntent(null)} />
+          <PageEditor tabHost={tabHost} onShowPage={() => navigate("Page")} active={entered && section === "Page"} focusMode={focusMode} onToggleFocus={() => setFocusMode(value => !value)} preferences={preferences} onPreferences={patchPreferences} favourites={preferences.favourites} onToggleFavourite={toggleFavourite} level={preferences.level} intent={pageIntent} onIntentConsumed={() => setPageIntent(null)} />
         </div>}
       </main>
     </div>

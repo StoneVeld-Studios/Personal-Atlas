@@ -76,3 +76,39 @@ export function seededNoise(seed: number): number {
   const n = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
   return n - Math.floor(n);
 }
+
+/** Loose pages drift across an unoccupied patch of space, never around a fake planet.
+ * A stable ID controls variation; time only changes presentation. */
+export function cometPosition(id: number, index: number, count: number, seconds: number): Point & { depth: number; angle: number } {
+  const columns = Math.max(1, Math.min(count, 3));
+  const rows = Math.ceil(count / columns);
+  const row = Math.floor(index / columns);
+  const rowCount = Math.min(columns, count - row * columns);
+  const x = (index % columns - (rowCount - 1) / 2) * 65;
+  const y = (row - (rows - 1) / 2) * 39;
+  const phase = seconds * .032 + seededNoise(id * 13) * Math.PI * 2;
+  const direction = -34 + seededNoise(id * 17 + 2) * 68;
+  return {
+    x: x + Math.sin(phase) * 8,
+    y: y + Math.cos(phase * .73) * 6,
+    depth: Math.sin(phase),
+    angle: direction,
+  };
+}
+
+/** Fixed seed: the same dust plume is retained across animation and reload. */
+export function cometDust(id: number) {
+  const length = 48 + seededNoise(id * 19) * 24;
+  const curve = (seededNoise(id * 19 + 1) - .5) * 27;
+  const particles = Array.from({ length: 36 }, (_, index) => {
+    const seed = id * 211 + index * 7;
+    const t = seededNoise(seed);
+    return {
+      x: -length * t,
+      y: curve * t * t + (seededNoise(seed + 1) - .5) * (3 + 20 * t),
+      radius: .3 + seededNoise(seed + 2) * .85,
+      opacity: (.2 + seededNoise(seed + 3) * .64) * (1 - t * .85),
+    };
+  });
+  return { length, curve, particles };
+}

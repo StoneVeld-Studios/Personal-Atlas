@@ -102,3 +102,14 @@ Genesis I is a read-only visual projection of the existing Markdown library.
 Image nebulae, code belts, jump-link wormholes, task markers and trusted-worker
 probes are planned, not simulated as working file types or execution. No storage
 migration, new native permissions or external dependencies are introduced.
+
+### Genesis I — Workspace polish
+
+Open saved pages are now vertical session tabs in the workspace sidebar.
+Closing a tab does not delete its saved page; dirty drafts still prevent
+switching or closing the current document. Focus hides the sidebar and
+secondary controls; Show tools reveals document and formatting controls
+without exiting Focus. Save remains available in the compact Focus view.
+Loose pages drift as individual comets with seeded dust and mist, without
+an artificial planet, centre nucleus or orbital ring. The loose-page label,
+search and navigator still allow inspection of the full collection.

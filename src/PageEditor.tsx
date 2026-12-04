@@ -1,4 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Markdown from "react-markdown";
 import VisualEditor, { type VisualEditorHandle } from "./VisualEditor";
 import { revealSelection, formattingRange, type FormatTarget } from "./editorSelection";
@@ -26,11 +27,13 @@ function sameDraft(a: SaveRequest | null, b: SaveRequest | null): boolean {
 }
 
 /** Explicit document saves and independent, serialized local draft checkpoints. */
-export default function PageEditor({ level, intent, onIntentConsumed, favourites, onToggleFavourite, preferences = defaultPreferences, onPreferences = () => {}, active = true, focusMode = false, onToggleFocus = () => {} }: {
+export default function PageEditor({ level, intent, onIntentConsumed, favourites, onToggleFavourite, preferences = defaultPreferences, onPreferences = () => {}, active = true, focusMode = false, onToggleFocus = () => {}, tabHost = null, onShowPage = () => {} }: {
   level: WorkspaceLevel;
   active?: boolean;
   focusMode?: boolean;
   onToggleFocus?: () => void;
+  tabHost?: HTMLElement | null;
+  onShowPage?: () => void;
   preferences?: Preferences;
   onPreferences?: (patch: Partial<Preferences>) => void;
   favourites: readonly number[];
@@ -110,6 +113,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const preferredMode = preferences.editorView === "Preview" ? "preview" : preferences.editorView === "Visual" ? "visual" : "write";
   const [mode, setMode] = useState<"write" | "preview" | "visual">(preferredMode);
   const [openTabs, setOpenTabs] = useState<number[]>([]);
+  const [focusToolsVisible, setFocusToolsVisible] = useState(false);
   const [recoveryStatus, setRecoveryStatus] = useState<"idle" | "pending" | "saved" | "failed">("idle");
   const [recoveryError, setRecoveryError] = useState("");
   const [recoveryRetry, setRecoveryRetry] = useState(0);
@@ -339,6 +343,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         }
         if (original?.revision === recovered.expectedRevision) {
           setSaved(original);
+          setOpenTabs(previous => previous.includes(original.id) ? previous : [...previous, original.id]);
           setNotice("Recovered unsaved edits.");
         } else {
           setSaved(null);
@@ -782,6 +787,23 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     // Do not let native focus/selection notifications replace a captured range.
     if (formatOpen && formatTarget.current?.body !== body && document.activeElement instanceof HTMLTextAreaElement) rememberFormattingSelection(range);
   };
+  useEffect(() => {
+    setFocusToolsVisible(false);
+    if (focusMode) {
+      setPickerOpen(false); setNotebooksOpen(false); setToolsOpen(false);
+      setFormatOpen(false); setParagraphOpen(false); setLinksOpen(false); setFindOpen(false); setRoutesOpen(false);
+    }
+  }, [focusMode]);
+
+  function toggleFocusTools() {
+    if (focusToolsVisible) {
+      setPickerOpen(false); setNotebooksOpen(false); setToolsOpen(false);
+      setFormatOpen(false); setParagraphOpen(false); setLinksOpen(false); setRoutesOpen(false);
+    }
+    setFocusToolsVisible(value => !value);
+  }
+
+  const compactFocus = focusMode && !focusToolsVisible;
   const changeMode = (next: typeof mode) => {
     setFormatOpen(false); setLinksOpen(false); setParagraphOpen(false); setMode(next);
     if (next !== "visual") setActiveBlock(null);
@@ -789,9 +811,26 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   };
 
   return <section className="page-editor" aria-label="Local document editor">
+    {tabHost && openTabs.length > 0 && createPortal(
+      <div className="page-tabs" role="group" aria-label="Open saved pages">
+        <div className="page-tabs-heading">Open pages <span>{openTabs.filter(id => items.some(page => page.id === id)).length}</span></div>
+        {openTabs.map(id => {
+          const item = items.find(page => page.id === id);
+          if (!item) return null;
+          const current = saved?.id === id;
+          return <div className="page-tab" key={id} data-current={current}>
+            <button type="button" aria-current={current ? "true" : undefined}
+              disabled={busy || !ready || (!current && dirty) || (current && active)}
+              onClick={() => { onShowPage(); if (!current) open(id); }}
+              title={current ? title : item.title}>{current ? title : item.title}</button>
+            <button type="button" aria-label={`Close tab ${item.title}`} title="Close tab (keeps saved document)" disabled={busy || (current && dirty)} onClick={() => closeTab(id)}>×</button>
+          </div>;
+        })}
+        {dirty && <small className="page-tab-notice">Save or undo to switch pages.</small>}
+      </div>, tabHost)}
     <h1 id="page-heading" className="visually-hidden" tabIndex={-1}>Page</h1>
     <div className="document-workspace">
-      <div className="document-toolbar" role="group" aria-label="Document controls">
+      <div className="document-toolbar" hidden={compactFocus} role="group" aria-label="Document controls">
         <button type="button" disabled={dirty || busy || !ready}
           onClick={() => void perform(async () => { await checkpoint(null); load(null); })}>New page</button>
         <div className="saved-page-picker" ref={picker}>
@@ -904,23 +943,15 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
             disabled={busy || !ready} onChange={event => setTitle(event.target.value)}
             placeholder="Give your page a title" />
         </div>
-      {openTabs.length > 0 && <div className="page-tabs" role="group" aria-label="Open saved pages">
-        {openTabs.map(id => {
-          const item = items.find(page => page.id === id);
-          if (!item) return null;
-          return <div className="page-tab" key={id} data-current={saved?.id === id}>
-            <button type="button" disabled={busy || dirty || saved?.id === id} onClick={() => open(id)} title={item.title}>{item.title}</button>
-            <button type="button" aria-label={`Close tab ${item.title}`} disabled={busy || (saved?.id === id && dirty)} onClick={() => closeTab(id)}>×</button>
-          </div>;
-        })}
-      </div>}
+          {compactFocus && <button type="button" className="primary-action focus-toggle" disabled={busy || !ready || !dirty || !title.trim()} onClick={save}>Save page</button>}
+          {focusMode && <button type="button" className="focus-toggle" aria-expanded={focusToolsVisible} onMouseDown={event => event.preventDefault()} onClick={toggleFocusTools}>{focusToolsVisible ? "Hide tools" : "Show tools"}</button>}
           <button className="focus-toggle" type="button" aria-pressed={focusMode} onClick={onToggleFocus}>{focusMode ? "Exit Focus" : "Focus"}</button>
         </div>
         <div className="editor-mode" role="group" aria-label="Editor mode">
           <button type="button" aria-pressed={mode === "write"} onClick={() => changeMode("write")}>Write</button>
           <button type="button" aria-pressed={mode === "visual"} onClick={() => changeMode("visual")}>Visual</button>
           <button type="button" aria-pressed={mode === "preview"} onClick={() => changeMode("preview")}>Preview</button>
-          <div className="writing-tools" role="group" aria-label="Writing tools">
+          <div className="writing-tools" hidden={compactFocus} role="group" aria-label="Writing tools">
             <select className="outline-select" aria-label="Heading outline" title="Jump to a heading" value="" disabled={!headings.length}
               onChange={event => { if (event.target.value) jumpHeading(Number(event.target.value)); }}>
               <option value="">Outline · {headings.length}</option>

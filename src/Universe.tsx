@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { memo, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import type { HorizonSnapshot, PageIntent } from "./horizonModel";
-import { buildUniverse, locateWorld, searchUniverse, worldPosition, moonPosition, seededNoise,
+import { buildUniverse, locateWorld, searchUniverse, worldPosition, moonPosition, seededNoise, cometPosition, cometDust,
   MAP_WIDTH, MAP_HEIGHT, WORLDS_PER_SECTOR, MOONS_PER_VIEW, type World, type WorldId, type Point } from "./universeModel";
 
 const PALETTES = [
@@ -32,6 +32,22 @@ function activate(event: KeyboardEvent<SVGGElement>, action: () => void) {
   if (event.key === "Enter" || event.key === " ") { event.preventDefault(); action(); }
 }
 
+/** The nucleus and its decorative coma/tail represent exactly one saved page. */
+const Comet = memo(function Comet({ id, angle }: { id: number; angle: number }) {
+  const { length, curve, particles } = useMemo(() => cometDust(id), [id]);
+  return <g className="universe-comet-art" transform={`rotate(${angle})`} aria-hidden="true">
+    <path d={`M 0 0 Q ${-length * .48} -2 ${-length} ${curve}`} fill="none" stroke="transparent" strokeWidth="18" strokeLinecap="round"/>
+    <ellipse cx={-length * .37} cy={curve * .13} rx={length * .57} ry="11" fill="url(#genesis-dust)" transform="rotate(-7)"/>
+    <path d={`M 0 0 Q ${-length * .48} -2 ${-length} ${curve}`} fill="none" stroke="url(#genesis-comet-tail)" strokeWidth="6" strokeLinecap="round" opacity=".27"/>
+    <path d={`M 0 0 Q ${-length * .4} 1 ${-length * .85} ${curve * .7}`} fill="none" stroke="url(#genesis-comet-tail)" strokeWidth="2" strokeLinecap="round" opacity=".55"/>
+    {particles.map((particle, index) => <circle key={index} cx={particle.x} cy={particle.y}
+      r={particle.radius} fill={index % 3 === 0 ? "#ffe2b2" : "#b8eaff"} opacity={particle.opacity}/>)}
+    <circle r="10" fill="url(#genesis-coma)"/>
+    <circle r="3.6" fill="#f3f4df"/>
+    <circle cx="1" cy="-1" r="1.4" fill="#fff"/>
+  </g>;
+});
+
 /** No external textures, assets or network calls. The star field is decorative. */
 function Scene({ worlds, selected, selectedPage, orbitPage, camera, paused, favourites, onWorld, onPage }: SceneProps) {
   const [seconds, setSeconds] = useState(0);
@@ -55,6 +71,9 @@ function Scene({ worlds, selected, selectedPage, orbitPage, camera, paused, favo
     <defs>
       <radialGradient id="genesis-space"><stop stopColor="#182334"/><stop offset="1" stopColor="#05080f"/></radialGradient>
       <radialGradient id="genesis-nebula"><stop stopColor="#8d5b68" stopOpacity=".18"/><stop offset="1" stopColor="#8d5b68" stopOpacity="0"/></radialGradient>
+      <radialGradient id="genesis-dust"><stop stopColor="#c4d8e2" stopOpacity=".32"/><stop offset=".4" stopColor="#8cb9c7" stopOpacity=".15"/><stop offset="1" stopColor="#8cb9c7" stopOpacity="0"/></radialGradient>
+      <radialGradient id="genesis-coma"><stop stopColor="#ecf7e4" stopOpacity=".95"/><stop offset=".35" stopColor="#bce6df" stopOpacity=".5"/><stop offset="1" stopColor="#8ec6cf" stopOpacity="0"/></radialGradient>
+      <linearGradient id="genesis-comet-tail" x1="100%" x2="0%" y1="0%" y2="0%"><stop stopColor="#d3eae0"/><stop offset="1" stopColor="#88bdd9" stopOpacity="0"/></linearGradient>
       <clipPath id="genesis-sphere"><circle r="39.6"/></clipPath>
       <radialGradient id="genesis-moon" cx="27%" cy="24%" r="76%"><stop stopColor="#e3e5df"/><stop offset=".55" stopColor="#838e98"/><stop offset="1" stopColor="#202735"/></radialGradient>
       {PALETTES.map(([light, middle, dark], index) => <radialGradient key={index} id={`genesis-planet-${index}`} cx="30%" cy="24%" r="80%">
@@ -76,19 +95,29 @@ function Scene({ worlds, selected, selectedPage, orbitPage, camera, paused, favo
         const pageOffset = active ? orbitPage * MOONS_PER_VIEW : 0;
         const pages = world.pages.slice(pageOffset, pageOffset + (active ? MOONS_PER_VIEW : 6));
         const moons = pages.map((page, i) => ({
-          page, ...moonPosition(i, pages.length, seconds),
+          page, ...(isLoose ? cometPosition(page.id, i, pages.length, seconds) : { ...moonPosition(i, pages.length, seconds), angle: 0 }),
         })).sort((a, b) => a.depth - b.depth);
         const renderMoon = (moon: typeof moons[number]) => <g key={moon.page.id}
-          className={`universe-object universe-moon${selectedPage === moon.page.id ? " is-selected" : ""}`}
+          className={`universe-object ${isLoose ? "universe-comet" : "universe-moon"}${selectedPage === moon.page.id ? " is-selected" : ""}`}
           transform={`translate(${moon.x} ${moon.y})`} role="button" tabIndex={selected === null || active ? 0 : -1}
           aria-label={`${isLoose ? "Comet" : "Moon"}: ${moon.page.title}`}
           onClick={() => onPage(world.id, moon.page.id)} onKeyDown={event => activate(event, () => onPage(world.id, moon.page.id))}>
           <title>{moon.page.title} · Markdown page{favourites.includes(moon.page.id) ? " · Favourite" : ""}</title>
-          {isLoose && <path d="M -32 -8 Q -8 -3 0 0 L -29 5 Z" fill="#8bd3e7" opacity=".35"/>}
+          {isLoose ? <Comet id={moon.page.id} angle={moon.angle}/> :
+            <circle r={5.7 + moon.depth * 1.6} fill="url(#genesis-moon)" stroke="#aeccda" strokeWidth=".45"/>}
           <circle r={13} fill="transparent" className="universe-hit"/>
-          <circle r={isLoose ? 5 : 5.7 + moon.depth * 1.6} fill="url(#genesis-moon)" stroke="#aeccda" strokeWidth=".45"/>
           {favourites.includes(moon.page.id) && <circle cx="8" cy="-7" r="2" fill="#f5d275"/>}
           {selectedPage === moon.page.id && <circle r="11" fill="none" stroke="#f5d275" strokeWidth="1.1"/>}
+        </g>;
+        if (isLoose) return <g key={world.id} className="universe-loose-field" transform={`translate(${pos.x} ${pos.y})`}>
+          {moons.map(renderMoon)}
+          <g className="universe-object universe-field-label" role="button" tabIndex={selected === null || active ? 0 : -1}
+            aria-label={`Loose pages, ${world.pages.length} saved pages`} onClick={() => onWorld(world.id)} onKeyDown={event => activate(event, () => onWorld(world.id))}>
+            <title>Loose pages · select to inspect</title>
+            <rect x="-78" y="77" width="156" height="34" rx="4" fill="transparent" className="universe-hit"/>
+            <text y="88" textAnchor="middle" fill={active ? "#f5d275" : "#e7e8ed"} fontSize="13">Loose pages</text>
+            <text y="104" textAnchor="middle" fill="#9baabd" fontSize="10">{world.pages.length} {world.pages.length === 1 ? "comet" : "comets"}</text>
+          </g>
         </g>;
         return <g key={world.id} transform={`translate(${pos.x} ${pos.y})`}>
           <g fill="none" stroke="#9aadc9" strokeOpacity={active ? .42 : .22} strokeWidth=".7" aria-hidden="true">
@@ -96,12 +125,10 @@ function Scene({ worlds, selected, selectedPage, orbitPage, camera, paused, favo
             {pages.length > 6 && <ellipse rx="107" ry="66.34"/>}
           </g>
           {moons.filter(moon => moon.depth < 0).map(renderMoon)}
-          <g className="universe-object" role="button" tabIndex={selected === null || active ? 0 : -1} aria-label={`${isLoose ? "Loose pages" : "Planet: " + world.name}, ${world.pages.length} pages`}
+          <g className="universe-object" role="button" tabIndex={selected === null || active ? 0 : -1} aria-label={`Planet: ${world.name}, ${world.pages.length} pages`}
             onClick={() => onWorld(world.id)} onKeyDown={event => activate(event, () => onWorld(world.id))}>
             <title>{world.name} · {world.pages.length} saved pages</title>
-            {isLoose ? <g><circle r="28" fill="#89bfd3" fillOpacity=".04" stroke="#89bfd3" strokeDasharray="3 6" strokeOpacity=".6"/>
-              <path d="M -19 8 L 5 -5 L 19 -2 L 4 5 Z" fill="#87b8cf" opacity=".7"/><circle cx="8" cy="-3" r="5" fill="#d7e9ef"/></g>
-              : <g><circle r="43" fill="none" stroke={colours[3]} strokeOpacity=".15" strokeWidth="6"/>
+            <g><circle r="43" fill="none" stroke={colours[3]} strokeOpacity=".15" strokeWidth="6"/>
                 <circle r="40" fill={`url(#genesis-planet-${palette})`} stroke={colours[3]} strokeWidth=".6"/>
                 <g clipPath="url(#genesis-sphere)" aria-hidden="true">
                   {Array.from({ length: 28 }, (_, i) => {
@@ -116,12 +143,12 @@ function Scene({ worlds, selected, selectedPage, orbitPage, camera, paused, favo
                 <path d="M -34 -17 Q -2 -29 36 -13 M -39 0 Q 1 -14 39 4 M -32 18 Q 0 9 30 19"
                   fill="none" stroke={colours[0]} strokeWidth="4" opacity=".09"/>
                 <path d="M -27 -27 Q -37 -16 -39 -4" fill="none" stroke={colours[0]} strokeWidth="1.8" opacity=".5"/>
-              </g>}
+              </g>
             <circle r="49" className="universe-hit" fill="transparent" stroke={active ? "#f5d275" : "transparent"} strokeWidth="1"/>
           </g>
           {moons.filter(moon => moon.depth >= 0).map(renderMoon)}
           <text y="88" textAnchor="middle" className="universe-map-label" fill="#e7e8ed" fontSize="13">{truncate(world.name)}</text>
-          <text y="104" textAnchor="middle" fill="#9baabd" fontSize="10">{world.pages.length} {isLoose ? "comets" : "moons"}{!active && world.pages.length > 6 ? " · select to inspect" : ""}</text>
+          <text y="104" textAnchor="middle" fill="#9baabd" fontSize="10">{world.pages.length} {world.pages.length === 1 ? "moon" : "moons"}{!active && world.pages.length > 6 ? " · select to inspect" : ""}</text>
         </g>;
       })}
     </g>
@@ -217,7 +244,7 @@ export default function Universe({ snapshot, favourites, reducedMotion, onNaviga
           <button onClick={() => onNavigate({kind: "notebook", filter: world.id})}>Inspect {world.id === "loose" ? "loose pages" : "notebook"} →</button>
           {orbitCount > 1 && <div className="universe-pagination"><button aria-label="Previous orbit page" disabled={!currentOrbit} onClick={() => {setOrbitPage(currentOrbit - 1); setSelectedPage(null);}}>‹</button><span>{currentOrbit + 1} / {orbitCount}</span><button aria-label="Next orbit page" disabled={currentOrbit + 1 >= orbitCount} onClick={() => {setOrbitPage(currentOrbit + 1); setSelectedPage(null);}}>›</button></div>}
           <div className="universe-list">{world.pages.slice(currentOrbit * MOONS_PER_VIEW, (currentOrbit + 1) * MOONS_PER_VIEW).map(item =>
-            <button key={item.id} aria-pressed={selectedPage === item.id} onClick={() => travel(world.id, item.id)}>{favourites.includes(item.id) ? "★ " : "◦ "}{item.title}</button>)}</div>
+            <button key={item.id} aria-pressed={selectedPage === item.id} onClick={() => travel(world.id, item.id)}>{favourites.includes(item.id) ? "★ " : world.id === "loose" ? "☄ " : "◦ "}{item.title}</button>)}</div>
           {!world.pages.length && <p className="muted">No moons yet.</p>}
         </> : <>
           <p className="muted">Travel to a destination, or find any saved page above.</p>
@@ -226,6 +253,6 @@ export default function Universe({ snapshot, favourites, reducedMotion, onNaviga
         </>}
       </aside>
     </div>
-    <p className="universe-note muted">Live local metadata · Camera movement never moves files · Select a moon to inspect, then open it in Page.</p>
+    <p className="universe-note muted">Live local metadata · Camera movement never moves files · Select a moon or comet to inspect, then open it in Page.</p>
   </section>;
 }

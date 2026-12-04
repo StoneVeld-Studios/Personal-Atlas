@@ -619,12 +619,27 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 }
 
 /* Mission 004 — visual block writing, page tabs and portable GFM. */
-.page-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
-.page-tab { display: flex; min-width: 0; max-width: 16rem; border: 1px solid var(--border); border-radius: .35rem; overflow: hidden; }
-.page-tab[data-current="true"] { border-color: var(--yellow); }
-.page-tab button { border: 0; border-radius: 0; padding: .25rem .55rem; min-width: 0; }
-.page-tab button:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The nav owns the vertical scrolling; titles never compete with the editor. */
+.sidebar-page-host { min-width: 0; }
+.sidebar-page-host:empty { display: none; }
+.page-tabs { display: flex; flex-direction: column; align-items: stretch; gap: .3rem; padding-top: .65rem; margin-top: .35rem; border-top: 1px solid var(--border); }
+.page-tabs-heading { display: flex; justify-content: space-between; color: var(--muted); font-size: .75rem; letter-spacing: .05em; }
+.page-tab { display: flex; min-width: 0; border: 1px solid var(--border); border-radius: .35rem; overflow: hidden; }
+.page-tab[data-current="true"] { border-color: var(--yellow); background: var(--selected); }
+.workspace nav .page-tab button { border: 0; border-radius: 0; padding: .4rem .45rem; min-width: 0; font-size: .8rem; background: transparent; }
+.page-tab button:first-child { flex: 1; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.page-tab button:last-child { flex: 0 0 1.75rem; text-align: center; }
+.page-tab button:hover:not(:disabled) { background: var(--hover); }
+.page-tab button:focus-visible { outline-offset: -2px; }
 .page-tab[data-current="true"] button:first-child { color: var(--yellow); opacity: 1; }
+.page-tab-notice { color: var(--muted); font-size: .75rem; }
+@media (max-width: 680px) {
+  .sidebar-page-host { flex: 1 0 100%; }
+  .page-tabs { max-height: 7rem; overflow-y: auto; padding: .25rem 0; margin: 0; }
+  .workspace nav { max-height: 25vh; }
+}
+:root[data-text-size="150"] .sidebar-page-host, :root[data-text-size="200"] .sidebar-page-host { flex: 1 0 100%; }
+
 .visual-writing { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; min-width: 0; gap: .4rem; }
 .visual-controls, .visual-format { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .visual-controls label { flex: 1 1 14rem; min-width: 0; display: flex; align-items: center; gap: .4rem; }
@@ -667,8 +682,6 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 /* Mission 004 refinement — compact document chrome and shared formatting. */
 .document-identity { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; min-width: 0; }
 .document-identity .document-title-row { flex: 1 1 15rem; min-width: 0; gap: .4rem; }
-.document-identity .page-tabs { flex: 0 1 auto; max-width: 42%; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
-.document-identity .page-tab { flex: 0 0 auto; max-width: 12rem; }
 .document-identity .focus-toggle { padding: .35rem .65rem; font-size: .9rem; white-space: nowrap; }
 .document-toolbar { padding-top: 0; }
 .document-content, .document-workspace { gap: .3rem; }
@@ -707,7 +720,6 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .visual-block-editor { padding: .45rem; }
 .visual-block-editor textarea { flex: 1 1 0; min-height: 6rem; resize: none; }
 @media (max-width: 900px) {
-  .document-identity .page-tabs { max-width: 100%; flex: 1 1 10rem; }
   .visual-columns.editing { overflow: auto; }
   .visual-block-editor textarea { flex: none; min-height: 8rem; height: 25vh; }
 }

@@ -161,3 +161,21 @@ Preview; confirm the personalised Universe heading and prior pages survive.
   return to overview, and confirm camera actions did not change data.
   Verify opening and creating pages never replace a dirty draft.
   Validate native Linux WebKitGTK and Windows WebView2 separately.
+
+### Genesis I — Workspace polish (4 December 2026)
+
+- Open-page session tabs are rendered into the existing workspace navigation
+  rail, with no new persisted UI or database state. All opening and closing
+  actions preserve the existing draft, recovery and saved-document guards.
+- Focus hides the navigation rail and optional tool chrome, retaining mode
+  selection, Save, Exit Focus and an explicit Show tools control.
+- The loose destination is a navigable label/field, not a celestial body.
+  Every displayed comet is a saved page; deterministic seed-based dust,
+  curved trails and slow bounded drift are solely visual. Ordinary planets
+  and moon orbits are unchanged.
+- Native acceptance: create and save three pages; switch and close session
+  tabs, confirm saved pages remain in the picker; verify dirty-draft guard
+  and recovery after restart. Move a loose page into a notebook and back;
+  check one comet becomes one moon and ID Jump links still resolve.
+- Verify backup creation using Tools > Backup and retain a copy separately.
+  A production-database restore is not part of this test.

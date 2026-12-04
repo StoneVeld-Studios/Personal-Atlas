@@ -49,3 +49,18 @@ test("sector and orbit geometry stays finite and within bounds; orbital movement
   }
   assert.equal(seededNoise(27), seededNoise(27));
 });
+
+test("loose pages have deterministic distinct trajectories and a bounded dusty tail", async () => {
+  const { cometPosition, cometDust } = await vite.ssrLoadModule("/src/universeModel.ts");
+  for (let count = 1; count <= MOONS_PER_VIEW; count++) {
+    const points = Array.from({ length: count }, (_, i) => cometPosition(i + 1, i, count, 0));
+    assert.equal(new Set(points.map(p => `${p.x},${p.y}`)).size, count);
+    assert.ok(points.every(p => Math.abs(p.x) <= 73 && Math.abs(p.y) <= 65 && Math.abs(p.angle) <= 34));
+  }
+  assert.notDeepEqual(cometPosition(4, 0, 1, 0), cometPosition(4, 0, 1, 10));
+  const dust = cometDust(4);
+  assert.deepEqual(dust, cometDust(4));
+  assert.notDeepEqual(dust, cometDust(5));
+  assert.equal(dust.particles.length, 36);
+  assert.ok(dust.particles.every(p => p.x <= 0 && p.x >= -dust.length && p.radius > 0 && p.opacity > 0 && p.opacity <= 1));
+});
