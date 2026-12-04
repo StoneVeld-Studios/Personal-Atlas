@@ -18,6 +18,9 @@
     "allow-export-markdown",
     "allow-list-notebooks",
     "allow-create-notebook",
-    "allow-move-document"
+    "allow-move-document",
+    "allow-list-regions",
+    "allow-create-region",
+    "allow-move-notebook"
   ]
 }
