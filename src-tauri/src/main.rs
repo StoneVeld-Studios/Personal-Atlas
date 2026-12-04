@@ -3,7 +3,7 @@
 mod documents;
 mod protection;
 
-use documents::{Document, DocumentSummary, DraftState, Notebook, RevisionSummary, SaveDocument, Store};
+use documents::{Document, DocumentSummary, DraftState, Notebook, Region, RevisionSummary, SaveDocument, Store};
 use tauri::{Manager, State};
 
 // SQLite work runs on a blocking worker, rather than freezing the UI.
@@ -92,6 +92,24 @@ async fn move_document(store: State<'_, Store>, id: i64, expected_notebook_id: O
     run_db(move || store.move_document(id, expected_notebook_id, notebook_id)).await
 }
 
+#[tauri::command]
+async fn list_regions(store: State<'_, Store>) -> Result<Vec<Region>, String> {
+    let store = store.inner().clone();
+    run_db(move || store.regions()).await
+}
+
+#[tauri::command]
+async fn create_region(store: State<'_, Store>, name: String) -> Result<Region, String> {
+    let store = store.inner().clone();
+    run_db(move || store.create_region(&name)).await
+}
+
+#[tauri::command]
+async fn move_notebook(store: State<'_, Store>, id: i64, expected_region_id: Option<i64>, region_id: Option<i64>) -> Result<(), String> {
+    let store = store.inner().clone();
+    run_db(move || store.move_notebook(id, expected_region_id, region_id)).await
+}
+
 fn main() {
     let result = tauri::Builder::default()
         .setup(|app| {
@@ -102,7 +120,7 @@ fn main() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![list_documents, search_documents, get_document, save_document, get_recovery, replace_recovery, list_revisions, get_revision, create_backup, export_markdown, list_notebooks, create_notebook, move_document])
+        .invoke_handler(tauri::generate_handler![list_documents, search_documents, get_document, save_document, get_recovery, replace_recovery, list_revisions, get_revision, create_backup, export_markdown, list_notebooks, create_notebook, move_document, list_regions, create_region, move_notebook])
         .run(tauri::generate_context!());
     if let Err(error) = result {
         eprintln!("Atlas runtime failed: {error}");

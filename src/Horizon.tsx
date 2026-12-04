@@ -101,8 +101,8 @@ export default function Horizon(props: HorizonProps) {
     let active = true;
     setLoading(true);
     setError("");
-    void Promise.all([documents.list(), documents.notebooks()]).then(([pages, notebooks]) => {
-      if (active) setSnapshot({ pages, notebooks });
+    void Promise.all([documents.list(), documents.notebooks(), documents.regions()]).then(([pages, notebooks, regions]) => {
+      if (active) setSnapshot({ pages, notebooks, regions });
     }).catch(failure => {
       if (active) { setSnapshot(null); setError(errorMessage(failure)); }
     }).finally(() => { if (active) setLoading(false); });

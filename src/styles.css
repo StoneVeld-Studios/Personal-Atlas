@@ -813,3 +813,16 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .saved-page-trigger > span:first-child { flex: 1; }
 .document-toolbar > button, .editor-mode .writing-tools > button, .writing-tools .paragraph-menu > button { padding-inline: .48rem; }
 .universe-legend .atlas-icon { width: 1em; height: 1em; }
+
+
+/* Genesis II: explicit region membership and an independent sky filter. */
+.region-creator { border-bottom: 1px solid var(--border); padding: .35rem 0; }
+.region-creator .notebook-inspect-heading { border-bottom: 0; padding: 0; }
+.region-creator p { margin: .2rem 0; }
+.region-assignment { display: flex; flex-wrap: wrap; gap: .35rem; align-items: end; border-bottom: 1px solid var(--border); padding: .4rem 0; margin-bottom: .3rem; }
+.region-assignment label { display: flex; flex-direction: column; flex: 1 1 8rem; min-width: 0; gap: .2rem; font-size: .85rem; }
+.region-assignment small { flex: 1 0 100%; overflow-wrap: anywhere; }
+.region-assignment select, .universe-region-filter select { min-width: 0; max-width: 100%; font: inherit; padding: .4rem; color: var(--text); background: var(--button); border: 1px solid var(--border); border-radius: 5px; }
+.universe-region-filter { display: flex; align-items: center; gap: .3rem; font-size: .85rem; min-width: 0; max-width: 100%; }
+.universe-region-filter select { max-width: min(12rem, 55vw); }
+.universe-coordinate { max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

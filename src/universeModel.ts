@@ -9,6 +9,7 @@ export type WorldId = number | "loose";
 export interface World {
   id: WorldId;
   name: string;
+  regionId: number | null;
   pages: DocumentSummary[];
 }
 export interface Point { x: number; y: number; }
@@ -16,14 +17,28 @@ export interface Point { x: number; y: number; }
 /** Project saved metadata only. Stable ID ordering avoids reshuffling on edits. */
 export function buildUniverse(snapshot: HorizonSnapshot): World[] {
   const worlds: World[] = [...snapshot.notebooks].sort((a, b) => a.id - b.id)
-    .map(notebook => ({ id: notebook.id, name: notebook.name, pages: [] }));
+    .map(notebook => ({ id: notebook.id, name: notebook.name, regionId: notebook.regionId ?? null, pages: [] }));
   const lookup = new Map(worlds.map(world => [world.id, world]));
-  const loose: World = { id: "loose", name: "Loose pages", pages: [] };
+  const loose: World = { id: "loose", name: "Loose pages", regionId: null, pages: [] };
   for (const page of [...snapshot.pages].sort((a, b) => a.id - b.id)) {
     (lookup.get(page.notebookId ?? "loose") ?? loose).pages.push(page);
   }
   if (loose.pages.length) worlds.push(loose);
   return worlds;
+}
+
+export type RegionFilter = "all" | "unassigned" | number;
+
+/** Regions are a view filter only; loose pages remain reachable independently. */
+export function filterWorlds(worlds: readonly World[], region: RegionFilter): World[] {
+  if (region === "all") return [...worlds];
+  return worlds.filter(world => world.regionId === (region === "unassigned" ? null : region));
+}
+
+/** Global search can travel to a destination outside the current region. */
+export function destinationRegion(current: RegionFilter, destination: World): RegionFilter {
+  if (current === "all" || filterWorlds([destination], current).length) return current;
+  return destination.regionId ?? "unassigned";
 }
 
 export function locateWorld(worlds: readonly World[], id: WorldId): number {

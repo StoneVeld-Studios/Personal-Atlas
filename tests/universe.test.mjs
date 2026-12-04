@@ -78,3 +78,21 @@ test("comets change position on each Universe visit even with time paused", asyn
     }
   }
 });
+
+test("region membership filters planets without losing loose pages or global search results", async () => {
+  const { filterWorlds, destinationRegion } = await vite.ssrLoadModule("/src/universeModel.ts");
+  const worlds = buildUniverse({
+    notebooks: [{...notebook(1), regionId: 10}, {...notebook(2), regionId: 20}, notebook(3)],
+    pages: [page(1,1), page(2,2,"Far away"), page(3,null,"Loose comet"), page(4,3)],
+    regions: [{id:10,name:"Home"}, {id:20,name:"Work"}],
+  });
+  assert.deepEqual(filterWorlds(worlds, "all").map(w => w.id), [1,2,3,"loose"]);
+  assert.deepEqual(filterWorlds(worlds, "unassigned").map(w => w.id), [3,"loose"]);
+  assert.deepEqual(filterWorlds(worlds, 10).map(w => w.id), [1]);
+  assert.deepEqual(filterWorlds(worlds, 99), []);
+  const match = searchUniverse(worlds, "Far away")[0];
+  assert.equal(match.page.id, 2);
+  assert.equal(destinationRegion(10, match.world), 20);
+  assert.equal(destinationRegion("all", match.world), "all");
+  assert.equal(destinationRegion(20, worlds[3]), "unassigned");
+});

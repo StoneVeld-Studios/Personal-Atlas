@@ -38,3 +38,20 @@ test("search forwards literal terms and explicit notebook filters", async () => 
     assert.deepEqual(calls, [["search_documents", { query: "100%", notebookId: 4, looseOnly: false }], ["search_documents", { query: "part", notebookId: null, looseOnly: true }]]);
   } finally { delete globalThis.window.__TAURI__; }
 });
+
+test("region changes carry explicit expected membership and only notebook IDs", async () => {
+  const calls = [];
+  globalThis.window.__TAURI__ = { core: { invoke: async (command,args) => { calls.push([command,args]); return []; } } };
+  try {
+    await documents.regions();
+    await documents.createRegion("Home");
+    await documents.moveNotebook(7, null, 5);
+    await documents.moveNotebook(7, 5, null);
+    assert.deepEqual(calls, [
+      ["list_regions", undefined],
+      ["create_region", {name:"Home"}],
+      ["move_notebook", {id:7, expectedRegionId:null, regionId:5}],
+      ["move_notebook", {id:7, expectedRegionId:5, regionId:null}],
+    ]);
+  } finally { delete globalThis.window.__TAURI__; }
+});

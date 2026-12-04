@@ -5,6 +5,7 @@ import Markdown from "react-markdown";
 import VisualEditor, { type VisualEditorHandle } from "./VisualEditor";
 import { revealSelection, formattingRange, type FormatTarget } from "./editorSelection";
 import { toggleTask, documentHeadings, visualBlocks, type SourceRange } from "./markdownModel";
+import { RegionAssignment, RegionCreator } from "./RegionControls";
 import PageTools, { type ToolSection } from "./PageTools";
 import { decidePageIntent, type PageIntent } from "./horizonModel";
 import { formatMarkdown, type Format, type FormattedSelection } from "./formatMarkdown";
@@ -20,7 +21,7 @@ import { ConnectionRoutes } from "./Connections";
 import { importMarkdown } from "./markdownImport";
 import { localPreviewOptions } from "./markdownPreview";
 import { pageLink } from "./pageLinks";
-import { documents, errorMessage, type AtlasDocument, type DocumentSummary, type Notebook, type RevisionSummary, type SaveRequest } from "./documents";
+import { documents, errorMessage, type AtlasDocument, type DocumentSummary, type Notebook, type Region, type RevisionSummary, type SaveRequest } from "./documents";
 
 function sameDraft(a: SaveRequest | null, b: SaveRequest | null): boolean {
   return a === b || (a !== null && b !== null && a.id === b.id &&
@@ -105,6 +106,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const notebookButton = useRef<HTMLButtonElement>(null);
   const notebookPanel = useRef<HTMLElement>(null);
   const [notebooks, setNotebooks] = useState<Notebook[]>([]);
+  const [regions, setRegions] = useState<Region[]>([]);
   const [notebooksLoaded, setNotebooksLoaded] = useState(false);
   const [notebookFilter, setNotebookFilter] = useState<NotebookFilter>("all");
   const [notebookName, setNotebookName] = useState("");
@@ -452,8 +454,9 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }
 
   async function refreshNotebooks() {
-    const listed = await documents.notebooks();
+    const [listed, listedRegions] = await Promise.all([documents.notebooks(), documents.regions()]);
     setNotebooks(listed);
+    setRegions(listedRegions);
     setNotebooksLoaded(true);
     setNotebookFilter(previous => typeof previous === "number" && !listed.some(item => item.id === previous) ? "all" : previous);
   }
@@ -504,6 +507,31 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
       setNotebookName("");
       setCreateNotebookOpen(false);
       setNotice("Notebook created.");
+    });
+  }
+
+  async function createRegion(name: string): Promise<boolean> {
+    if (!ready || busy || dirty || !notebooksLoaded || !name.trim()) return false;
+    let created = false;
+    await perform(async () => {
+      const region = await documents.createRegion(name);
+      setRegions(previous => [...previous, region].sort((a, b) => a.name.localeCompare(b.name)));
+      setNotice("Region created.");
+      created = true;
+    });
+    return created;
+  }
+
+  function moveNotebook(notebook: Notebook, regionId: number | null) {
+    if (!ready || busy || dirty || !notebooksLoaded || notebook.regionId === regionId) return;
+    void perform(async () => {
+      await documents.moveNotebook(notebook.id, notebook.regionId, regionId);
+      setNotebooks(previous => previous.map(item => item.id === notebook.id ? { ...item, regionId } : item));
+      setRegions(previous => previous.map(item => ({
+        ...item, notebookCount: item.notebookCount + Number(item.id === regionId) - Number(item.id === notebook.regionId),
+      })));
+      setNotice("Notebook moved. Its pages and history are unchanged.");
+      try { await refreshNotebooks(); } catch { setNotice("Notebook moved. Refresh notebooks to update the list."); }
     });
   }
 
@@ -904,6 +932,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
               disabled={busy || dirty || !notebooksLoaded} onChange={event => setNotebookName(event.target.value)} />
             <button type="submit" disabled={busy || dirty || !notebooksLoaded || !notebookName.trim()}><AtlasIcon name="check"/>Create</button>
           </form>}
+          <RegionCreator regions={regions} disabled={dirty || busy || !ready || !notebooksLoaded} onCreate={createRegion}/>
           {!notebooksLoaded && !busy && <button type="button" onClick={() => void perform(refreshNotebooks)}><AtlasIcon name="refresh"/>Retry notebooks</button>}
           <div className="notebook-browser">
             <div className="notebook-filters" role="group" aria-label="Choose a notebook">
@@ -920,6 +949,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
                 <strong>{notebookFilter === "all" ? "All pages" : notebookFilter === "loose" ? "Loose pages" : activeNotebook?.name ?? "Notebook"}</strong>
                 <span className="muted">{notebookPages.length} {notebookPages.length === 1 ? "page" : "pages"}</span>
               </div>
+              {activeNotebook && <RegionAssignment key={`${activeNotebook.id}-${activeNotebook.regionId}`} notebook={activeNotebook}
+                regions={regions} disabled={dirty || busy || !ready || !notebooksLoaded} onMove={moveNotebook}/>}
               <div className="notebook-page-list" role="group" aria-label="Pages in selected notebook">
                 {notebookPages.length === 0 && <p className="muted">No pages yet.</p>}
                 {notebookPages.map(item => <button type="button" key={item.id}

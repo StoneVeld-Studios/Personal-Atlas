@@ -9,7 +9,8 @@ export interface AtlasDocument extends DocumentSummary {
   body: string;
   revision: number;
 }
-export interface Notebook { id: number; name: string; pageCount: number; }
+export interface Notebook { id: number; name: string; pageCount: number; regionId: number | null; }
+export interface Region { id: number; name: string; notebookCount: number; }
 export interface RevisionSummary { revision: number; title: string; updatedAt: string; }
 export interface SaveRequest {
   id: number | null;
@@ -53,6 +54,10 @@ export const documents = {
   backup: () => invoke<string>("create_backup"),
   exportMarkdown: (id: number, revision: number) => invoke<string>("export_markdown", { id, revision }),
   notebooks: () => readWithDeadline(invoke<Notebook[]>("list_notebooks")),
+  regions: () => readWithDeadline(invoke<Region[]>("list_regions")),
+  createRegion: (name: string) => invoke<Region>("create_region", { name }),
+  moveNotebook: (id: number, expectedRegionId: number | null, regionId: number | null) =>
+    invoke<void>("move_notebook", { id, expectedRegionId, regionId }),
   createNotebook: (name: string) => invoke<Notebook>("create_notebook", { name }),
   moveDocument: (id: number, expectedNotebookId: number | null, notebookId: number | null) =>
     invoke<void>("move_document", { id, expectedNotebookId, notebookId }),

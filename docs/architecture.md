@@ -252,4 +252,32 @@ Region filtering must not restrict full-Universe search. Explicit notebook
 movement changes region membership, not page IDs, text, revisions or links.
 Require a transactional, additive SQLite migration from existing workspaces,
 a backup/restore regression test, and both Linux and Windows native tests
-before release. No schema or region changes are included in the icon update.
+before release. No schema or region changes were included in the icon update.
+
+
+### Genesis II — Regions, first increment
+
+- Schema 5 adds only `regions` and `notebook_regions` plus an index, in the
+  existing immediate migration transaction. Old notebooks start unassigned.
+  There is no new page, revision, body, draft or notebook copy. Region names
+  use the existing 1–80 character notebook naming rule and SQLite NOCASE
+  uniqueness. No rename/delete or nested-region operations are exposed yet.
+- Page > Notebooks > New region creates an empty region. Select a notebook,
+  choose a destination and explicitly press Move notebook. The native
+  transaction checks the previously observed membership and validates both
+  IDs; Unassigned removes only the region relationship. The UI blocks
+  mutations while a page draft is dirty. No page revision is generated.
+- Universe defaults to All regions; selecting a region filters the current
+  sector and resets the camera, not data. Unassigned & loose includes
+  unassigned notebooks and standalone comets. Search remains global and
+  travels to a matching destination's region when necessary. The visual
+  sky continues to use the established planet/moon/comet geometry; graphical
+  regional boundaries are a later design increment.
+- Verification: additive schema migration, table preservation and SQLite
+  snapshot integrity exercised with synthetic data; native Rust tests cover
+  v4 migration, stale/invalid moves and backup reopening, and must run in CI.
+  Browser smoke using a mock native bridge confirmed creation, explicit
+  movement, filtering and cross-region search. Native Linux and Windows
+  acceptance remains pending. Use an isolated copy of a fresh schema-4
+  backup for the first native migration test; keep the original untouched.
+  Do not downgrade a schema-5 database in place.

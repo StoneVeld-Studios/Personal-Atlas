@@ -6,7 +6,7 @@ use crate::protection;
 
 type Result<T> = std::result::Result<T, String>;
 const DB_ERROR: &str = "Local storage could not complete this operation. Your edits have not been discarded.";
-pub(crate) const SCHEMA_VERSION: i64 = 4;
+pub(crate) const SCHEMA_VERSION: i64 = 5;
 const MAX_BODY_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize)]
@@ -43,6 +43,15 @@ pub struct Notebook {
     id: i64,
     name: String,
     page_count: i64,
+    region_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Region {
+    id: i64,
+    name: String,
+    notebook_count: i64,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -97,8 +106,11 @@ fn initialize(connection: &mut Connection) -> Result<()> {
             tx.execute_batch(include_str!("notebooks_schema.sql")).map_err(db_error)?;
         }
         3 => tx.execute_batch(include_str!("notebooks_schema.sql")).map_err(db_error)?,
-        SCHEMA_VERSION => {},
+        4 | SCHEMA_VERSION => {},
         _ => return Err("This database belongs to a newer Atlas version. No data was changed.".into()),
+    }
+    if version < 5 {
+        tx.execute_batch(include_str!("regions_schema.sql")).map_err(db_error)?;
     }
     tx.commit().map_err(db_error)
 }
@@ -172,12 +184,13 @@ fn search_documents(connection: &Connection, query: &str, notebook_id: Option<i6
 
 fn list_notebooks(connection: &Connection) -> Result<Vec<Notebook>> {
     let mut statement = connection.prepare(
-        "SELECT n.id, n.name, COUNT(m.document_id)
+        "SELECT n.id, n.name, COUNT(m.document_id), nr.region_id
          FROM notebooks n LEFT JOIN document_notebooks m ON m.notebook_id = n.id
-         GROUP BY n.id, n.name ORDER BY n.name COLLATE NOCASE, n.id"
+         LEFT JOIN notebook_regions nr ON nr.notebook_id = n.id
+         GROUP BY n.id, n.name, nr.region_id ORDER BY n.name COLLATE NOCASE, n.id"
     ).map_err(db_error)?;
     let rows = statement.query_map([], |r| Ok(Notebook {
-        id: r.get(0)?, name: r.get(1)?, page_count: r.get(2)?,
+        id: r.get(0)?, name: r.get(1)?, page_count: r.get(2)?, region_id: r.get(3)?,
     })).map_err(db_error)?;
     rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
 }
@@ -191,7 +204,54 @@ fn create_notebook(connection: &Connection, name: &str) -> Result<Notebook> {
         "INSERT INTO notebooks(name) VALUES (?1) ON CONFLICT(name) DO NOTHING", [name]
     ).map_err(db_error)?;
     if inserted != 1 { return Err("A notebook with that name already exists.".into()); }
-    Ok(Notebook { id: connection.last_insert_rowid(), name: name.to_owned(), page_count: 0 })
+    Ok(Notebook { id: connection.last_insert_rowid(), name: name.to_owned(), page_count: 0, region_id: None })
+}
+
+fn list_regions(connection: &Connection) -> Result<Vec<Region>> {
+    let mut statement = connection.prepare(
+        "SELECT r.id, r.name, COUNT(nr.notebook_id) FROM regions r
+         LEFT JOIN notebook_regions nr ON nr.region_id = r.id
+         GROUP BY r.id, r.name ORDER BY r.name COLLATE NOCASE, r.id"
+    ).map_err(db_error)?;
+    let rows = statement.query_map([], |r| Ok(Region {
+        id: r.get(0)?, name: r.get(1)?, notebook_count: r.get(2)?,
+    })).map_err(db_error)?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+}
+
+fn create_region(connection: &Connection, name: &str) -> Result<Region> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 80 || name.chars().any(char::is_control) {
+        return Err("Enter a region name of 1–80 characters without control characters.".into());
+    }
+    let inserted = connection.execute(
+        "INSERT INTO regions(name) VALUES (?1) ON CONFLICT(name) DO NOTHING", [name]
+    ).map_err(db_error)?;
+    if inserted != 1 { return Err("A region with that name already exists.".into()); }
+    Ok(Region { id: connection.last_insert_rowid(), name: name.to_owned(), notebook_count: 0 })
+}
+
+/// Reassign only the notebook-region relationship; reject stale or unknown IDs.
+fn move_notebook(connection: &mut Connection, id: i64, expected: Option<i64>, target: Option<i64>) -> Result<()> {
+    if id <= 0 || expected.is_some_and(|n| n <= 0) || target.is_some_and(|n| n <= 0) {
+        return Err("Invalid notebook or region identifier.".into());
+    }
+    let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
+    let current: Option<i64> = tx.query_row(
+        "SELECT nr.region_id FROM notebooks n LEFT JOIN notebook_regions nr ON nr.notebook_id = n.id WHERE n.id = ?1",
+        [id], |r| r.get(0)
+    ).optional().map_err(db_error)?.ok_or("Notebook no longer exists.")?;
+    if current != expected { return Err("This notebook has moved elsewhere. Refresh and try again.".into()); }
+    if let Some(region_id) = target {
+        let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM regions WHERE id = ?1)", [region_id], |r| r.get(0)).map_err(db_error)?;
+        if !exists { return Err("That region no longer exists.".into()); }
+        tx.execute("INSERT INTO notebook_regions(notebook_id, region_id) VALUES (?1, ?2)
+                    ON CONFLICT(notebook_id) DO UPDATE SET region_id = excluded.region_id",
+            params![id, region_id]).map_err(db_error)?;
+    } else {
+        tx.execute("DELETE FROM notebook_regions WHERE notebook_id = ?1", [id]).map_err(db_error)?;
+    }
+    tx.commit().map_err(db_error)
 }
 
 /// Membership is independent of revision history. Compare the previously
@@ -357,6 +417,18 @@ impl Store {
 
     pub fn create_notebook(&self, name: &str) -> Result<Notebook> {
         create_notebook(&connect(&self.path)?, name)
+    }
+
+    pub fn regions(&self) -> Result<Vec<Region>> {
+        list_regions(&connect(&self.path)?)
+    }
+
+    pub fn create_region(&self, name: &str) -> Result<Region> {
+        create_region(&connect(&self.path)?, name)
+    }
+
+    pub fn move_notebook(&self, id: i64, expected: Option<i64>, target: Option<i64>) -> Result<()> {
+        move_notebook(&mut connect(&self.path)?, id, expected, target)
     }
 
     pub fn move_document(&self, id: i64, expected: Option<i64>, target: Option<i64>) -> Result<()> {
@@ -657,12 +729,69 @@ mod tests {
     }
 
     #[test]
+    fn region_migration_from_v4_preserves_notebook_pages_revisions_and_draft() {
+        let mut db = Connection::open_in_memory().unwrap();
+        for schema in [include_str!("documents_schema.sql"), include_str!("draft_schema.sql"),
+            include_str!("history_schema.sql"), include_str!("notebooks_schema.sql")] {
+            db.execute_batch(schema).unwrap();
+        }
+        db.execute("INSERT INTO documents(id,title,body,revision) VALUES (9,'Existing','latest',2)", []).unwrap();
+        db.execute("INSERT INTO document_revisions(document_id,revision,title,body,updated_at) VALUES
+            (9,1,'Existing','earlier','2026-01-01T00:00:00Z'),(9,2,'Existing','latest','2026-01-02T00:00:00Z')", []).unwrap();
+        db.execute("INSERT INTO notebooks(id,name) VALUES (5,'Existing notebook')", []).unwrap();
+        db.execute("INSERT INTO document_notebooks(document_id,notebook_id) VALUES (9,5)", []).unwrap();
+        replace_draft(&db, 0, Some(&SaveDocument {
+            id: Some(9), expected_revision: Some(2), title: "Existing".into(), body: "draft".into(),
+        })).unwrap();
+        initialize(&mut db).unwrap();
+        initialize(&mut db).unwrap();
+        assert_eq!(list_notebooks(&db).unwrap()[0].region_id, None);
+        assert!(list_regions(&db).unwrap().is_empty());
+        assert_eq!(read_document(&db, 9).unwrap().notebook_id, Some(5));
+        assert_eq!(read_document(&db, 9).unwrap().body, "latest");
+        assert_eq!(read_revision(&db, 9, 1).unwrap().body, "earlier");
+        assert_eq!(read_draft(&db).unwrap().draft.unwrap().body, "draft");
+        assert_eq!(db.query_row("PRAGMA user_version", [], |r| r.get::<_,i64>(0)).unwrap(), SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn region_moves_are_explicit_validated_and_non_destructive() {
+        let mut db = memory();
+        let page = save_document(&mut db, draft("Page", "body"), None).unwrap();
+        let notebook = create_notebook(&db, "Notebook").unwrap();
+        move_document(&mut db, page.id, None, Some(notebook.id)).unwrap();
+        let home = create_region(&db, " Home ").unwrap();
+        let work = create_region(&db, "Work").unwrap();
+        assert_eq!(home.name, "Home");
+        assert!(create_region(&db, "home").is_err());
+        assert!(create_region(&db, " ").is_err());
+        assert!(create_region(&db, &"a".repeat(81)).is_err());
+        assert!(move_notebook(&mut db, notebook.id, None, Some(99999)).is_err());
+        assert!(move_notebook(&mut db, 99999, None, Some(home.id)).is_err());
+        move_notebook(&mut db, notebook.id, None, Some(home.id)).unwrap();
+        assert!(move_notebook(&mut db, notebook.id, None, Some(work.id)).is_err());
+        assert_eq!(list_regions(&db).unwrap()[0].notebook_count, 1);
+        move_notebook(&mut db, notebook.id, Some(home.id), Some(work.id)).unwrap();
+        assert_eq!(list_notebooks(&db).unwrap()[0].region_id, Some(work.id));
+        assert_eq!(list_notebooks(&db).unwrap()[0].page_count, 1);
+        move_notebook(&mut db, notebook.id, Some(work.id), None).unwrap();
+        assert_eq!(list_notebooks(&db).unwrap()[0].region_id, None);
+        assert_eq!(read_document(&db, page.id).unwrap().notebook_id, Some(notebook.id));
+        assert_eq!(read_revision(&db, page.id, 1).unwrap().body, "body");
+        assert_eq!(read_document(&db, page.id).unwrap().revision, 1);
+        assert_eq!(list_documents(&db).unwrap().len(), 1);
+        assert!(db.execute("INSERT INTO notebook_regions VALUES (9999,9999)", []).is_err());
+    }
+
+    #[test]
     fn notebook_assignment_survives_backup_and_reopen() {
         let directory = tempfile::tempdir().unwrap();
         let store = Store::open(directory.path().join("atlas.sqlite3")).unwrap();
         let page = store.save(draft("Page", "text"), None).unwrap();
         let notebook = store.create_notebook("School").unwrap();
         store.move_document(page.id, None, Some(notebook.id)).unwrap();
+        let region = store.create_region("Learning").unwrap();
+        store.move_notebook(notebook.id, None, Some(region.id)).unwrap();
         let backup = store.backup().unwrap();
         let restored_path = directory.path().join("restored.sqlite3");
         std::fs::copy(backup, &restored_path).unwrap();
@@ -670,6 +799,9 @@ mod tests {
         assert_eq!(restored.get(page.id).unwrap().notebook_id, Some(notebook.id));
         assert_eq!(restored.notebooks().unwrap()[0].name, "School");
         assert_eq!(restored.notebooks().unwrap()[0].page_count, 1);
+        assert_eq!(restored.notebooks().unwrap()[0].region_id, Some(region.id));
+        assert_eq!(restored.regions().unwrap()[0].notebook_count, 1);
+        assert_eq!(restored.get(page.id).unwrap().body, "text");
     }
 
 }

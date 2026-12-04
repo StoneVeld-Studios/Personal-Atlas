@@ -1,4 +1,4 @@
-import type { DocumentSummary, Notebook } from "./documents";
+import type { DocumentSummary, Notebook, Region } from "./documents";
 import { notebookCards, type NotebookFilter } from "./notebooks";
 
 export type PageIntent = { kind: "new" } | { kind: "page"; id: number } | { kind: "rename"; id: number } | { kind: "organize"; id: number } | { kind: "notebook"; filter: NotebookFilter };
@@ -6,6 +6,7 @@ export type PageIntent = { kind: "new" } | { kind: "page"; id: number } | { kind
 export interface HorizonSnapshot {
   pages: DocumentSummary[];
   notebooks: Notebook[];
+  regions: Region[];
 }
 
 /** Pure metadata projection; the native list is already newest-first. */
