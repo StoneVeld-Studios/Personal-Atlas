@@ -1,7 +1,8 @@
 import { visualBlocks } from "./markdownModel.ts";
+import { toggleInlineMarkdown } from "./inlineMarkdown.ts";
 /** Formatting commands edit source, never generate HTML or execute content. */
 export type Format = "bold" | "italic" | "heading" | "list" | "strike" | "checklist" | "numbered" | "quote" | "table";
-export interface FormattedSelection { body: string; start: number; end: number; }
+export interface FormattedSelection { body: string; start: number; end: number; message?: string; }
 
 export function formatMarkdown(body: string, from: number, to: number, format: Format): FormattedSelection {
   const start = Math.min(body.length, Math.max(0, Math.min(from, to)));
@@ -17,13 +18,7 @@ export function formatMarkdown(body: string, from: number, to: number, format: F
     return { body: body.slice(0, point) + insertion + body.slice(point), start: point + prefix.length + 2, end: point + prefix.length + 10 };
   }
   if (format === "bold" || format === "italic" || format === "strike") {
-    const marker = format === "bold" ? "**" : format === "strike" ? "~~" : "*";
-    const selected = body.slice(start, end) || "your words";
-    return {
-      body: body.slice(0, start) + marker + selected + marker + body.slice(end),
-      start: start + marker.length,
-      end: start + marker.length + selected.length,
-    };
+    return toggleInlineMarkdown(body, start, end, format);
   }
   // Apply block formatting to full lines, rather than inserting a line marker
   // halfway through a sentence. An ending newline belongs to the next line.

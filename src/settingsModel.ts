@@ -14,7 +14,7 @@ interface SettingGroup {
 /** A single catalogue powers navigation and literal, local settings search. */
 export const settingGroups = [
   { id: "personal", name: "Personalization", items: [
-    { id: "nickname", label: "Universe nickname", keywords: ["name", "identity"] },
+    { id: "nickname", label: "Workspace name", keywords: ["nickname", "universe", "identity", "personal space"] },
     { id: "level", label: "Workspace level", keywords: levels },
     { id: "startupView", label: "Open after Gateway", keywords: [...startupViews, "startup", "last page", "resume"] },
   ] },

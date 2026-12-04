@@ -55,7 +55,7 @@ export default function Settings({ preferences, patch, reset, active = true }: {
     return <label className="settings-option settings-toggle"><input type="checkbox" checked={preferences[key]} onChange={event => patch({ [key]: event.target.checked })}/><span>{label}</span></label>;
   }
   const controls: Record<SettingItemId, ReactNode> = {
-    nickname: <label className="settings-option"><span>Universe nickname</span><input value={preferences.nickname} maxLength={48} placeholder="Optional nickname" onChange={event => patch({ nickname: event.target.value })}/></label>,
+    nickname: <><label className="settings-option"><span>Workspace name</span><input value={preferences.nickname} maxLength={48} placeholder="e.g. My Universe" onChange={event => patch({ nickname: event.target.value })}/></label><p className="muted">Name your personal space on Horizon. This is not a user account or login.</p></>,
     level: <>{choice("level", "Workspace level", levels)}<small className="settings-hint">{levelInfo[preferences.level]}</small></>,
     startupView: <>{choice("startupView", "Open after Gateway", startupViews)}{preferences.startupView === "Resume" && <small className="settings-hint">Resume prioritizes unsaved draft recovery.</small>}</>,
     theme: choice("theme", "Theme", themes),
@@ -81,7 +81,7 @@ export default function Settings({ preferences, patch, reset, active = true }: {
     privacy: <p>Page storage and search are local. No account is needed. Preview does not execute raw HTML or open external page links.</p>,
     version: <p>Personal Atlas · v0.1.0 development preview · Mission 004</p>,
     reset: <div className="settings-reset">
-      {confirmReset ? <><p>Reset workspace and writing preferences? Your pages, favourites and nickname will stay.</p><div className="settings-reset-actions"><button className="reset-action" type="button" onClick={() => { reset(); setConfirmReset(false); }}>Confirm reset</button><button type="button" onClick={() => setConfirmReset(false)}>Cancel</button></div></> : <button className="reset-action" type="button" onClick={() => setConfirmReset(true)}>Reset preferences…</button>}
+      {confirmReset ? <><p>Reset workspace and writing preferences? Your pages, favourites and workspace name will stay.</p><div className="settings-reset-actions"><button className="reset-action" type="button" onClick={() => { reset(); setConfirmReset(false); }}>Confirm reset</button><button type="button" onClick={() => setConfirmReset(false)}>Cancel</button></div></> : <button className="reset-action" type="button" onClick={() => setConfirmReset(true)}>Reset preferences…</button>}
     </div>,
   };
   return <div className="settings-shell">

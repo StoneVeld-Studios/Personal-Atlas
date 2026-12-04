@@ -24,7 +24,7 @@ export function HorizonView({ nickname, favourites, headingRef, onWrite, onNavig
     <div className="horizon-hero">
       <div className="horizon-orbit-art" aria-hidden="true"><i /><i /><i /><b /><span /></div>
       <div className="horizon-hero-content">
-        <p className="eyebrow">{nickname.trim() ? `${nickname.trim()}'s Universe` : "Your Universe"}</p>
+        <p className="eyebrow">{nickname.trim() ? nickname.trim() : "Your Universe"}</p>
         <h1 ref={headingRef} tabIndex={-1}>Horizon</h1>
         <p>Every page starts somewhere.</p>
         <button className="primary-action" type="button" onClick={onWrite}>Open writing space <span aria-hidden="true">→</span></button>

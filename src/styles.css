@@ -722,3 +722,11 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .format-feedback { font-size: .85rem; margin: .2rem 0 .45rem; color: var(--text); }
 
 #document-body[wrap="off"], .visual-block-editor textarea[wrap="off"] { white-space: pre; overflow-wrap: normal; word-break: normal; overflow-x: auto; }
+
+/* Distinguish saved pages from recovered-but-unsaved drafts without flashing text. */
+.page-save-status.draft-indicator { color: #ff938b; }
+:root[data-theme="Parchment"] .page-save-status.draft-indicator { color: #953a32; }
+:root[data-theme="High contrast"] .page-save-status.draft-indicator { color: #ffaaaa; }
+.draft-light { display: inline-block; width: .55em; height: .55em; border-radius: 50%; background: currentColor; margin-right: .4em; vertical-align: .08em; animation: draft-pulse 2.8s ease-in-out infinite; }
+@keyframes draft-pulse { 0%, 100% { opacity: .65; } 50% { opacity: 1; box-shadow: 0 0 .36em currentColor; } }
+@media (prefers-reduced-motion: reduce) { .draft-light { animation: none; } }

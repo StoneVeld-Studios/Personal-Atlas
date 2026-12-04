@@ -593,6 +593,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
 
   function applyFormatting(result: FormattedSelection, label?: string, alignmentBlock?: SourceRange) {
     if (busy || !ready) return;
+    if (result.message) { setFontFeedback(result.message); return; }
     if (mode === "visual") {
       if (!(alignmentBlock ? visual.current?.applyAlignment(result, alignmentBlock) : visual.current?.apply(result))) {
         setFontFeedback("Select a complete editable block first, or use Write."); return;
@@ -1077,7 +1078,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
             {index.snapshot && <ConnectionRoutes snapshot={index.snapshot} id={saved.id} onOpen={id => open(id, true)} />}
           </section>}
           <span className={`page-save-status ${dirty ? "draft-indicator" : "saved-indicator"}`} role="status" title={dirty ? "Save or undo your changes before opening another page." : undefined}>
-            {dirty ? "Unsaved changes" : saved ? "Saved locally" : "New document"}
+            {dirty && <span className="draft-light" aria-hidden="true" />}
+            {dirty ? <strong>Unsaved changes</strong> : saved ? "Saved locally" : "New document"}
             {dirty && recoveryStatus === "pending" && " · securing draft (wait before closing)…"}
             {dirty && recoveryStatus === "saved" && " · draft protected"}
           </span>
