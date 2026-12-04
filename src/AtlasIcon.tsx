@@ -90,4 +90,4 @@ export const settingsIcons = {
   personal: "personal", appearance: "appearance", writing: "write", accessibility: "accessibility", shortcuts: "keyboard", storage: "backup", privacy: "shield", about: "info",
 } as const;
 export const formatIcons = { Text: "format", Paragraph: "paragraph", Insert: "plus", Symbols: "symbols", History: "history", Appearance: "appearance" } as const;
-export const symbolIcons = { All: "symbols", Feelings: "heart", Nature: "nature", Activities: "activities", Symbols: "symbols", Math: "math" } as const;
+export const symbolIcons = { All: "symbols", Feelings: "heart", Nature: "nature", Activities: "activities", Universe: "universe", Symbols: "symbols", Math: "math" } as const;

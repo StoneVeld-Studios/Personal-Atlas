@@ -219,6 +219,29 @@ Preview; confirm the personalised Universe heading and prior pages survive.
   Discovery and Universe navigation. Confirm theme inheritance and keyboard
   accessibility.
 
+### Genesis I — Linux acceptance and targeted refinements (4 December 2026)
+
+- Native Arch Linux/WSL acceptance: draft recovery after restart; backup creation,
+  SQLite integrity and foreign-key checks, schema and full table-content
+  comparison; opening a copied backup in an isolated XDG workspace; stable Jump
+  link resolution; loading earlier revisions as protected drafts and saving as
+  newer revisions without erasing history.
+- Markdown export was opened and edited in an external editor, then imported
+  as a new protected draft and saved as an independent page. Unicode and Atlas
+  link text survived the round trip. Native Print to File produced a readable
+  one-page A4 PDF with visible emoji, headings and no workspace chrome. Minor
+  PDF font warnings and narrow margins merit later cross-platform print testing.
+- This is evidence for the exercised Linux paths, not a production restore or
+  Windows GUI acceptance. The source backup and original workspace were not
+  overwritten. History retains every saved title/body snapshot; no retention
+  limit or automatic cleanup has been introduced.
+- Targeted UI refinement: the Tools selector is narrower on normal desktop
+  layouts, with the existing stacked layout at small or enlarged-text sizes.
+  Revision rows keep their natural height within a scrollable list instead of
+  shrinking into neighbouring rows. The offline symbol picker adds a Universe
+  category and ten general-purpose entries; shared celestial glyphs remain
+  available in their original categories. No database or storage changes.
+
 ### Genesis II — Region design gate
 
 The next storage increment introduces an optional folder/region membership

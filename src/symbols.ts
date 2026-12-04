@@ -1,5 +1,5 @@
 /** Small, offline first-party catalogue of plain Unicode text. */
-export interface SymbolEntry { character: string; name: string; category: string; }
+export interface SymbolEntry { character: string; name: string; category: string; alsoUniverse?: true; }
 export const symbols: readonly SymbolEntry[] = [
   { character: "😀", name: "Happy face smile", category: "Feelings" },
   { character: "😂", name: "Laughing tears", category: "Feelings" },
@@ -11,11 +11,11 @@ export const symbols: readonly SymbolEntry[] = [
   { character: "💚", name: "Green heart", category: "Feelings" },
   { character: "👍", name: "Thumbs up", category: "Feelings" },
   { character: "🦾", name: "Mechanical arm strength", category: "Feelings" },
-  { character: "🌞", name: "Sun sunshine light", category: "Nature" },
-  { character: "🌙", name: "Moon night", category: "Nature" },
-  { character: "⭐", name: "Star", category: "Nature" },
-  { character: "✨", name: "Sparkles magic light", category: "Nature" },
-  { character: "🌍", name: "Earth world globe", category: "Nature" },
+  { character: "🌞", name: "Sun sunshine light", category: "Nature", alsoUniverse: true },
+  { character: "🌙", name: "Moon night", category: "Nature", alsoUniverse: true },
+  { character: "⭐", name: "Star", category: "Nature", alsoUniverse: true },
+  { character: "✨", name: "Sparkles magic light", category: "Nature", alsoUniverse: true },
+  { character: "🌍", name: "Earth world globe", category: "Nature", alsoUniverse: true },
   { character: "🌈", name: "Rainbow", category: "Nature" },
   { character: "🌳", name: "Tree", category: "Nature" },
   { character: "🌱", name: "Seedling plant growth", category: "Nature" },
@@ -29,12 +29,31 @@ export const symbols: readonly SymbolEntry[] = [
   { character: "🐈", name: "Cat", category: "Nature" },
   { character: "📖", name: "Book reading", category: "Activities" },
   { character: "📝", name: "Note writing", category: "Activities" },
-  { character: "✏️", name: "Pencil", category: "Activities" },
+  { character: "✏️", name: "Pencil edit write", category: "Activities" },
   { character: "🎨", name: "Paint art palette", category: "Activities" },
   { character: "💡", name: "Idea light bulb", category: "Activities" },
-  { character: "🚀", name: "Rocket space", category: "Activities" },
+  { character: "🚀", name: "Rocket space spaceship launch", category: "Activities", alsoUniverse: true },
   { character: "🎵", name: "Music note", category: "Activities" },
   { character: "🏆", name: "Trophy achievement", category: "Activities" },
+  { character: "💾", name: "Save disk floppy backup", category: "Activities" },
+  { character: "📄", name: "File page document", category: "Activities" },
+  { character: "📁", name: "Folder directory", category: "Activities" },
+  { character: "📂", name: "Open folder directory", category: "Activities" },
+  { character: "📌", name: "Pin bookmark reminder", category: "Activities" },
+  { character: "🔖", name: "Bookmark label", category: "Activities" },
+  { character: "🔗", name: "Link connection chain", category: "Activities" },
+  { character: "🔍", name: "Find search magnifying glass", category: "Activities" },
+  { character: "🛠️", name: "Tools build repair", category: "Activities" },
+  { character: "✅", name: "Done complete success check", category: "Symbols" },
+  { character: "☄️", name: "Comet loose page", category: "Universe" },
+  { character: "🪐", name: "Saturn ringed planet notebook", category: "Universe" },
+  { character: "🌕", name: "Full moon lunar page", category: "Universe" },
+  { character: "🌑", name: "New moon lunar", category: "Universe" },
+  { character: "🌌", name: "Galaxy universe milky way", category: "Universe" },
+  { character: "🌠", name: "Shooting star meteor", category: "Universe" },
+  { character: "🛸", name: "Spaceship flying saucer UFO spacecraft", category: "Universe" },
+  { character: "🛰️", name: "Satellite orbit spacecraft", category: "Universe" },
+  { character: "🔭", name: "Telescope astronomy explore", category: "Universe" },
   { character: "✓", name: "Check tick", category: "Symbols" },
   { character: "✗", name: "Cross incorrect", category: "Symbols" },
   { character: "☐", name: "Empty checkbox", category: "Symbols" },
@@ -58,12 +77,12 @@ export const symbols: readonly SymbolEntry[] = [
   { character: "√", name: "Square root", category: "Math" },
   { character: "²", name: "Squared superscript two", category: "Math" },
 ];
-export const symbolCategories = ["All", "Feelings", "Nature", "Activities", "Symbols", "Math"] as const;
+export const symbolCategories = ["All", "Feelings", "Nature", "Activities", "Universe", "Symbols", "Math"] as const;
 export type SymbolCategory = typeof symbolCategories[number];
 
 export function searchSymbols(query: string, category: SymbolCategory): SymbolEntry[] {
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return symbols.filter(entry => (category === "All" || entry.category === category) &&
+  return symbols.filter(entry => (category === "All" || entry.category === category || (category === "Universe" && entry.alsoUniverse)) &&
     terms.every(term => `${entry.name} ${entry.character}`.toLowerCase().includes(term)));
 }
 

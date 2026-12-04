@@ -219,7 +219,9 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .page-tools-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 .page-tools-actions button { font-size: .85rem; padding: .35rem .65rem; }
 .revision-list { display: flex; flex-direction: column; gap: .35rem; max-height: 180px; overflow: auto; margin-top: .4rem; }
-.revision-list button { display: flex; gap: .7rem; justify-content: space-between; flex-wrap: wrap; text-align: left; font-size: .85rem; overflow-wrap: anywhere; }
+/* Keep each history row at its natural height; scrolling belongs to the list. */
+.revision-list button { flex: 0 0 auto; display: flex; gap: .25rem .65rem; justify-content: space-between; flex-wrap: wrap; align-items: baseline; text-align: left; font-size: .85rem; overflow-wrap: anywhere; min-width: 0; }
+.revision-list button > span { min-width: 0; max-width: 100%; }
 .editor-status { overflow-wrap: anywhere; }
 
 /* Accessibility preferences scale text and switch to a stacked layout at large sizes. */
@@ -357,12 +359,19 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 
 /* Tools use the same floating inspector as Notebooks. */
 .page-tools-panel { width: min(100%, 38rem); }
+/* Preserve the shared floating inspector, but give the history more room. */
+@media (min-width: 851px) {
+  :root:not([data-text-size="150"]):not([data-text-size="200"]) .page-tools-panel .notebook-browser {
+    grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+  }
+}
+.page-tools-panel .notebook-filters button { flex: 0 0 auto; }
 .page-tools-panel .tool-action { margin-top: .45rem; width: 100%; text-align: left; }
 .tool-file-actions { display: flex; flex-direction: column; gap: .35rem; margin-top: .45rem; }
 .tool-file-actions button { text-align: left; }
 .page-tools-panel .revision-list { max-height: 15rem; padding: .2rem; }
 .revision-list button[aria-current="true"] { color: var(--green); border-color: var(--disabled-border); }
-.revision-title { flex-basis: 100%; font-size: .85em; color: var(--muted); }
+.revision-title { flex: 1 0 100%; font-size: .85em; color: var(--muted); }
 
 /* Horizon introduces depth without putting decoration in the writing surface. */
 .horizon-panel { padding: clamp(.75rem, 2vw, 1.6rem); }
