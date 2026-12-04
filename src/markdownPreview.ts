@@ -14,6 +14,9 @@ function sourcePositions({ visual }: { visual: boolean }) {
       if (node.type === "element" && node.tagName === "input" && node.properties?.type === "checkbox" && offset !== undefined) {
         node.properties.dataAtlasTask = offset;
       }
+      if (visual && node.type === "element" && /^h[1-6]$/.test(node.tagName) && node.position?.start.offset !== undefined) {
+        node.properties.dataAtlasHeading = node.position.start.offset;
+      }
       if ("children" in node) for (const child of node.children) visit(child, offset);
     }
     if (visual) for (const child of tree.children) {

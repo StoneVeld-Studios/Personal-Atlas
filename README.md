@@ -190,3 +190,7 @@ Gateway is now a searchable, categorized settings hub with a responsive category
 - Saved page tabs are session-local and use the existing single-draft guard. Save or discard before switching. Closing a clean active tab opens another saved tab or a blank page.
 - Print / PDF uses the operating system's print dialog and a dedicated print stylesheet; choose Print to File / PDF where available. Native print and desktop layout still need live acceptance.
 - Install pinned dependencies with `npm ci`. No database migration, new native permissions or account required. Production build and 61 frontend tests pass.
+
+### Mission 004 — editor refinement
+
+The compact Page layout consolidates title, session tabs, Focus and status; the editor fills the remaining height. Find/Replace reveals the active literal match inside the source textarea and reports its position. Format is a shared categorized menu for Write and Visual selected-block editing, with a preserved selection and highlighted excerpt. Outline lists real Markdown headings with depth and jumps in Write, Visual and Preview. Visual's Paragraph dropdown lists blocks without occupying a permanent toolbar row. Existing save, recovery and single-draft safeguards remain. No new dependencies, schema changes or native permissions. Production build and 64 frontend tests passed; Chromium UI smoke tests using mocked local commands confirmed match scrolling/wrap, selection formatting, Visual formatting and heading navigation. Native desktop WebView acceptance remains pending.

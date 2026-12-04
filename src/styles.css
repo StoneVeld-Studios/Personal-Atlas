@@ -662,3 +662,59 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 }
 .visual-format { border: 0; margin: 0; padding: 0; min-width: 0; }
 .visual-render [data-atlas-block] { cursor: text; }
+
+/* Mission 004 refinement — compact document chrome and shared formatting. */
+.document-identity { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; min-width: 0; }
+.document-identity .document-title-row { flex: 1 1 15rem; min-width: 0; gap: .4rem; }
+.document-identity .page-tabs { flex: 0 1 auto; max-width: 42%; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.document-identity .page-tab { flex: 0 0 auto; max-width: 12rem; }
+.document-identity .focus-toggle { padding: .35rem .65rem; font-size: .9rem; white-space: nowrap; }
+.document-toolbar { padding-top: 0; }
+.document-content, .document-workspace { gap: .3rem; }
+.document-content > textarea, .document-content > .markdown-preview { flex: 1 1 0; min-height: 12rem; resize: none; }
+.editor-mode .writing-tools { align-items: center; }
+.editor-mode .writing-tools button, .outline-select { min-height: 36px; font-size: .85rem; }
+.outline-select { max-width: 8.75rem; min-width: 0; padding: .3rem .45rem; background: var(--button); color: var(--text); border: 1px solid var(--border); border-radius: 5px; font: inherit; font-size: .85rem; }
+.paragraph-menu { position: static; }
+.paragraph-picker { width: min(100%, 30rem); }
+.paragraph-picker .notebook-page-list button { text-align: left; overflow-wrap: anywhere; }
+.paragraph-picker > button { margin: .2rem 0; }
+.format-picker { width: min(100%, 37rem); max-height: min(58vh, 28rem); }
+.format-layout { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: start; gap: .65rem; margin-top: .4rem; }
+.format-categories { display: flex; flex-direction: column; align-items: stretch; gap: .2rem; padding-right: .45rem; border-right: 1px solid var(--border); }
+.format-picker .format-categories button { text-align: left; padding: .24rem .55rem; min-height: 0; white-space: nowrap; border-radius: 4px; background: var(--button); }
+.format-picker .format-categories button[aria-pressed="true"] { border-color: var(--yellow); color: var(--yellow); background: var(--selected); }
+.format-content { min-width: 0; overflow-wrap: anywhere; }
+.format-content .format-actions { margin-block: .1rem .45rem; }
+.format-content button { border-radius: 4px; min-height: 0; padding: .3rem .5rem; }
+.format-options.compact { flex-direction: column; align-items: stretch; gap: .4rem; margin-top: .15rem; }
+.format-options.compact label { justify-content: space-between; flex-basis: auto; }
+.format-options.compact label:has(input[type="checkbox"]) { justify-content: flex-start; }
+.format-selection { display: grid; gap: .2rem; margin: .4rem 0; color: var(--muted); }
+.format-selection mark { display: block; padding: .35rem .45rem; color: var(--background); background: var(--yellow); border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 4.25rem; overflow: auto; }
+.page-find { padding: .25rem .35rem; gap: .3rem; }
+.page-find button { padding: .3rem .55rem; font-size: .85rem; }
+.page-find input { padding: .35rem .45rem; width: 9.5rem; }
+.page-find small { flex: 1 1 8rem; font-size: .78rem; }
+.page-metrics { gap: .4rem .65rem; min-height: 1.8rem; }
+.page-save-status { margin-left: auto; }
+.page-notice { max-width: 100%; overflow-wrap: anywhere; }
+.editor-status:empty { display: none; }
+.visual-block-header { display: flex; align-items: center; justify-content: space-between; gap: .35rem; flex-wrap: wrap; }
+.visual-block-header button { padding: .25rem .5rem; font-size: .85rem; }
+.visual-columns.editing { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+.visual-block-editor { padding: .45rem; }
+.visual-block-editor textarea { flex: 1 1 0; min-height: 6rem; resize: none; }
+@media (max-width: 900px) {
+  .document-identity .page-tabs { max-width: 100%; flex: 1 1 10rem; }
+  .visual-columns.editing { overflow: auto; }
+  .visual-block-editor textarea { flex: none; min-height: 8rem; height: 25vh; }
+}
+@media (max-width: 760px), (max-height: 600px) {
+  .document-content > textarea, .document-content > .markdown-preview { flex: none; height: clamp(230px, 52vh, 520px); }
+  .visual-writing { min-height: 52vh; }
+}
+:root[data-text-size="150"] .document-content > textarea, :root[data-text-size="200"] .document-content > textarea,
+:root[data-text-size="150"] .document-content > .markdown-preview, :root[data-text-size="200"] .document-content > .markdown-preview { flex: none; height: 52vh; }
+:root[data-text-size="150"] .visual-writing, :root[data-text-size="200"] .visual-writing { min-height: 52vh; }
+:root[data-large-controls="true"] .editor-mode .writing-tools button, :root[data-large-controls="true"] .format-categories button { min-height: 44px; }

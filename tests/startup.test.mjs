@@ -33,6 +33,11 @@ test("Gateway and Page editor module graph imports and renders", async () => {
       assert.match(editor, /Format/); assert.match(editor, /Jump link/);
       assert.match(editor, /Find \/ replace/); assert.match(editor, /Focus/);
       assert.match(editor, /Visual/); assert.match(editor, /Print \/ PDF/);
+      assert.match(editor, /aria-label="Heading outline"/);
+      const visual = renderToStaticMarkup(React.createElement(PageEditor, { level, preferences: { ...((await vite.ssrLoadModule("/src/workspace.ts")).defaultPreferences), editorView: "Visual" } }));
+      assert.match(visual, /Paragraph ▾/);
+      assert.match(visual, /aria-label="Live document"/);
+      assert.doesNotMatch(visual, /Choose a block to edit/);
     }
   } finally {
     await vite.close();

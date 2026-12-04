@@ -29,3 +29,19 @@ export function matchExcerpt(body: string, query: string) {
   return { before: (start ? "…" : "") + body.slice(start, match.index), match: match[0],
     after: body.slice(match.index + match[0].length, end) + (end < body.length ? "…" : "") };
 }
+
+/** Report the literal occurrence in the same non-overlapping order as Next. */
+export function matchPosition(body: string, query: string, selected: number): string {
+  if (!query || selected < 0) return "No matching text.";
+  let count = 0;
+  let ordinal = 0;
+  let cursor = 0;
+  while (cursor <= body.length) {
+    const index = body.indexOf(query, cursor);
+    if (index < 0) break;
+    count++;
+    if (index === selected) ordinal = count;
+    cursor = index + query.length;
+  }
+  return ordinal ? `Match ${ordinal} of ${count}.` : "Match selected.";
+}

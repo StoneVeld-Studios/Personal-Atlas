@@ -1,12 +1,13 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
-import VisualEditor from "./VisualEditor";
-import { toggleTask } from "./markdownModel";
+import VisualEditor, { type VisualEditorHandle } from "./VisualEditor";
+import { revealSelection } from "./editorSelection";
+import { toggleTask, documentHeadings, visualBlocks, type SourceRange } from "./markdownModel";
 import PageTools, { type ToolSection } from "./PageTools";
 import { decidePageIntent, type PageIntent } from "./horizonModel";
-import { formatMarkdown, type Format } from "./formatMarkdown";
+import { formatMarkdown, type Format, type FormattedSelection } from "./formatMarkdown";
 import { newHistory, recordEdit, undoEdit, redoEdit } from "./editHistory";
-import { findText, replaceText } from "./textSearch";
+import { findText, replaceText, matchPosition } from "./textSearch";
 import { fontSizes, fontColours, formatFontSize, formatFontColour, selectedFontSize, toggleDecoration, formatAlignment, type Alignment, type FontSize, type FontColour, type FontSizeResult } from "./fontSize";
 import { filterPages, notebookCards, type NotebookFilter } from "./notebooks";
 import { insertSymbol, searchSymbols, symbolCategories, type SymbolCategory } from "./symbols";
@@ -44,6 +45,14 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const linkButton = useRef<HTMLButtonElement>(null);
   const linkRange = useRef({ start: 0, end: 0 });
   const editor = useRef<HTMLTextAreaElement>(null);
+  const visual = useRef<VisualEditorHandle>(null);
+  const preview = useRef<HTMLDivElement>(null);
+  const [activeBlock, setActiveBlock] = useState<number | null>(null);
+  const [paragraphOpen, setParagraphOpen] = useState(false);
+  const paragraphPanel = useRef<HTMLDivElement>(null);
+  const [formatSection, setFormatSection] = useState<"Text" | "Paragraph" | "Insert" | "Symbols" | "History" | "Appearance">("Text");
+  const [selectionPreview, setSelectionPreview] = useState("");
+
   const [discardPrompt, setDiscardPrompt] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState("");
@@ -55,11 +64,9 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const [formatOpen, setFormatOpen] = useState(false);
   const [fontFeedback, setFontFeedback] = useState("");
   const [currentFontSize, setCurrentFontSize] = useState<FontSize | undefined>();
-  const fontRange = useRef({ start: 0, end: 0 });
   const [routesOpen, setRoutesOpen] = useState(false);
   const routePanel = useRef<HTMLElement>(null);
   const routeButton = useRef<HTMLButtonElement>(null);
-  const [symbolsOpen, setSymbolsOpen] = useState(false);
   const [symbolQuery, setSymbolQuery] = useState("");
   const [symbolCategory, setSymbolCategory] = useState<SymbolCategory>("All");
   const symbolsButton = useRef<HTMLButtonElement>(null);
@@ -110,6 +117,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const persisted = useRef<SaveRequest | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const dirty = title !== (saved?.title ?? "") || body !== (saved?.body ?? "");
+  const headings = useMemo(() => documentHeadings(body), [body]);
+  const blocks = useMemo(() => mode === "visual" ? visualBlocks(body) : [], [body, mode]);
   const deferredBody = useDeferredValue(body);
   const facts = useMemo(() => pageFacts(deferredBody, items), [deferredBody, items]);
   const index = useConnections(saved !== null, items);
@@ -188,11 +197,24 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     if (!formatOpen) return;
     const dismiss = (event: PointerEvent) => {
       if (event.target instanceof Node && !symbolPanel.current?.contains(event.target) &&
-          !symbolsButton.current?.contains(event.target)) { setFormatOpen(false); setSymbolsOpen(false); }
+          !symbolsButton.current?.contains(event.target)) { setFormatOpen(false); }
     };
     document.addEventListener("pointerdown", dismiss);
     return () => document.removeEventListener("pointerdown", dismiss);
   }, [formatOpen]);
+
+  useEffect(() => {
+    if (!paragraphOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !paragraphPanel.current?.contains(event.target)) setParagraphOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setParagraphOpen(false);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", dismiss); document.removeEventListener("keydown", escape); };
+  }, [paragraphOpen]);
 
   useEffect(() => {
     if (!linksOpen) return;
@@ -275,8 +297,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     setPickerOpen(false);
     setLinksOpen(false);
     setFormatOpen(false);
+    setParagraphOpen(false);
     setRoutesOpen(false);
-    setSymbolsOpen(false);
     setDiscardPrompt(false);
     cancelTimer();
     setBusy(true);
@@ -336,8 +358,9 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }, []);
 
   function load(document: AtlasDocument | null) {
+    visual.current?.finish();
+    setActiveBlock(null);
     setHistory(null);
-    setSymbolsOpen(false);
     setNotebooksOpen(false);
     setToolsOpen(false);
     setSaved(document);
@@ -346,6 +369,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     setMode(preferredMode);
     if (document) setOpenTabs(previous => previous.includes(document.id) ? previous : [...previous, document.id]);
     setFindOpen(false);
+    setParagraphOpen(false);
   }
 
   function open(id: number, preview = false, closeId?: number) {
@@ -483,7 +507,6 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     setToolsOpen(true);
     setPickerOpen(false);
     setNotebooksOpen(false);
-    setSymbolsOpen(false);
     setHistory(null);
     setToolSection(saved ? "history" : "files");
     window.requestAnimationFrame(() => toolsPanel.current?.querySelector<HTMLButtonElement>('[aria-label="Close tools"]')?.focus());
@@ -551,77 +574,85 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     });
   }
 
-  function format(format: Format) {
+  function sourceSelection(): SourceRange | null {
+    if (mode === "visual") return visual.current?.selection() ?? null;
     const field = editor.current;
-    if (!field || busy || !ready) return;
-    const result = formatMarkdown(body, field.selectionStart, field.selectionEnd, format);
-    setBody(result.body);
-    setFormatOpen(false);
-    setSymbolsOpen(false);
-    window.requestAnimationFrame(() => {
-      if (editor.current === field) {
-        field.focus();
-        field.setSelectionRange(result.start, result.end);
+    return field ? { start: field.selectionStart, end: field.selectionEnd } : null;
+  }
+
+  function rememberFormattingSelection(range: SourceRange) {
+    setSelectionPreview(body.slice(range.start, range.end));
+    setCurrentFontSize(selectedFontSize(body, range.start, range.end));
+  }
+
+  function applyFormatting(result: FormattedSelection, label?: string) {
+    if (busy || !ready) return;
+    if (mode === "visual") {
+      if (!visual.current?.apply(result)) {
+        setFontFeedback("Select a complete editable block first, or use Write."); return;
       }
-    });
+    } else {
+      const field = editor.current;
+      if (!field) return;
+      setBody(result.body);
+      window.requestAnimationFrame(() => {
+        if (editor.current === field) revealSelection(field, result.start, result.end);
+      });
+    }
+    setSelectionPreview(result.body.slice(result.start, result.end));
+    setCurrentFontSize(selectedFontSize(result.body, result.start, result.end));
+    setFontFeedback(label ? `${label} updated.` : "Formatting updated.");
+    if (!formatOpen) setNotice(label ? `${label} updated.` : "Formatting updated.");
+  }
+
+  function format(command: Format) {
+    const range = sourceSelection();
+    if (!range || busy || !ready) return;
+    applyFormatting(formatMarkdown(body, range.start, range.end, command));
   }
 
   function toggleFormat() {
-    const field = editor.current;
-    if (field) {
-      fontRange.current = { start: field.selectionStart, end: field.selectionEnd };
-      setCurrentFontSize(selectedFontSize(body, field.selectionStart, field.selectionEnd));
-    }
+    if (formatOpen) { setFormatOpen(false); return; }
+    const range = sourceSelection();
+    if (range) rememberFormattingSelection(range);
+    else { setSelectionPreview(""); setCurrentFontSize(undefined); }
+    setFormatSection(mode === "preview" || !range ? "Appearance" : "Text");
     setFontFeedback("");
-    setFormatOpen(value => !value);
-    setSymbolsOpen(false);
+    setFormatOpen(true);
+    setParagraphOpen(false);
     setLinksOpen(false);
   }
 
+  function applyInlineFormat(result: FontSizeResult, label: string) {
+    if (!result.ok) { setFontFeedback(result.message); return; }
+    applyFormatting(result.selection, label);
+  }
   function applyFontSize(size: FontSize | "default") {
-    const field = editor.current;
-    if (!field || busy || !ready) return;
-    const { start, end } = fontRange.current;
-    applyInlineFormat(formatFontSize(body, start, end, size), "Font size");
+    const range = sourceSelection();
+    if (range) applyInlineFormat(formatFontSize(body, range.start, range.end, size), "Font size");
   }
   function applyColour(colour: FontColour | "default") {
-    const { start, end } = fontRange.current;
-    applyInlineFormat(formatFontColour(body, start, end, colour), "Text colour");
+    const range = sourceSelection();
+    if (range) applyInlineFormat(formatFontColour(body, range.start, range.end, colour), "Text colour");
   }
-  function applyInlineFormat(result: FontSizeResult, label: string) {
-    const field = editor.current;
-    if (!field || busy || !ready) return;
-    if (!result.ok) { setFontFeedback(result.message); return; }
-    setBody(result.selection.body);
-    setFormatOpen(false);
-    setSymbolsOpen(false);
-    setNotice(`${label} updated. Open Preview or Visual to see the result.`);
-    window.requestAnimationFrame(() => {
-      if (editor.current === field) {
-        field.focus();
-        field.setSelectionRange(result.selection.start, result.selection.end);
-      }
-    });
-  }
-
   function applyDecoration(kind: "underline" | "highlight") {
-    const { start, end } = fontRange.current;
-    applyInlineFormat(toggleDecoration(body, start, end, kind), kind);
+    const range = sourceSelection();
+    if (range) applyInlineFormat(toggleDecoration(body, range.start, range.end, kind), kind);
   }
   function align(value: Alignment) {
-    const { start, end } = fontRange.current;
-    applyInlineFormat(formatAlignment(body, start, end, value), "Paragraph alignment");
+    const range = sourceSelection();
+    if (range) applyInlineFormat(formatAlignment(body, range.start, range.end, value), "Paragraph alignment");
   }
   function changeTask(offset: number, checked: boolean) {
     if (!busy && ready) setBody(toggleTask(body, offset, checked));
   }
   function toggleLinks() {
     if (linksOpen) { setLinksOpen(false); return; }
-    const field = editor.current;
-    if (!field) return;
-    linkRange.current = { start: field.selectionStart, end: field.selectionEnd };
+    const range = sourceSelection();
+    if (!range) return;
+    linkRange.current = range;
     setFormatOpen(false);
-    setSymbolsOpen(false);
+    setParagraphOpen(false);
     setToolsOpen(false);
     setNotebooksOpen(false);
     setPickerOpen(false);
@@ -631,45 +662,28 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }
 
   function insertLink(page: DocumentSummary) {
-    const field = editor.current;
-    if (!field || busy || !ready) return;
+    if (busy || !ready) return;
     const { start, end } = linkRange.current;
     const markdown = pageLink(page, body.slice(start, end));
-    setBody(body.slice(0, start) + markdown + body.slice(end));
+    applyFormatting({ body: body.slice(0, start) + markdown + body.slice(end), start: start + markdown.length, end: start + markdown.length });
     setLinksOpen(false);
-    window.requestAnimationFrame(() => {
-      if (editor.current === field) {
-        field.focus();
-        field.setSelectionRange(start + markdown.length, start + markdown.length);
-      }
-    });
-  }
-
-  function toggleSymbols() {
-    if (symbolsOpen) { setSymbolsOpen(false); return; }
-    setToolsOpen(false);
-    setNotebooksOpen(false);
-    setPickerOpen(false);
-    setLinksOpen(false);
-    setSymbolQuery("");
-    setSymbolCategory("All");
-    setSymbolsOpen(true);
-    window.requestAnimationFrame(() => symbolSearch.current?.focus());
   }
 
   function addSymbol(character: string) {
-    const field = editor.current;
-    if (!field || busy || !ready) return;
-    const result = insertSymbol(body, field.selectionEnd, character);
-    setBody(result.body);
-    setSymbolsOpen(false);
+    const range = sourceSelection();
+    if (!range || busy || !ready) return;
+    const result = insertSymbol(body, range.end, character);
+    applyFormatting({ body: result.body, start: result.cursor, end: result.cursor });
+  }
+
+  function jumpHeading(offset: number) {
+    const heading = headings.find(item => item.start === offset);
+    if (!heading) return;
+    setParagraphOpen(false);
     setFormatOpen(false);
-    window.requestAnimationFrame(() => {
-      if (editor.current === field) {
-        field.focus();
-        field.setSelectionRange(result.cursor, result.cursor);
-      }
-    });
+    if (mode === "write" && editor.current) revealSelection(editor.current, heading.start, heading.end);
+    else if (mode === "visual") visual.current?.jumpHeading(heading.start);
+    else preview.current?.querySelector(`[data-atlas-heading="${heading.start}"]`)?.scrollIntoView({ block: "start" });
   }
 
   function discard() {
@@ -689,6 +703,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   function showFind() {
     if (!ready || busy) return;
     setMode("write");
+    setFormatOpen(false); setLinksOpen(false); setParagraphOpen(false); setActiveBlock(null);
     setFindOpen(true);
     setFindMessage("");
     setConfirmReplaceAll(false);
@@ -699,9 +714,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     const index = findText(body, findQuery, findNextOffset.current);
     if (index < 0) { setFindMessage("No matching text."); return; }
     findNextOffset.current = index + findQuery.length;
-    editor.current?.focus();
-    editor.current?.setSelectionRange(index, findNextOffset.current);
-    setFindMessage("Match selected.");
+    if (editor.current) revealSelection(editor.current, index, findNextOffset.current);
+    setFindMessage(matchPosition(body, findQuery, index));
   }
   function replaceMatch(all = false) {
     if (busy || !ready || !findQuery) return;
@@ -714,7 +728,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     setFindMessage(`${result.count} replacement${result.count === 1 ? "" : "s"}.`);
     setConfirmReplaceAll(false);
     findNextOffset.current = result.end;
-    window.requestAnimationFrame(() => { field.focus(); field.setSelectionRange(result.end, result.end); });
+    window.requestAnimationFrame(() => { if (editor.current === field) revealSelection(field, result.end, result.end); });
   }
 
   useEffect(() => {
@@ -728,22 +742,27 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         }
       }
       if (event.key === "Escape" && !event.defaultPrevented) {
-        if (findOpen) setFindOpen(false);
+        if (formatOpen) { setFormatOpen(false); event.preventDefault(); }
+        else if (paragraphOpen) { setParagraphOpen(false); event.preventDefault(); }
+        else if (linksOpen) { setLinksOpen(false); event.preventDefault(); }
+        else if (findOpen) setFindOpen(false);
         else if (focusMode && !formatOpen && !toolsOpen && !notebooksOpen && !pickerOpen && !linksOpen && !routesOpen) onToggleFocus();
       }
     }
     document.addEventListener("keydown", keyboard);
     return () => document.removeEventListener("keydown", keyboard);
-  }, [active, dirty, title, body, busy, ready, findOpen, focusMode, formatOpen, toolsOpen, notebooksOpen, pickerOpen, linksOpen, routesOpen]);
+  }, [active, dirty, title, body, busy, ready, findOpen, focusMode, formatOpen, paragraphOpen, toolsOpen, notebooksOpen, pickerOpen, linksOpen, routesOpen]);
+
+  const canFormat = !busy && ready && mode !== "preview" && (mode === "write" || activeBlock !== null);
+  const selectionChanged = (range: SourceRange) => { if (formatOpen) rememberFormattingSelection(range); };
+  const changeMode = (next: typeof mode) => {
+    setFormatOpen(false); setLinksOpen(false); setParagraphOpen(false); setMode(next);
+    if (next !== "visual") setActiveBlock(null);
+    if (next !== "write") setFindOpen(false);
+  };
 
   return <section className="page-editor" aria-label="Local document editor">
-    <div className="page-editor-heading">
-      <h1 id="page-heading" tabIndex={-1}>Page</h1>
-      <button type="button" aria-pressed={focusMode} onClick={onToggleFocus}>{focusMode ? "Exit Focus" : "Focus"}</button>
-      <span className={dirty ? "draft-indicator" : "saved-indicator"}>
-        {dirty ? "Unsaved changes" : saved ? "Saved locally" : "New document"}
-      </span>
-    </div>
+    <h1 id="page-heading" className="visually-hidden" tabIndex={-1}>Page</h1>
     <div className="document-workspace">
       <div className="document-toolbar" role="group" aria-label="Document controls">
         <button type="button" disabled={dirty || busy || !ready}
@@ -850,6 +869,14 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           <button type="button" className="discard-action" disabled={busy} onClick={discard}>Yes, undo changes</button>
         </div>
       </div>}
+      <div className="document-content">
+        <div className="document-identity">
+        <div className="document-title-row">
+          <label htmlFor="document-title">Title</label>
+          <input id="document-title" value={title} maxLength={200}
+            disabled={busy || !ready} onChange={event => setTitle(event.target.value)}
+            placeholder="Give your page a title" />
+        </div>
       {openTabs.length > 0 && <div className="page-tabs" role="group" aria-label="Open saved pages">
         {openTabs.map(id => {
           const item = items.find(page => page.id === id);
@@ -859,32 +886,47 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
             <button type="button" aria-label={`Close tab ${item.title}`} disabled={busy || (saved?.id === id && dirty)} onClick={() => closeTab(id)}>×</button>
           </div>;
         })}
-        {dirty && <small className="muted">Save before switching pages.</small>}
       </div>}
-      <div className="document-content">
-        <div className="document-title-row">
-          <label htmlFor="document-title">Title</label>
-          <input id="document-title" value={title} maxLength={200}
-            disabled={busy || !ready} onChange={event => setTitle(event.target.value)}
-            placeholder="Give your page a title" />
+          <button className="focus-toggle" type="button" aria-pressed={focusMode} onClick={onToggleFocus}>{focusMode ? "Exit Focus" : "Focus"}</button>
         </div>
         <div className="editor-mode" role="group" aria-label="Editor mode">
-          <button type="button" aria-pressed={mode === "write"} onClick={() => setMode("write")}>Write</button>
-          <button type="button" aria-pressed={mode === "visual"} onClick={() => { setSymbolsOpen(false); setLinksOpen(false); setFormatOpen(false); setMode("visual"); }}>Visual</button>
-          <button type="button" aria-pressed={mode === "preview"} onClick={() => { setSymbolsOpen(false); setLinksOpen(false); setFormatOpen(false); setMode("preview"); }}>Preview</button>
+          <button type="button" aria-pressed={mode === "write"} onClick={() => changeMode("write")}>Write</button>
+          <button type="button" aria-pressed={mode === "visual"} onClick={() => changeMode("visual")}>Visual</button>
+          <button type="button" aria-pressed={mode === "preview"} onClick={() => changeMode("preview")}>Preview</button>
           <div className="writing-tools" role="group" aria-label="Writing tools">
+            <select className="outline-select" aria-label="Heading outline" title="Jump to a heading" value="" disabled={!headings.length}
+              onChange={event => { if (event.target.value) jumpHeading(Number(event.target.value)); }}>
+              <option value="">Outline · {headings.length}</option>
+              {headings.map(heading => <option key={heading.start} value={heading.start}>{("#".repeat(heading.depth)) + " " + heading.title}</option>)}
+            </select>
+            {mode === "visual" && <div className="paragraph-menu" ref={paragraphPanel}>
+              <button type="button" aria-expanded={paragraphOpen} onClick={() => { setParagraphOpen(value => !value); setFormatOpen(false); setLinksOpen(false); }}>Paragraph ▾</button>
+              {paragraphOpen && <section className="symbol-picker paragraph-picker" aria-label="Choose a visual block">
+                <div className="notebook-heading"><strong>Paragraphs & blocks</strong><button type="button" onClick={() => setParagraphOpen(false)}>Close</button></div>
+                <button type="button" disabled={busy || !ready} onClick={() => { visual.current?.appendParagraph(); setParagraphOpen(false); }}>＋ New paragraph</button>
+                {activeBlock !== null && <button type="button" onClick={() => { visual.current?.finish(); setParagraphOpen(false); }}>Done editing block</button>}
+                <div className="notebook-page-list">
+                  {blocks.map((block, index) => <button type="button" key={block.start} disabled={busy || !ready}
+                    aria-current={activeBlock === index ? "true" : undefined}
+                    onClick={() => { visual.current?.selectBlock(index); setParagraphOpen(false); }}>
+                    {index + 1}. {block.label} — {body.slice(block.start, block.end).slice(0, 65).split("\n")[0]}
+                  </button>)}
+                </div>
+              </section>}
+            </div>}
+
             <button type="button" disabled={!ready || busy || !body.trim()} onClick={() => window.print()}>Print / PDF</button>
             <button type="button" onClick={showFind} disabled={!ready || busy}>Find / replace</button>
             <button type="button" ref={symbolsButton} aria-expanded={formatOpen}
               aria-controls={formatOpen ? "format-picker" : undefined}
-              onClick={toggleFormat}>Format ▾</button>
-            {mode === "write" && <>
-              <button type="button" disabled={busy || !ready} onClick={() => format("heading")}>Heading</button>
+              onMouseDown={event => event.preventDefault()} onClick={toggleFormat}>Format ▾</button>
+            {mode !== "preview" && <>
+              <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => format("heading")}>Heading</button>
               <button type="button" ref={linkButton} aria-expanded={linksOpen}
-                disabled={busy || !ready || !items.length} onClick={toggleLinks}>Jump link</button>
+                disabled={!canFormat || !items.length} onMouseDown={event => event.preventDefault()} onClick={toggleLinks}>Jump link</button>
             </>}
           </div>
-          {mode === "write" && linksOpen && <section ref={linkPanel} className="symbol-picker page-link-panel" aria-label="Insert a page link"
+          {mode !== "preview" && linksOpen && <section ref={linkPanel} className="symbol-picker page-link-panel" aria-label="Insert a page link"
             onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); setLinksOpen(false); linkButton.current?.focus(); } }}>
             <div className="notebook-heading"><strong>Jump link · choose a page</strong><button type="button" onClick={() => { setLinksOpen(false); linkButton.current?.focus(); }}>Close</button></div>
             <input aria-label="Find a page to link" value={linkQuery} placeholder="Find page…" onChange={event => setLinkQuery(event.target.value)} />
@@ -895,59 +937,82 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           </section>}
           {formatOpen && <section ref={symbolPanel} id="format-picker" className="symbol-picker format-picker" aria-label="Format and appearance"
             onKeyDown={event => {
-              if (event.key === "Escape") { event.stopPropagation(); setFormatOpen(false); setSymbolsOpen(false); symbolsButton.current?.focus(); }
+              if (event.key === "Escape") { event.stopPropagation(); setFormatOpen(false); symbolsButton.current?.focus(); }
             }}>
-            <div className="notebook-heading"><strong>Format & appearance</strong><button type="button" onClick={() => { setFormatOpen(false); setSymbolsOpen(false); symbolsButton.current?.focus(); }}>Close</button></div>
-            {mode === "write" && <div className="format-actions">
-              <button type="button" disabled={busy || !ready || !editHistory.past.length} onClick={() => undoBody()}>Undo</button>
-              <button type="button" disabled={busy || !ready || !editHistory.future.length} onClick={() => undoBody(true)}>Redo</button>
-              <button type="button" disabled={busy || !ready} onClick={() => format("bold")}><strong>Bold</strong></button>
-              <button type="button" disabled={busy || !ready} onClick={() => format("italic")}><em>Italic</em></button>
-              <button type="button" disabled={busy || !ready} onClick={() => format("list")}>List</button>
-              <button type="button" disabled={busy || !ready} onClick={() => format("numbered")}>Numbered list</button>
-              <button type="button" disabled={busy || !ready} onClick={() => format("strike")}>Strike</button>
-              <button type="button" disabled={busy || !ready} onClick={() => applyDecoration("underline")}>Underline</button>
-              <button type="button" disabled={busy || !ready} onClick={() => applyDecoration("highlight")}>Highlight</button>
-              <button type="button" disabled={busy || !ready} onClick={() => format("quote")}>Quote</button>
-              <button type="button" disabled={busy || !ready} onClick={() => format("checklist")}>Checklist</button>
-              <button type="button" disabled={busy || !ready} onClick={() => format("table")}>Table</button>
-              <button type="button" disabled={busy || !ready} aria-expanded={symbolsOpen} onClick={toggleSymbols}>😊 Symbols</button>
+            <div className="notebook-heading"><strong>Format & appearance</strong><button type="button" onMouseDown={event => event.preventDefault()} onClick={() => setFormatOpen(false)}>Close</button></div>
+            {mode !== "preview" && <div className="format-selection" aria-live="polite">
+              {selectionPreview ? <><small>Selected text · {selectionPreview.length} characters</small><mark>{selectionPreview.slice(0, 240)}{selectionPreview.length > 240 ? "…" : ""}</mark></>
+                : <small>{mode === "visual" && activeBlock === null ? "Choose a paragraph or double-click a block to edit." : "Select text for character formatting, or place the cursor for paragraph formatting."}</small>}
             </div>}
-            <div className="format-options">
-              {mode === "write" && <label>Font size <select aria-label="Font size for selected text" value={currentFontSize ?? ""} disabled={busy || !ready}
-                onChange={event => { if (event.target.value) applyFontSize(event.target.value === "default" ? "default" : Number(event.target.value) as FontSize); }}>
-                <option value="" disabled>Choose size</option>
-                <option value="default">Default size</option>
-                {fontSizes.map(size => <option key={size} value={size}>{size} pt</option>)}
-              </select></label>}
-              {mode === "write" && <label>Selected colour <select aria-label="Colour for selected text" value="" disabled={busy || !ready} onChange={event => { if (event.target.value) applyColour(event.target.value as FontColour | "default"); }}>
-                <option value="" disabled>Choose colour</option><option value="default">Default colour</option>
-                {Object.keys(fontColours).map(colour => <option key={colour} value={colour}>{colour}</option>)}
-              </select></label>}
-              {mode === "write" && <label>Paragraph alignment <select value="" disabled={busy || !ready} onChange={event => align(event.target.value as Alignment)}>
-                <option value="" disabled>Choose alignment</option>{["left", "center", "right", "justify"].map(value => <option key={value}>{value}</option>)}
-              </select></label>}
-              <label>Page text colour <select value={preferences.textTone} onChange={event => onPreferences({ textTone: event.target.value as Preferences["textTone"] })}>
-                {textTones.map(tone => <option key={tone} value={tone}>{tone}</option>)}
-              </select></label>
-              <label><input type="checkbox" checked={preferences.preserveLines} onChange={event => onPreferences({ preserveLines: event.target.checked })} /> Keep line breaks in Preview (lyrics / poetry)</label>
+            <div className="format-layout">
+              <div className="format-categories" role="group" aria-label="Formatting categories">
+                {(["Text", "Paragraph", "Insert", "Symbols", "History", "Appearance"] as const).map(category =>
+                  <button key={category} type="button" disabled={mode === "preview" && category !== "Appearance"} aria-pressed={formatSection === category}
+                    onMouseDown={event => event.preventDefault()} onClick={() => { setFormatSection(category); setFontFeedback(""); }}>{category}</button>)}
+              </div>
+              <div className="format-content">
+                {formatSection === "Text" && <>
+                  <div className="format-actions">
+                    <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => format("bold")}><strong>Bold</strong></button>
+                    <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => format("italic")}><em>Italic</em></button>
+                    <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => format("strike")}>Strike</button>
+                    <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => applyDecoration("underline")}>Underline</button>
+                    <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => applyDecoration("highlight")}>Highlight</button>
+                  </div>
+                  <div className="format-options compact">
+                    <label>Font size <select aria-label="Font size for selected text" value={currentFontSize ?? ""} disabled={!canFormat}
+                      onChange={event => { if (event.target.value) applyFontSize(event.target.value === "default" ? "default" : Number(event.target.value) as FontSize); }}>
+                      <option value="" disabled>Choose size</option><option value="default">Default size</option>
+                      {fontSizes.map(size => <option key={size} value={size}>{size} pt</option>)}
+                    </select></label>
+                    <label>Selected colour <select aria-label="Colour for selected text" value="" disabled={!canFormat}
+                      onChange={event => { if (event.target.value) applyColour(event.target.value as FontColour | "default"); }}>
+                      <option value="" disabled>Choose colour</option><option value="default">Default colour</option>
+                      {Object.keys(fontColours).map(colour => <option key={colour} value={colour}>{colour}</option>)}
+                    </select></label>
+                  </div>
+                </>}
+                {formatSection === "Paragraph" && <>
+                  <div className="format-options compact"><label>Alignment <select value="" disabled={!canFormat} onChange={event => align(event.target.value as Alignment)}>
+                    <option value="" disabled>Choose alignment</option>{["left", "center", "right", "justify"].map(value => <option key={value}>{value}</option>)}
+                  </select></label></div>
+                  <div className="format-actions">
+                    {([["heading", "Heading"], ["list", "List"], ["numbered", "Numbered list"], ["quote", "Quote"], ["checklist", "Checklist"]] as const).map(([command, label]) =>
+                      <button key={command} type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => format(command)}>{label}</button>)}
+                  </div>
+                </>}
+                {formatSection === "Insert" && <div className="format-actions">
+                  <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => format("table")}>Table</button>
+                  <button type="button" disabled={!canFormat || !items.length} onMouseDown={event => event.preventDefault()} onClick={toggleLinks}>Jump link</button>
+                  <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => setFormatSection("Symbols")}>Symbols</button>
+                </div>}
+                {formatSection === "Symbols" && <>
+                  <div className="symbol-picker-header">
+                    <label htmlFor="symbol-search">Find a symbol</label>
+                    <input id="symbol-search" ref={symbolSearch} value={symbolQuery} onChange={event => setSymbolQuery(event.target.value)} placeholder="e.g. star, heart, arrow" />
+                  </div>
+                  <div className="symbol-categories" role="group" aria-label="Symbol categories">
+                    {symbolCategories.map(category => <button type="button" key={category} aria-pressed={symbolCategory === category} onMouseDown={event => event.preventDefault()} onClick={() => setSymbolCategory(category)}>{category}</button>)}
+                  </div>
+                  <div className="symbol-grid" aria-label="Available symbols">
+                    {searchSymbols(symbolQuery, symbolCategory).map(entry => <button type="button" key={entry.character} disabled={!canFormat} aria-label={entry.name} title={entry.name} onMouseDown={event => event.preventDefault()} onClick={() => addSymbol(entry.character)}>{entry.character}</button>)}
+                  </div>
+                  {searchSymbols(symbolQuery, symbolCategory).length === 0 && <p className="muted">No matches. Try another word or category.</p>}
+                </>}
+                {formatSection === "History" && <div className="format-actions">
+                  <button type="button" disabled={busy || !ready || !editHistory.past.length} onMouseDown={event => event.preventDefault()} onClick={() => undoBody()}>Undo</button>
+                  <button type="button" disabled={busy || !ready || !editHistory.future.length} onMouseDown={event => event.preventDefault()} onClick={() => undoBody(true)}>Redo</button>
+                </div>}
+                {formatSection === "Appearance" && <div className="format-options compact">
+                  <label>Page text colour <select value={preferences.textTone} onChange={event => onPreferences({ textTone: event.target.value as Preferences["textTone"] })}>
+                    {textTones.map(tone => <option key={tone} value={tone}>{tone}</option>)}
+                  </select></label>
+                  <label><input type="checkbox" checked={preferences.preserveLines} onChange={event => onPreferences({ preserveLines: event.target.checked })} /> Keep line breaks in Preview (lyrics / poetry)</label>
+                  <p className="muted">Page colour and line breaks are view preferences. Workspace text size is in Settings.</p>
+                </div>}
+                {fontFeedback && <p role="status" className="muted">{fontFeedback}</p>}
+              </div>
             </div>
-            {mode === "write" && <p className="muted">Highlight words, then choose a size or colour. See the result in Preview.</p>}
-            {fontFeedback && <p role="status" className="muted">{fontFeedback}</p>}
-            <p className="muted">Page colour and line breaks are view preferences. Workspace text size is in Settings.</p>
-            {mode === "write" && symbolsOpen && <>
-              <div className="symbol-picker-header">
-                <label htmlFor="symbol-search">Find a symbol</label>
-                <input id="symbol-search" ref={symbolSearch} value={symbolQuery} onChange={event => setSymbolQuery(event.target.value)} placeholder="e.g. star, heart, arrow" />
-              </div>
-              <div className="symbol-categories" role="group" aria-label="Symbol categories">
-                {symbolCategories.map(category => <button type="button" key={category} aria-pressed={symbolCategory === category} onClick={() => setSymbolCategory(category)}>{category}</button>)}
-              </div>
-              <div className="symbol-grid" aria-label="Available symbols">
-                {searchSymbols(symbolQuery, symbolCategory).map(entry => <button type="button" key={entry.character} disabled={busy} aria-label={entry.name} title={entry.name} onClick={() => addSymbol(entry.character)}>{entry.character}</button>)}
-              </div>
-              {searchSymbols(symbolQuery, symbolCategory).length === 0 && <p className="muted">No matches. Try another word or category.</p>}
-            </>}
           </section>}
         </div>
         {findOpen && mode === "write" && <section className="page-find" aria-label="Find and replace in page">
@@ -962,13 +1027,13 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         {mode === "write" ? <>
           <label className="visually-hidden" htmlFor="document-body">{simple ? "Write your page" : "Markdown source"}</label>
           <textarea ref={editor} id="document-body" value={body} disabled={busy || !ready}
-            onChange={event => setBody(event.target.value)} spellCheck={preferences.spellcheck}
+            onChange={event => setBody(event.target.value)} onSelect={event => selectionChanged({ start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd })} spellCheck={preferences.spellcheck}
             placeholder={simple ? "Start writing here. This is your space." : "# Start writing\n\nYour page stays on this device."} />
-        </> : mode === "visual" ? <VisualEditor body={body} pages={items} disabled={busy || !ready}
+        </> : mode === "visual" ? <VisualEditor ref={visual} body={body} onBlockChange={setActiveBlock} onSelectionChange={selectionChanged} pages={items} disabled={busy || !ready}
           preserveLines={preferences.preserveLines} spellcheck={preferences.spellcheck} onChange={setBody}
           onOpen={id => open(id, true)} onTask={busy || !ready ? undefined : changeTask} onUndo={undoBody} />
-          : <div className={`markdown-preview${preferences.preserveLines ? " preserve-lines" : ""}`} aria-label="Rendered Markdown">
-          {body.trim() ? <Markdown {...localPreviewOptions(items, id => open(id, true), busy || !ready ? undefined : changeTask)}>{body}</Markdown>
+          : <div ref={preview} className={`markdown-preview${preferences.preserveLines ? " preserve-lines" : ""}`} aria-label="Rendered Markdown">
+          {body.trim() ? <Markdown {...localPreviewOptions(items, id => open(id, true), busy || !ready ? undefined : changeTask, true)}>{body}</Markdown>
             : <p className="muted">Nothing to preview yet.</p>}
         </div>}
         <div className="page-metrics">
@@ -984,18 +1049,20 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
             {index.error && <p role="alert">{index.error} <button type="button" onClick={index.refresh}>Retry</button></p>}
             {index.snapshot && <ConnectionRoutes snapshot={index.snapshot} id={saved.id} onOpen={id => open(id, true)} />}
           </section>}
+          <span className={`page-save-status ${dirty ? "draft-indicator" : "saved-indicator"}`} role="status" title={dirty ? "Save or undo your changes before opening another page." : undefined}>
+            {dirty ? "Unsaved changes" : saved ? "Saved locally" : "New document"}
+            {dirty && recoveryStatus === "pending" && " · securing draft (wait before closing)…"}
+            {dirty && recoveryStatus === "saved" && " · draft protected"}
+          </span>
+          {notice && <span className="page-notice saved-indicator" role="status" title={notice}>{notice}</span>}
         </div>
         <div className="editor-status" aria-live="polite">
         {simple && dirty && !title.trim() && <p className="muted">Give your page a title before saving.</p>}
-        {simple && dirty && <p className="muted">Save or undo your changes before opening another page.</p>}
-        {dirty && recoveryStatus === "pending" && <p role="status" className="muted">{simple ? "Keeping your changes safe… wait before closing." : "Checkpointing draft… wait before closing."}</p>}
-        {dirty && recoveryStatus === "saved" && <p role="status" className="saved-indicator">{simple ? "Draft recovery ready. Save page to keep this version." : "Draft recovery ready. Save page to commit a revision."}</p>}
         {recoveryStatus === "failed" && <div role="alert" className="editor-error">
           <p>Recovery not confirmed: {recoveryError}</p>
           <button type="button" disabled={busy} onClick={() => setRecoveryRetry(value => value + 1)}>Retry recovery</button>
         </div>}
         {busy && <p role="status" className="muted">Working with local storage…</p>}
-        {notice && <p role="status" className="saved-indicator">{notice}</p>}
         {error && <p role="alert" className="editor-error">{error}</p>}
         </div>
       </div>

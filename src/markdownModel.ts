@@ -45,3 +45,26 @@ export function replaceSourceRange(body: string, range: SourceRange, replacement
     range: { start: range.start, end: range.start + replacement.length },
   };
 }
+
+export interface DocumentHeading extends SourceRange { depth: number; title: string; }
+
+/** Build a source-position outline from actual headings, excluding code and
+ * escaped hash characters. Inline decorations do not leak into the labels. */
+export function documentHeadings(body: string): DocumentHeading[] {
+  const headings: DocumentHeading[] = [];
+  function visibleText(node: Root | RootContent): string {
+    if (node.type === "text" || node.type === "inlineCode") return node.value;
+    if (node.type === "image" || node.type === "imageReference") return node.alt ?? "";
+    if (node.type === "break") return " ";
+    return "children" in node ? node.children.map(visibleText).join("") : "";
+  }
+  function visit(node: Root | RootContent) {
+    if (node.type === "heading" && node.position?.start.offset !== undefined && node.position.end.offset !== undefined) {
+      headings.push({ start: node.position.start.offset, end: node.position.end.offset,
+        depth: node.depth, title: visibleText(node).replace(/\s+/g, " ").trim() || "(Untitled heading)" });
+    }
+    if ("children" in node) node.children.forEach(visit);
+  }
+  visit(parseMarkdown(body));
+  return headings;
+}
