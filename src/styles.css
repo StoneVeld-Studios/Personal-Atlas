@@ -655,6 +655,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .gateway, .workspace > header, .workspace > nav, .page-editor > :not(.print-sheet) { display: none !important; }
   .print-sheet { display: block !important; color: black; font-family: system-ui, sans-serif; --border: #aaa; --ink-gold: #755500; --ink-mint: #245f26; --ink-rose: #93294b; --ink-sky: #174e8f; --ink-violet: #5b368b; }
   .print-sheet h1, .print-sheet h2, .print-sheet h3 { color: black; break-after: avoid; }
+  .print-sheet { overflow-wrap: anywhere; }
   .print-sheet pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .print-sheet button { background: none; border: none; padding: 0; color: #333; text-decoration: underline; }
   .print-sheet.preserve-lines p, .print-sheet.preserve-lines li { white-space: pre-line; }
@@ -718,3 +719,6 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 :root[data-text-size="150"] .document-content > .markdown-preview, :root[data-text-size="200"] .document-content > .markdown-preview { flex: none; height: 52vh; }
 :root[data-text-size="150"] .visual-writing, :root[data-text-size="200"] .visual-writing { min-height: 52vh; }
 :root[data-large-controls="true"] .editor-mode .writing-tools button, :root[data-large-controls="true"] .format-categories button { min-height: 44px; }
+.format-feedback { font-size: .85rem; margin: .2rem 0 .45rem; color: var(--text); }
+
+#document-body[wrap="off"], .visual-block-editor textarea[wrap="off"] { white-space: pre; overflow-wrap: normal; word-break: normal; overflow-x: auto; }

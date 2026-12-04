@@ -157,6 +157,51 @@ export function formatAlignment(body: string, from: number, to: number, value: A
   return formatMark(body, paragraph.position.start.offset!, paragraph.position.end.offset!, "alignment", { kind: "alignment", value });
 }
 function formatMark(body: string, from: number, to: number, kind: MarkKind, mark: Mark | null): FontSizeResult {
+  const single = formatSingleMark(body, from, to, kind, mark);
+  if (single.ok || kind === "alignment") return single;
+
+  // A list marker is structural Markdown, not text. Apply the mark inside
+  // each selected item's paragraph instead of wrapping the entire list.
+  const start = Math.max(0, Math.min(body.length, from, to));
+  const end = Math.max(start, Math.min(body.length, Math.max(from, to)));
+  const tree = parseMarkdown(body) as unknown as Node;
+  let list: Node | undefined;
+  function enclosing(node: Node) {
+    if (node.type === "list" && (node.position?.start.offset ?? Infinity) <= start &&
+        (node.position?.end.offset ?? -1) >= end - (body.slice(start, end).match(/\s*$/)?.[0].length ?? 0)) list = node;
+    node.children?.forEach(enclosing);
+  }
+  enclosing(tree);
+  if (!list || start === end) return single;
+  const ranges: { start: number; end: number }[] = [];
+  let unsupported = false;
+  function collect(node: Node) {
+    const a = node.position?.start.offset;
+    const b = node.position?.end.offset;
+    if (a === undefined || b === undefined || b <= start || a >= end) return;
+    if (node.type === "paragraph") {
+      const left = Math.max(start, a);
+      const right = Math.min(end, b);
+      if (body.slice(left, right).trim()) ranges.push({ start: left, end: right });
+    } else if (node.type === "list" || node.type === "listItem") node.children?.forEach(collect);
+    else unsupported = true;
+  }
+  collect(list);
+  if (unsupported || !ranges.length) return single;
+
+  let next = body;
+  // Work backwards so source offsets for earlier items remain valid. Reject
+  // the entire operation if any item's syntax cannot be safely preserved.
+  for (const range of ranges.reverse()) {
+    const result = formatSingleMark(next, range.start, range.end, kind, mark);
+    if (!result.ok) return result;
+    next = result.selection.body;
+  }
+  if (JSON.stringify(canonical(analyze(body).root)) !== JSON.stringify(canonical(analyze(next).root))) return single;
+  return { ok: true, selection: { body: next, start, end: end + next.length - body.length } };
+}
+
+function formatSingleMark(body: string, from: number, to: number, kind: MarkKind, mark: Mark | null): FontSizeResult {
   const start = Math.max(0, Math.min(body.length, from, to));
   const end = Math.max(start, Math.min(body.length, Math.max(from, to)));
   if (!body.slice(start, end).trim()) return { ok: false, message: "Highlight the words you want to format first." };

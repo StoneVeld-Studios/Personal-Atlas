@@ -80,3 +80,12 @@ test("selection reveal scrolls wrapped matches into view, retains the exact rang
     globalThis.getComputedStyle = oldStyle;
   }
 });
+
+test("format picker uses captured selection, rejecting changed source or mode", async () => {
+  const { formattingRange } = await import("../src/editorSelection.ts");
+  const target = { body: "Select these words", mode: "write", range: { start: 7, end: 12 } };
+  assert.deepEqual(formattingRange(target, target.body, "write"), { start: 7, end: 12 });
+  assert.equal(formattingRange(target, "Different document", "write"), null);
+  assert.equal(formattingRange(target, target.body, "visual"), null);
+  assert.equal(formattingRange(null, target.body, "write"), null);
+});

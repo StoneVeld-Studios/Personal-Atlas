@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import VisualEditor, { type VisualEditorHandle } from "./VisualEditor";
-import { revealSelection } from "./editorSelection";
+import { revealSelection, formattingRange, type FormatTarget } from "./editorSelection";
 import { toggleTask, documentHeadings, visualBlocks, type SourceRange } from "./markdownModel";
 import PageTools, { type ToolSection } from "./PageTools";
 import { decidePageIntent, type PageIntent } from "./horizonModel";
@@ -52,6 +52,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const paragraphPanel = useRef<HTMLDivElement>(null);
   const [formatSection, setFormatSection] = useState<"Text" | "Paragraph" | "Insert" | "Symbols" | "History" | "Appearance">("Text");
   const [selectionPreview, setSelectionPreview] = useState("");
+  const formatTarget = useRef<FormatTarget | null>(null);
 
   const [discardPrompt, setDiscardPrompt] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
@@ -574,13 +575,17 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     });
   }
 
-  function sourceSelection(): SourceRange | null {
+  function sourceSelection(useRemembered = true): SourceRange | null {
+    // GTK/WebKit native dropdowns may move focus or collapse the textarea
+    // selection. The range captured when opening Format is authoritative.
+    if (useRemembered && formatOpen) return formattingRange(formatTarget.current, body, mode);
     if (mode === "visual") return visual.current?.selection() ?? null;
     const field = editor.current;
     return field ? { start: field.selectionStart, end: field.selectionEnd } : null;
   }
 
   function rememberFormattingSelection(range: SourceRange) {
+    formatTarget.current = { body, mode, range };
     setSelectionPreview(body.slice(range.start, range.end));
     setCurrentFontSize(selectedFontSize(body, range.start, range.end));
   }
@@ -599,9 +604,10 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         if (editor.current === field) revealSelection(field, result.start, result.end);
       });
     }
+    formatTarget.current = { body: result.body, mode, range: { start: result.start, end: result.end } };
     setSelectionPreview(result.body.slice(result.start, result.end));
     setCurrentFontSize(selectedFontSize(result.body, result.start, result.end));
-    setFontFeedback(label ? `${label} updated.` : "Formatting updated.");
+    setFontFeedback(label ? `${label} updated. See the result in Visual or Preview.` : "Formatting updated.");
     if (!formatOpen) setNotice(label ? `${label} updated.` : "Formatting updated.");
   }
 
@@ -613,9 +619,9 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
 
   function toggleFormat() {
     if (formatOpen) { setFormatOpen(false); return; }
-    const range = sourceSelection();
+    const range = sourceSelection(false);
     if (range) rememberFormattingSelection(range);
-    else { setSelectionPreview(""); setCurrentFontSize(undefined); }
+    else { formatTarget.current = null; setSelectionPreview(""); setCurrentFontSize(undefined); }
     setFormatSection(mode === "preview" || !range ? "Appearance" : "Text");
     setFontFeedback("");
     setFormatOpen(true);
@@ -629,11 +635,15 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }
   function applyFontSize(size: FontSize | "default") {
     const range = sourceSelection();
-    if (range) applyInlineFormat(formatFontSize(body, range.start, range.end, size), "Font size");
+    if (!range) { setFontFeedback("Select text in the editor first."); return; }
+    const result = formatFontSize(body, range.start, range.end, size);
+    applyInlineFormat(result, "Font size");
+    if (result.ok) setCurrentFontSize(size === "default" ? undefined : size);
   }
   function applyColour(colour: FontColour | "default") {
     const range = sourceSelection();
-    if (range) applyInlineFormat(formatFontColour(body, range.start, range.end, colour), "Text colour");
+    if (!range) { setFontFeedback("Select text in the editor first."); return; }
+    applyInlineFormat(formatFontColour(body, range.start, range.end, colour), "Text colour");
   }
   function applyDecoration(kind: "underline" | "highlight") {
     const range = sourceSelection();
@@ -754,7 +764,10 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }, [active, dirty, title, body, busy, ready, findOpen, focusMode, formatOpen, paragraphOpen, toolsOpen, notebooksOpen, pickerOpen, linksOpen, routesOpen]);
 
   const canFormat = !busy && ready && mode !== "preview" && (mode === "write" || activeBlock !== null);
-  const selectionChanged = (range: SourceRange) => { if (formatOpen) rememberFormattingSelection(range); };
+  const selectionChanged = (range: SourceRange) => {
+    // Do not let native focus/selection notifications replace a captured range.
+    if (formatOpen && formatTarget.current?.body !== body && document.activeElement instanceof HTMLTextAreaElement) rememberFormattingSelection(range);
+  };
   const changeMode = (next: typeof mode) => {
     setFormatOpen(false); setLinksOpen(false); setParagraphOpen(false); setMode(next);
     if (next !== "visual") setActiveBlock(null);
@@ -944,6 +957,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
               {selectionPreview ? <><small>Selected text · {selectionPreview.length} characters</small><mark>{selectionPreview.slice(0, 240)}{selectionPreview.length > 240 ? "…" : ""}</mark></>
                 : <small>{mode === "visual" && activeBlock === null ? "Choose a paragraph or double-click a block to edit." : "Select text for character formatting, or place the cursor for paragraph formatting."}</small>}
             </div>}
+            {fontFeedback && <p role="status" className="format-feedback">{fontFeedback}</p>}
             <div className="format-layout">
               <div className="format-categories" role="group" aria-label="Formatting categories">
                 {(["Text", "Paragraph", "Insert", "Symbols", "History", "Appearance"] as const).map(category =>
@@ -1007,10 +1021,10 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
                   <label>Page text colour <select value={preferences.textTone} onChange={event => onPreferences({ textTone: event.target.value as Preferences["textTone"] })}>
                     {textTones.map(tone => <option key={tone} value={tone}>{tone}</option>)}
                   </select></label>
+                  <label><input type="checkbox" checked={preferences.wordWrap} onChange={event => onPreferences({ wordWrap: event.target.checked })} /> Word wrap while writing</label>
                   <label><input type="checkbox" checked={preferences.preserveLines} onChange={event => onPreferences({ preserveLines: event.target.checked })} /> Keep line breaks in Preview (lyrics / poetry)</label>
-                  <p className="muted">Page colour and line breaks are view preferences. Workspace text size is in Settings.</p>
+                  <p className="muted">Word wrap changes the editor only, not Markdown or printed layout. Workspace text size is in Settings.</p>
                 </div>}
-                {fontFeedback && <p role="status" className="muted">{fontFeedback}</p>}
               </div>
             </div>
           </section>}
@@ -1026,11 +1040,11 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         </section>}
         {mode === "write" ? <>
           <label className="visually-hidden" htmlFor="document-body">{simple ? "Write your page" : "Markdown source"}</label>
-          <textarea ref={editor} id="document-body" value={body} disabled={busy || !ready}
+          <textarea ref={editor} id="document-body" value={body} wrap={preferences.wordWrap ? "soft" : "off"} disabled={busy || !ready}
             onChange={event => setBody(event.target.value)} onSelect={event => selectionChanged({ start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd })} spellCheck={preferences.spellcheck}
             placeholder={simple ? "Start writing here. This is your space." : "# Start writing\n\nYour page stays on this device."} />
         </> : mode === "visual" ? <VisualEditor ref={visual} body={body} onBlockChange={setActiveBlock} onSelectionChange={selectionChanged} pages={items} disabled={busy || !ready}
-          preserveLines={preferences.preserveLines} spellcheck={preferences.spellcheck} onChange={setBody}
+          preserveLines={preferences.preserveLines} spellcheck={preferences.spellcheck} wordWrap={preferences.wordWrap} onChange={setBody}
           onOpen={id => open(id, true)} onTask={busy || !ready ? undefined : changeTask} onUndo={undoBody} />
           : <div ref={preview} className={`markdown-preview${preferences.preserveLines ? " preserve-lines" : ""}`} aria-label="Rendered Markdown">
           {body.trim() ? <Markdown {...localPreviewOptions(items, id => open(id, true), busy || !ready ? undefined : changeTask, true)}>{body}</Markdown>

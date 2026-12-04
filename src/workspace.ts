@@ -17,11 +17,11 @@ export type Theme = typeof themes[number];
 export interface Preferences { level: WorkspaceLevel; textSize: TextSize; nickname: string; favourites: number[]; textTone: TextTone; preserveLines: boolean;
   theme: Theme; writingFont: typeof writingFonts[number]; lineSpacing: typeof lineSpacings[number];
   pageWidth: typeof pageWidths[number]; startupView: typeof startupViews[number]; editorView: typeof editorViews[number];
-  spellcheck: boolean; reducedMotion: boolean; largeControls: boolean; lastPageId: number | null;
+  spellcheck: boolean; wordWrap: boolean; reducedMotion: boolean; largeControls: boolean; lastPageId: number | null;
 }
 export const defaultPreferences: Preferences = { level: "Essential", textSize: "100", nickname: "", favourites: [], textTone: "Classic", preserveLines: false,
   theme: "Atlas", writingFont: "Original", lineSpacing: "Comfortable", pageWidth: "Full",
-  startupView: "Horizon", editorView: "Write", spellcheck: true, reducedMotion: false, largeControls: false, lastPageId: null,
+  startupView: "Horizon", editorView: "Write", spellcheck: true, wordWrap: true, reducedMotion: false, largeControls: false, lastPageId: null,
 };
 
 export const levelInfo: Record<WorkspaceLevel, string> = {
@@ -60,6 +60,7 @@ export function parsePreferences(raw: string | null): Preferences {
       startupView: choice(startupViews, settings.startupView, defaultPreferences.startupView),
       editorView: choice(editorViews, settings.editorView, defaultPreferences.editorView),
       spellcheck: settings.spellcheck !== false,
+      wordWrap: settings.wordWrap !== false,
       reducedMotion: settings.reducedMotion === true,
       largeControls: settings.largeControls === true,
       lastPageId: typeof settings.lastPageId === "number" && Number.isSafeInteger(settings.lastPageId) && settings.lastPageId > 0 ? settings.lastPageId : null,

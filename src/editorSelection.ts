@@ -1,3 +1,17 @@
+import type { SourceRange } from "./markdownModel.ts";
+
+export interface FormatTarget {
+  body: string;
+  mode: "write" | "preview" | "visual";
+  range: SourceRange;
+}
+
+/** A native menu can blur or collapse the live selection; never use stale
+ * offsets after a document or mode change. */
+export function formattingRange(target: FormatTarget | null, body: string, mode: FormatTarget["mode"]): SourceRange | null {
+  return target?.body === body && target.mode === mode ? target.range : null;
+}
+
 /** Select an exact UTF-16 source range and reveal it, including wrapped lines.
  * A textarea's native selection APIs do not guarantee scrolling on WebKit. */
 export function revealSelection(field: HTMLTextAreaElement, start: number, end: number): void {

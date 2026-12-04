@@ -71,3 +71,24 @@ test("a soft line break in lyrics stays intact and partial word sizing does not 
   assert.equal(partial.ok, true);
   assert.equal(pageFacts(partial.selection.body, pages).words, 1);
 });
+
+test("size and colour apply to multiple selected list items without altering markers", async () => {
+  const { formatFontColour } = await import("../src/fontSize.ts");
+  const body = "# Products\n\n- Product 1\n- Product 2\n- Product 3\n\nEnd";
+  const start = body.indexOf("- Product");
+  const end = body.indexOf("\n\nEnd");
+  const size = formatFontSize(body, start, end, 24);
+  assert.equal(size.ok, true, size.message);
+  assert.equal((render(size.selection.body).match(/font-size:2rem/g) || []).length, 3);
+  assert.equal((render(size.selection.body).match(/<li>/g) || []).length, 3);
+  const resized = formatFontSize(size.selection.body, size.selection.start, size.selection.end, 36);
+  assert.equal(resized.ok, true, resized.message);
+  assert.equal((resized.selection.body.match(/font-size:/g) || []).length, 3);
+  const colour = formatFontColour(resized.selection.body, resized.selection.start, resized.selection.end, "Rose");
+  assert.equal(colour.ok, true, colour.message);
+  assert.equal((render(colour.selection.body).match(/--ink-rose/g) || []).length, 3);
+  assert.equal(pageFacts(colour.selection.body, []).words, pageFacts(body, []).words);
+  const reset = formatFontSize(size.selection.body, size.selection.start, size.selection.end, "default");
+  assert.equal(reset.ok, true, reset.message);
+  assert.equal(reset.selection.body, body);
+});
