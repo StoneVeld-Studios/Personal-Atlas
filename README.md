@@ -134,3 +134,13 @@ remain, including the page and formatting actions; icon-only close/favourite
 and camera controls keep their accessible names. Actual inserted symbols and
 document link text are never decorated or changed. Planet, moon and comet
 glyphs identify the same things in the Navigator, legend and page lists.
+
+### Genesis II — Jump routes (Wormholes)
+
+Select a saved moon or comet and choose **Inspect Jump routes** to discover
+outgoing links from its saved Markdown. The inspector lists real destinations
+throughout the Universe, including other regions and loose pages; select one
+to travel there without opening or editing its document. Cyan dashed routes
+and rings identify rendered targets, and unresolved local links are counted.
+Only the selected saved body is read. No database changes, new permissions
+or background indexing are required.

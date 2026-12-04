@@ -299,3 +299,35 @@ before release. No schema or region changes were included in the icon update.
 - This is a presentation-only change: no storage migration, new native
   commands, new dependencies, or page writes. Visual native acceptance
   is separate from the previously verified persistence tests.
+
+### Genesis II — Jump routes (Wormholes)
+
+- Select a saved moon or comet and explicitly choose Inspect Jump routes.
+  Only the selected saved body is read through the existing bounded
+  get_document command; the shared Markdown parser resolves stable links
+  and unique relative Markdown filenames against the full Universe snapshot.
+  Code, images and non-local links do not create routes. Broken or ambiguous
+  local links are counted separately.
+- The inspector lists distinct outgoing destinations with their notebook or
+  loose-page location, paginated to twelve. A self-link is identified as
+  the selected page. A destination uses the existing camera travel function,
+  including region, sector and orbit selection; opening it in Page remains
+  a separate draft-protected action.
+- Cyan dashed curves and target rings represent actual links only when
+  their endpoints are rendered in the current scene. Routes outside the
+  visible scene remain accessible through the inspector. Closing inspection,
+  changing selection or leaving the Universe discards read results.
+  Failures are shown with Retry; old in-flight reads cannot replace a new
+  selection. No background indexing, database migration, native permission,
+  content mutation or new dependency is introduced.
+- Local acceptance: production frontend build, 92 frontend tests (including
+  four route tests), and 14 Python tests passed. The native machine was
+  offline and the local Chromium executable unavailable, so interactive
+  browser and native desktop acceptance remain pending.
+- Manual review: in an isolated workspace, create links to another moon,
+  a page in a different region or sector, a loose comet, and a nonexistent
+  ID. Inspect the source, verify the link count and unresolved warning,
+  travel to each destination, then open in Page. Confirm same-planet paths
+  track orbital positions, pause reduces motion, and selection changes or
+  failed reads do not display stale links. Check keyboard navigation and
+  large text. No database changes should result from inspection or travel.
