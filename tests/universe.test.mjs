@@ -96,3 +96,51 @@ test("region membership filters planets without losing loose pages or global sea
   assert.equal(destinationRegion("all", match.world), "all");
   assert.equal(destinationRegion(20, worlds[3]), "unassigned");
 });
+
+test("visual regions group interleaved notebook IDs without mutating source order or losing destinations", async () => {
+  const { groupWorldsForMap, filterWorlds, destinationRegion, sectorLayout } = await vite.ssrLoadModule("/src/universeModel.ts");
+  const worlds = buildUniverse({
+    notebooks: Array.from({length: 14}, (_, i) => ({...notebook(i + 1), regionId: i % 3 === 0 ? null : i % 3 === 1 ? 20 : 10})),
+    pages: [page(1, null), page(2, 14, "Remote target")],
+  });
+  const original = JSON.stringify(worlds);
+  const grouped = groupWorldsForMap(worlds);
+  assert.equal(JSON.stringify(worlds), original);
+  assert.deepEqual(grouped.map(w => w.id).sort(), worlds.map(w => w.id).sort());
+  assert.deepEqual(grouped.map(w => w.regionId), [10,10,10,10,20,20,20,20,20,null,null,null,null,null,null]);
+  const target = searchUniverse(worlds, "Remote target")[0].world;
+  for (const current of ["all", 10, "unassigned"]) {
+    const next = destinationRegion(current, target);
+    const ordered = groupWorldsForMap(filterWorlds(worlds, next));
+    const sector = locateWorld(ordered, target.id);
+    const visible = ordered.slice(sector * WORLDS_PER_SECTOR, (sector + 1) * WORLDS_PER_SECTOR);
+    const index = visible.findIndex(w => w.id === target.id);
+    assert.ok(index >= 0);
+    assert.ok(Number.isFinite(sectorLayout(visible, next === "all").positions[index].x));
+  }
+});
+
+test("region boundaries enclose only their assigned planets, with no overlapping territories", async () => {
+  const { sectorLayout } = await vite.ssrLoadModule("/src/universeModel.ts");
+  for (let count = 1; count <= WORLDS_PER_SECTOR; count++) {
+    // Exhaust all assignments of up to six worlds (including unassigned).
+    for (let code = 0; code < 3 ** count; code++) {
+      const worlds = Array.from({length: count}, (_, i) => ({
+        id: i + 1, name: "Planet", pages: [], regionId: [null, 1, 2][Math.floor(code / 3 ** i) % 3],
+      }));
+      const {positions, bands} = sectorLayout(worlds, true);
+      for (const [i, pos] of positions.entries()) {
+        const enclosing = bands.filter(b => pos.x >= b.x && pos.x <= b.x + b.width && pos.y >= b.y && pos.y <= b.y + b.height);
+        assert.deepEqual(enclosing.map(b => b.regionId), worlds[i].regionId === null ? [] : [worlds[i].regionId]);
+      }
+      for (const [i, a] of bands.entries()) {
+        assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.width <= MAP_WIDTH && a.y + a.height <= MAP_HEIGHT);
+        for (const b of bands.slice(i + 1)) {
+          assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y);
+        }
+      }
+      assert.deepEqual(sectorLayout(worlds, false).positions, worlds.map((_, i) => worldPosition(i, count)));
+    }
+  }
+  assert.deepEqual(sectorLayout([], true), {positions: [], bands: []});
+});

@@ -281,3 +281,21 @@ before release. No schema or region changes were included in the icon update.
   acceptance remains pending. Use an isolated copy of a fresh schema-4
   backup for the first native migration test; keep the original untouched.
   Do not downgrade a schema-5 database in place.
+
+### Genesis II — Visual region increment
+
+- The native Arch/WSL isolated schema-4 migration, cross-region travel,
+  creation of two regions, assignment of both notebooks, new backup and
+  restart were verified on 4 pages and 21 revisions. All five original
+  tables matched the original backup exactly; all seven tables matched
+  the new backup, with no SQLite integrity or foreign-key errors.
+- All regions now groups assigned notebooks by stable region ID before
+  sector pagination, leaving unassigned notebooks and comets outside the
+  coloured territories. Region outlines follow row and sector boundaries
+  so they never enclose an unrelated planet. Selecting a map label or
+  navigator region enters that region; empty regions remain reachable
+  from the navigator and dropdown. Search stays global and uses the same
+  ordering as the scene and camera. The region-free layout is unchanged.
+- This is a presentation-only change: no storage migration, new native
+  commands, new dependencies, or page writes. Visual native acceptance
+  is separate from the previously verified persistence tests.

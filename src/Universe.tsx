@@ -1,8 +1,8 @@
 import { AtlasIcon } from "./AtlasIcon";
 import { memo, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import type { HorizonSnapshot, PageIntent } from "./horizonModel";
-import { buildUniverse, filterWorlds, destinationRegion, type RegionFilter, locateWorld, searchUniverse, worldPosition, moonPosition, seededNoise, cometPosition, cometDust,
-  MAP_WIDTH, MAP_HEIGHT, WORLDS_PER_SECTOR, MOONS_PER_VIEW, type World, type WorldId, type Point } from "./universeModel";
+import { buildUniverse, filterWorlds, destinationRegion, type RegionFilter, locateWorld, searchUniverse, groupWorldsForMap, sectorLayout, moonPosition, seededNoise, cometPosition, cometDust,
+  MAP_WIDTH, MAP_HEIGHT, WORLDS_PER_SECTOR, MOONS_PER_VIEW, type World, type WorldId, type Point, type RegionBand } from "./universeModel";
 
 const PALETTES = [
   ["#f6ce97", "#ae5336", "#382125", "#b86a49"],
@@ -10,6 +10,8 @@ const PALETTES = [
   ["#c0e3e6", "#426f87", "#14212f", "#7dabbf"],
   ["#d9d1ae", "#6d7959", "#1e292b", "#a6b892"],
 ];
+const REGION_COLOURS = ["#d7b66e", "#80b7d8", "#a9c79b", "#c7a0cf", "#e1a38d", "#9bb6e7"];
+const regionColour = (id: number) => REGION_COLOURS[(Math.max(1, id) - 1) % REGION_COLOURS.length]!;
 const STARS = Array.from({ length: 220 }, (_, i) => ({
   x: seededNoise(i * 3) * MAP_WIDTH, y: seededNoise(i * 3 + 1) * MAP_HEIGHT,
   radius: .35 + seededNoise(i * 3 + 2) ** 4 * 1.6,
@@ -19,6 +21,10 @@ const truncate = (name: string, length = 25) => name.length > length ? name.slic
 
 interface SceneProps {
   worlds: World[];
+  positions: readonly Point[];
+  bands: readonly RegionBand[];
+  regions: HorizonSnapshot["regions"];
+  onRegion: (id: number) => void;
   selected: WorldId | null;
   selectedPage: number | null;
   orbitPage: number;
@@ -51,7 +57,7 @@ const Comet = memo(function Comet({ id, angle }: { id: number; angle: number }) 
 });
 
 /** No external textures, assets or network calls. The star field is decorative. */
-function Scene({ worlds, selected, selectedPage, orbitPage, camera, paused, visit, favourites, onWorld, onPage }: SceneProps) {
+function Scene({ worlds, positions, bands, regions, onRegion, selected, selectedPage, orbitPage, camera, paused, visit, favourites, onWorld, onPage }: SceneProps) {
   const [seconds, setSeconds] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -88,8 +94,24 @@ function Scene({ worlds, selected, selectedPage, orbitPage, camera, paused, visi
       {STARS.map((star, index) => <circle key={index} cx={star.x} cy={star.y} r={star.radius} opacity={star.opacity} fill="#e5e9f6"/>)}
     </g>
     <g className="universe-camera" style={{ transform: `translate(${MAP_WIDTH / 2}px,${MAP_HEIGHT / 2}px) scale(${camera.zoom}) translate(${-camera.x}px,${-camera.y}px)` }}>
+      {bands.map(band => {
+        const name = regions.find(region => region.id === band.regionId)?.name;
+        if (!name) return null;
+        const colour = regionColour(band.regionId);
+        return <g key={`${band.regionId}-${band.y}`}>
+          <rect x={band.x} y={band.y} width={band.width} height={band.height} rx="40"
+            fill={colour} fillOpacity=".047" stroke={colour} strokeOpacity=".48" strokeDasharray="4 6" pointerEvents="none"/>
+          {selected === null && <g className="universe-object" role="button" tabIndex={0}
+            aria-label={`Enter region: ${name}`} onClick={() => onRegion(band.regionId)}
+            onKeyDown={event => activate(event, () => onRegion(band.regionId))}>
+            <title>{name} · enter region</title>
+            <rect className="universe-hit" x={band.x + 12} y={band.y + 5} width={band.width - 24} height="27" rx="8" fill="#101723" fillOpacity=".92" stroke={colour} strokeOpacity=".3"/>
+            <text x={band.x + band.width / 2} y={band.y + 23} textAnchor="middle" fill={colour} fontSize="12" fontWeight="600">{truncate(name, 26)} ↗</text>
+          </g>}
+        </g>;
+      })}
       {worlds.map((world, index) => {
-        const pos = worldPosition(index, worlds.length);
+        const pos = positions[index]!;
         const isLoose = world.id === "loose";
         const active = selected === world.id;
         const palette = isLoose ? 0 : Math.abs(Number(world.id)) % PALETTES.length;
@@ -170,7 +192,7 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
   const [regionFilter, setRegionFilter] = useState<RegionFilter>("all");
   const regions = snapshot.regions ?? [];
   const region = typeof regionFilter === "number" && !regions.some(item => item.id === regionFilter) ? "all" : regionFilter;
-  const regionWorlds = useMemo(() => filterWorlds(worlds, region), [worlds, region]);
+  const regionWorlds = useMemo(() => groupWorldsForMap(filterWorlds(worlds, region)), [worlds, region]);
   const regionName = region === "all" ? "GENESIS" : region === "unassigned" ? "UNASSIGNED & LOOSE" : regions.find(item => item.id === region)?.name ?? "GENESIS";
   const [sector, setSector] = useState(0);
   const [selected, setSelected] = useState<WorldId | null>(null);
@@ -184,19 +206,20 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
   const sectorCount = Math.max(1, Math.ceil(regionWorlds.length / WORLDS_PER_SECTOR));
   const currentSector = Math.min(sector, sectorCount - 1);
   const visible = regionWorlds.slice(currentSector * WORLDS_PER_SECTOR, (currentSector + 1) * WORLDS_PER_SECTOR);
+  const layout = sectorLayout(visible, region === "all");
   const world = visible.find(item => item.id === selected);
   const index = world ? visible.indexOf(world) : -1;
   const page = world?.pages.find(item => item.id === selectedPage);
   const matches = useMemo(() => searchUniverse(worlds, query), [worlds, query]);
   const orbitCount = Math.max(1, Math.ceil((world?.pages.length ?? 0) / MOONS_PER_VIEW));
   const currentOrbit = Math.min(orbitPage, orbitCount - 1);
-  const camera = exploring ? pan : world ? { ...worldPosition(index, visible.length), zoom: 2.05 } : { x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2, zoom: 1 };
+  const camera = exploring ? pan : world ? { ...layout.positions[index]!, zoom: 2.05 } : { x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2, zoom: 1 };
   function travel(id: WorldId, pageId?: number) {
     const destination = worlds.find(item => item.id === id);
     if (!destination) return;
     const nextRegion = destinationRegion(region, destination);
     setRegionFilter(nextRegion);
-    setSector(locateWorld(filterWorlds(worlds, nextRegion), id));
+    setSector(locateWorld(groupWorldsForMap(filterWorlds(worlds, nextRegion)), id));
     setSelected(id);
     setSelectedPage(pageId ?? null);
     setOrbitPage(pageId === undefined ? 0 : Math.max(0, Math.floor(destination.pages.findIndex(item => item.id === pageId) / MOONS_PER_VIEW)));
@@ -204,6 +227,9 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
   }
   function reset(nextSector = currentSector) {
     setSector(nextSector); setSelected(null); setSelectedPage(null); setOrbitPage(0); setExploring(false);
+  }
+  function enterRegion(next: RegionFilter) {
+    setRegionFilter(next); setQuery(""); setResultPage(0); reset(0);
   }
   function move(dx: number, dy: number, zoom = pan.zoom) {
     setPan(previous => ({ x: Math.min(MAP_WIDTH, Math.max(0, previous.x + dx)),
@@ -214,8 +240,7 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
       <label className="universe-region-filter"><AtlasIcon name="universe"/><span>Region</span>
         <select aria-label="Universe region" value={region} onChange={event => {
           const value = event.target.value;
-          setRegionFilter(value === "all" || value === "unassigned" ? value : Number(value));
-          setQuery(""); setResultPage(0); reset(0);
+          enterRegion(value === "all" || value === "unassigned" ? value : Number(value));
         }}>
           <option value="all">All regions</option><option value="unassigned">Unassigned &amp; loose</option>
           {regions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -243,7 +268,7 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
     </div>
     <div className="universe-layout">
       <div className={`universe-scene${paused || reducedMotion ? " universe-paused" : ""}`}>
-        <Scene worlds={visible} selected={selected} selectedPage={selectedPage} orbitPage={currentOrbit} camera={camera}
+        <Scene worlds={visible} positions={layout.positions} bands={layout.bands} regions={regions} onRegion={enterRegion} selected={selected} selectedPage={selectedPage} orbitPage={currentOrbit} camera={camera}
           paused={paused || reducedMotion} visit={visit} favourites={favourites} onWorld={travel} onPage={travel}/>
         <div className="universe-coordinate">{regionName} / SECTOR {currentSector + 1} OF {sectorCount}</div>
         {!visible.length && <div className="universe-empty"><strong>{region === "all" ? "Every universe starts somewhere." : "No destinations in this region yet."}</strong><p>{region === "all" ? "Create a notebook or save your first page." : "Assign a notebook in the notebook manager, or select All regions."}</p><button onClick={() => onNavigate({kind: "notebook", filter: "all"})}><AtlasIcon name="notebook"/>Open notebooks</button></div>}
@@ -251,7 +276,7 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
           <button aria-label="Move left" onClick={() => move(-65, 0)}><AtlasIcon name="left"/></button><button aria-label="Move up" onClick={() => move(0, -65)}><AtlasIcon name="up"/></button><button aria-label="Move down" onClick={() => move(0, 65)}><AtlasIcon name="down"/></button><button aria-label="Move right" onClick={() => move(65, 0)}><AtlasIcon name="right"/></button>
           <button aria-label="Zoom out" onClick={() => move(0, 0, pan.zoom - .25)}><AtlasIcon name="minus"/></button><button aria-label="Zoom in" onClick={() => move(0, 0, pan.zoom + .25)}><AtlasIcon name="plus"/></button>
         </div>}
-        <div className="universe-legend"><span><AtlasIcon name="planet"/>Planet · notebook</span><span><AtlasIcon name="moon"/>Moon · Markdown</span><span><AtlasIcon name="comet"/>Comet · loose page</span></div>
+        <div className="universe-legend"><span><AtlasIcon name="planet"/>Planet · notebook</span><span><AtlasIcon name="moon"/>Moon · Markdown</span><span><AtlasIcon name="comet"/>Comet · loose page</span>{layout.bands.length > 0 && <span><AtlasIcon name="universe"/>Region · notebook group</span>}</div>
       </div>
       <aside className="universe-inspector" aria-label="Universe navigator">
         <p className="eyebrow">{world ? "DESTINATION" : "NAVIGATOR"}</p>
@@ -270,7 +295,7 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
             <button key={item.id} aria-pressed={selectedPage === item.id} onClick={() => travel(world.id, item.id)}><AtlasIcon name={favourites.includes(item.id) ? "favourite" : world.id === "loose" ? "comet" : "moon"}/>{item.title}</button>)}</div>
           {!world.pages.length && <p className="muted">No moons yet.</p>}
         </> : <>
-          <p className="muted">Travel to a destination, or search across every region above.</p>
+          <p className="muted">Travel to a destination, or search across every region above.</p>{region === "all" && regions.length > 0 && <div className="universe-region-links" aria-label="Regions">{regions.map(item => <button key={item.id} onClick={() => enterRegion(item.id)}><span className="universe-region-dot" style={{background: regionColour(item.id)}} aria-hidden="true"/><AtlasIcon name="universe"/>{item.name} →</button>)}</div>}
           <div className="universe-list">{visible.map(item => <button key={item.id} onClick={() => travel(item.id)}><span><AtlasIcon name={item.id === "loose" ? "comet" : "planet"}/>{item.name}</span><small>{item.pages.length} {item.pages.length === 1 ? "page" : "pages"}</small></button>)}</div>
           <button onClick={() => onNavigate({kind: "notebook", filter: "all"})}><AtlasIcon name="notebook"/>Manage notebooks →</button>
         </>}

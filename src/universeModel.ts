@@ -41,6 +41,56 @@ export function destinationRegion(current: RegionFilter, destination: World): Re
   return destination.regionId ?? "unassigned";
 }
 
+/** Place assigned planets together, with unassigned planets and comets last.
+ * The input and its stored metadata remain untouched. */
+export function groupWorldsForMap(worlds: readonly World[]): World[] {
+  return [...worlds].sort((a, b) => {
+    if (a.regionId === b.regionId) return 0;
+    if (a.regionId === null) return 1;
+    if (b.regionId === null) return -1;
+    return a.regionId - b.regionId;
+  });
+}
+
+export interface RegionBand {
+  regionId: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Shared scene/camera coordinates. Region outlines are kept on individual rows
+ * so interleaved destinations or a sector break can never enclose other regions.
+ * A region-free workspace retains its original organic geometry. */
+export function sectorLayout(worlds: readonly World[], showRegions: boolean) {
+  const grouped = showRegions && worlds.some(world => world.regionId !== null);
+  const columns = Math.min(worlds.length, 3);
+  const rows = Math.ceil(worlds.length / Math.max(1, columns));
+  const positions = worlds.map((_, index) => {
+    if (!grouped) return worldPosition(index, worlds.length);
+    const row = Math.floor(index / columns);
+    const rowCount = Math.min(columns, worlds.length - row * columns);
+    return {
+      x: MAP_WIDTH * (index % columns + 1) / (rowCount + 1),
+      y: rows === 1 ? MAP_HEIGHT / 2 : 155 + row * 235,
+    };
+  });
+  const bands: RegionBand[] = [];
+  if (grouped) worlds.forEach((world, index) => {
+    if (world.regionId === null) return;
+    const pos = positions[index]!;
+    const previous = bands.at(-1);
+    const sameRow = index % columns !== 0;
+    if (sameRow && previous && worlds[index - 1]?.regionId === world.regionId) {
+      previous.width = pos.x + 114 - previous.x;
+    } else {
+      bands.push({ regionId: world.regionId, x: pos.x - 114, y: pos.y - 100, width: 228, height: 215 });
+    }
+  });
+  return { positions, bands };
+}
+
 export function locateWorld(worlds: readonly World[], id: WorldId): number {
   return Math.floor(worlds.findIndex(world => world.id === id) / WORLDS_PER_SECTOR);
 }
