@@ -66,7 +66,14 @@ class DirectoryAccessTests(unittest.TestCase):
             with open_directory(path) as actual:
                 yield actual
 
-        with patch("atlas_core.isolated_worker.open_directory", replace_at_open):
+        calls = 0
+
+        def intercept(path: Path):
+            nonlocal calls
+            calls += 1
+            return replace_at_open(path) if calls == 2 else open_directory(path)
+
+        with patch("atlas_core.directory_access.open_directory", intercept):
             with self.assertRaisesRegex(ValueError, "identity changed"):
                 _inspect_bound(selection)
 
@@ -83,7 +90,14 @@ class DirectoryAccessTests(unittest.TestCase):
                 self.workspace.mkdir()
                 yield actual
 
-        with patch("atlas_core.isolated_worker.open_directory", replace_after_open):
+        calls = 0
+
+        def intercept(path: Path):
+            nonlocal calls
+            calls += 1
+            return replace_after_open(path) if calls == 2 else open_directory(path)
+
+        with patch("atlas_core.directory_access.open_directory", intercept):
             with self.assertRaisesRegex(ValueError, "identity changed"):
                 _inspect_bound(selection)
 

@@ -457,3 +457,56 @@ Native API references:
 Verification: Python 3.12 Linux, 61 tests discovered, 60 passed and one
 Windows-only test skipped. Native Windows/complete foundation CI is the
 next verification gate; no real user workspace or private data was used.
+
+### Consolidation Mission 001D — reproducible worker package candidate
+
+The existing isolated mission host remains the production-direction foundation;
+this checkpoint introduces a separately tested **development packaging
+candidate**, not a replacement dispatch path, installer, or renderer command.
+
+- `directory_access.py` owns the shared validated native directory probe.
+  Original spawn worker and packaged probe now call the same implementation.
+  Existing authority imports and replacement-race regression coverage remain.
+- `worker_entry.py` is a fixed, one-shot stdin/stdout protocol: exact version-1
+  JSON fields, at most 32 KiB input, bounded native identity integers, duplicate
+  and unexpected fields rejected. It reads no file contents, does not enumerate
+  entries, issues no grants, has no ledger and returns only status/platform.
+- `worker_package.py` builds a deterministic ZIP application from exactly four
+  entries (entry point, package marker, native directory access, protocol).
+  Sorted stored ZIP entries, normalized LF, fixed timestamps and modes; no
+  workspace, credentials, third-party package, host authority or ledger.
+  The development launcher accepts a caller-trusted SHA-256 digest, reads at
+  most 64 KiB, rejects altered bytes before launch, and copies the exact
+  checked bytes to a new private temporary directory outside the selected
+  workspace. It launches an absolute preselected interpreter with isolation
+  flags `-I -S -B`, minimal environment, fixed arguments, no shell, no PATH
+  search, and bounded subprocess timeout. The package and interpreter paths,
+  and staging root, must be canonical and outside the workspace. The child
+  response must pass the existing exact response validator. No error paths or
+  file names are returned.
+- Build a candidate with an unused output path:
+  `python -m atlas_core.worker_package /absolute/scratch/atlas-worker.pyz`.
+  The adjacent SHA-256 file is a diagnostic build output, **not a trust anchor**.
+  The expected digest must come independently from a trusted release process.
+  CI builds the candidate on both platforms after Python tests, and retains
+  candidate artifacts for seven days only after the full platform matrix job
+  succeeds. This is not a release or an instruction to install the candidate.
+- Remaining gates: the interpreter, loader, stdlib and OS are still trusted;
+  this is not a bundled or signed interpreter, protected installation, signed
+  release manifest, or OS sandbox. Same-user mutation of staging/runtime is
+  not prevented. The smoke supervisor assumes trusted worker output (captures
+  stdout before validating its length), has a timeout but no asynchronous
+  revocation API or process-tree containment. No new worker is wired to
+  MissionHost, native Rust, or GUI. These are separate acceptance gates.
+
+Python API references:
+- https://docs.python.org/3.12/library/zipapp.html
+- https://docs.python.org/3.12/library/zipfile.html
+- https://docs.python.org/3.12/using/cmdline.html
+
+Verification: Linux Python 3.12, 73 tests discovered, 72 passed and one
+Windows-only test skipped. Twelve new tests cover reproducibility, exact package
+membership, a real packaged subprocess, tampering, original path replacement,
+environment injection, identity replacement, malformed/oversized protocol,
+timeout normalization and workspace launch material rejection. The real user
+workspace and installed application were untouched.

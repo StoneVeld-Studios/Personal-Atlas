@@ -15,8 +15,8 @@ from multiprocessing.process import BaseProcess
 
 from .health_mission import Outcome, WorkerAbort
 from .registry import HealthResult, host_platform
-from .workspace_authority import WorkspaceSelection, directory_identity
-from .directory_access import open_directory
+from .workspace_authority import WorkspaceSelection
+from .directory_access import probe_directory
 
 _MAX_RESPONSE = 256
 _POLL_INTERVAL = 0.025
@@ -26,16 +26,10 @@ _STOP_GRACE = 0.5
 def _inspect_bound(selection: WorkspaceSelection) -> HealthResult:
     """Check the selected identity, then only directory enumerability."""
     expected = selection.identity
-    path = selection.path
-    if expected is None or directory_identity(path) != expected:
-        raise ValueError("Workspace identity changed.")
-    platform = host_platform()
-    # Hold the actual opened handle while checking its identity and the
-    # selected path. No Windows path-based enumeration or file reads.
-    with open_directory(path) as opened:
-        if opened != expected or directory_identity(path) != expected:
-            raise ValueError("Workspace identity changed.")
-    return HealthResult(True, platform)
+    if expected is None:
+        raise ValueError("Workspace identity unavailable.")
+    probe_directory(selection.path, expected)
+    return HealthResult(True, host_platform())
 
 
 def _worker_entry(output: Connection, selection: WorkspaceSelection) -> None:

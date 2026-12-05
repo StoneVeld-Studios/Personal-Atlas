@@ -1,7 +1,6 @@
 """Trusted-host workspace selection; not a renderer command or an OS sandbox."""
 from __future__ import annotations
 
-import stat
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -10,32 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .cause_kernel import Proposal, ScopeGrant
-from .directory_access import DirectoryIdentity, open_directory
-
-
-class SelectionError(ValueError):
-    """A workspace cannot be safely selected or identified."""
-
-
-def directory_identity(path: Path) -> DirectoryIdentity:
-    """Validate an absolute real directory and reject linked path components.
-
-    The child rechecks the identity at inspection time; this check alone
-    is not an atomic traversal or OS capability.
-    """
-    try:
-        if not path.is_absolute() or path != path.resolve(strict=True):
-            raise SelectionError("Select an absolute real directory.")
-        for component in (path, *path.parents):
-            info = component.lstat()
-            if (not stat.S_ISDIR(info.st_mode) or component.is_symlink()
-                    or component.is_junction()
-                    or getattr(info, "st_file_attributes", 0) & 0x400):
-                raise SelectionError("Linked or non-directory selection.")
-        with open_directory(path) as identity:
-            return identity
-    except (OSError, RuntimeError) as exc:
-        raise SelectionError("Directory identity unavailable.") from exc
+from .directory_access import DirectoryIdentity, SelectionError, directory_identity
 
 
 @dataclass(frozen=True, slots=True)

@@ -115,3 +115,37 @@ def open_directory(path: Path) -> Iterator[DirectoryIdentity]:
             yield identity
     else:
         raise OSError("Unsupported operating system.")
+
+
+class SelectionError(ValueError):
+    """A workspace cannot be safely selected or identified."""
+
+
+def directory_identity(path: Path) -> DirectoryIdentity:
+    """Validate an absolute real directory and reject linked path components.
+
+    The child rechecks the identity at inspection time; this check alone
+    is not an atomic traversal or OS capability.
+    """
+    try:
+        if not path.is_absolute() or path != path.resolve(strict=True):
+            raise SelectionError("Select an absolute real directory.")
+        for component in (path, *path.parents):
+            info = component.lstat()
+            if (not stat.S_ISDIR(info.st_mode) or component.is_symlink()
+                    or component.is_junction()
+                    or getattr(info, "st_file_attributes", 0) & 0x400):
+                raise SelectionError("Linked or non-directory selection.")
+        with open_directory(path) as identity:
+            return identity
+    except (OSError, RuntimeError) as exc:
+        raise SelectionError("Directory identity unavailable.") from exc
+
+
+def probe_directory(path: Path, expected: DirectoryIdentity) -> None:
+    """Verify the expected identity on the actual opened directory."""
+    if directory_identity(path) != expected:
+        raise ValueError("Workspace identity changed.")
+    with open_directory(path) as opened:
+        if opened != expected or directory_identity(path) != expected:
+            raise ValueError("Workspace identity changed.")
