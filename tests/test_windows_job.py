@@ -44,12 +44,18 @@ class WindowsJobTests(unittest.TestCase):
         self.assertEqual(stdout.strip(), b"DENIED")
 
     def test_close_kills_blocked_child(self) -> None:
-        process = self.child("raise SystemExit(0)")
+        process = self.child("print('COMPLETED', flush=True)")
         job = WindowsJob()
         self.addCleanup(job.close)
         job.assign(process.pid)
+        self.assertIsNone(process.poll())
+        # stdin remains open: the child cannot complete its normal path.
+        # Windows may report exit code zero for kill-on-close; termination
+        # and absence of the completion marker are the relevant evidence.
         job.close()
-        self.assertNotEqual(process.wait(timeout=10), 0)
+        process.wait(timeout=10)
+        assert process.stdout is not None
+        self.assertEqual(process.stdout.read(), b"")
         job.close()  # Idempotent when already closed.
 
 

@@ -62,6 +62,11 @@ async def _stop(process: asyncio.subprocess.Process,
         except ProcessLookupError:
             pass
 
+    # Close stdin after initiating termination, before awaiting pipe teardown.
+    # In particular, Windows Proactor wait() can depend on pipe closure.
+    if process.stdin is not None:
+        process.stdin.close()
+
     async def discard() -> None:
         while await reader.read(4096):
             pass

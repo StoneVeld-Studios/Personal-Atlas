@@ -651,6 +651,10 @@ Linux retains its established supervisor and confinement behavior.
 Local Linux verification: 93 tests discovered, 87 passed, six
 platform/backend-specific skips. Native Windows acceptance is delegated to
 the existing Windows CI runner; do not infer a pass from the Linux result.
+The first Windows run demonstrated termination with an exit code of zero;
+the acceptance test now verifies timely exit while stdin remains open and
+absence of any normal-completion output, rather than assuming a nonzero
+termination status.
 
 References:
 - https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects
