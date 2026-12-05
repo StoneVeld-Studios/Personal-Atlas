@@ -8,14 +8,15 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from uuid import UUID
 
-from .cause_kernel import POLICY_VERSION, WORKSPACE_HEALTH, Proposal, Reason, ScopeGrant, evaluate
+from .cause_kernel import POLICY_VERSION, WORKSPACE_HEALTH, Proposal, Reason, evaluate
 from .registry import HealthResult, Manifest, RegistryError, run_inspection
+from .workspace_authority import WorkspaceSelection
 
 
 class MissionError(RuntimeError):
@@ -39,13 +40,6 @@ class Outcome(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class WorkspaceSelection:
-    """A trusted host's binding of an opaque grant to a local directory."""
-    grant: ScopeGrant
-    path: Path
-
-
-@dataclass(frozen=True, slots=True)
 class Receipt:
     request_id: UUID
     outcome: Outcome
@@ -59,9 +53,19 @@ _FINAL_REASONS = {
     Outcome.DENIED: frozenset(reason.value for reason in Reason if reason is not Reason.ALLOWED)
     | {"selection_changed", "ledger_inside_workspace"},
     Outcome.CANCELLED: frozenset({"cancelled"}),
-    Outcome.FAILED: frozenset({"inspection_failed", "host_failure"}),
+    Outcome.FAILED: frozenset({"inspection_failed", "host_failure", "worker_timeout",
+                               "worker_failed", "interrupted"}),
     Outcome.COMPLETE: frozenset({"inspection_complete"}),
 }
+
+
+class WorkerAbort(MissionError):
+    """A trusted supervisor terminated or rejected its fixed worker."""
+
+    def __init__(self, outcome: Outcome, reason: str) -> None:
+        super().__init__("Worker did not complete.")
+        self.outcome = outcome
+        self.reason = reason
 
 
 class ReceiptLedger:
@@ -123,6 +127,22 @@ class ReceiptLedger:
         except sqlite3.Error as exc:
             raise ReceiptError("Unable to reserve receipt.") from exc
 
+    def recover_interrupted(self) -> int:
+        """Mark unresolved reservations failed; caller must hold exclusive host lease.
+
+        The previous worker cannot write this ledger. Do not resume or repeat
+        requests automatically; request IDs remain reserved across recovery.
+        """
+        try:
+            with self._transaction() as conn:
+                result = conn.execute(
+                    "UPDATE health_receipts SET outcome='failed', reason='interrupted' "
+                    "WHERE outcome='pending'"
+                )
+                return result.rowcount
+        except sqlite3.Error as exc:
+            raise ReceiptError("Unable to recover interrupted receipts.") from exc
+
     def finish(self, receipt: Receipt) -> None:
         """Finalize only a reserved, pending request, exactly once."""
         if (
@@ -168,6 +188,8 @@ def run_health_mission(
     ledger: ReceiptLedger,
     *,
     cancelled: Callable[[], bool] = lambda: False,
+    _inspector: Callable[[WorkspaceSelection], HealthResult] | None = None,
+    _commit_guard: Callable[[], AbstractContextManager[None]] = nullcontext,
 ) -> Receipt:
     """Gate a fixed read-only handler; return only after receipt persistence.
 
@@ -195,24 +217,35 @@ def run_health_mission(
 
         # The trusted selection owns the path; the proposal contains no path.
         # Never intentionally put the audit journal inside inspected content.
-        if ledger.path.is_relative_to(selected.path.resolve()):
+        # A host-issued identity already has a validated absolute path;
+        # filesystem inspection and identity rechecks belong to the child.
+        scope_path = selected.path if selected.identity is not None else selected.path.resolve()
+        if ledger.path.is_relative_to(scope_path):
             return finish(Outcome.DENIED, "ledger_inside_workspace")
         if cancelled():
             return finish(Outcome.CANCELLED, "cancelled")
         if current_selection() != selected:
             return finish(Outcome.DENIED, "selection_changed")
 
-        health = run_inspection(_MANIFEST, selected.path)
-        if cancelled():
-            return finish(Outcome.CANCELLED, "cancelled")
-        if current_selection() != selected:
-            return finish(Outcome.DENIED, "selection_changed")
+        # Only trusted host code supplies the internal isolated inspector.
+        health = (_inspector(selected) if _inspector is not None
+                  else run_inspection(_MANIFEST, selected.path))
+        # A production host's lock linearizes the final success receipt
+        # with in-memory selection/revocation. Existing standalone callers
+        # still have only the original cooperative check.
+        with _commit_guard():
+            if cancelled():
+                return finish(Outcome.CANCELLED, "cancelled")
+            if current_selection() != selected:
+                return finish(Outcome.DENIED, "selection_changed")
+            return finish(Outcome.COMPLETE, "inspection_complete", health)
     except ReceiptError:
         # Do not report a successful mission when the ledger failed.
         raise
+    except WorkerAbort as exc:
+        return finish(exc.outcome, exc.reason)
     except (RegistryError, OSError):
         return finish(Outcome.FAILED, "inspection_failed")
     except Exception:
         # Host callback failures must not disclose paths or exception content.
         return finish(Outcome.FAILED, "host_failure")
-    return finish(Outcome.COMPLETE, "inspection_complete", health)

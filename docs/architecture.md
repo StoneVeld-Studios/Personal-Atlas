@@ -368,3 +368,47 @@ Verification: `python -m unittest discover -s tests -v`. The isolated Python
 3.12 Linux run passed 34 tests, including all 14 existing Python tests.
 Windows and the complete frontend/native CI matrix remain separate verification
 gates. No real user workspace or accounting data was used.
+
+### Consolidation Mission 001B — trusted mission host and isolated process
+
+This checkpoint keeps the renderer and the existing Tauri application manifest
+unchanged. It establishes the **Python host-side contract** needed by a future
+reviewed Rust/native workspace picker and IPC adapter; it is not yet that adapter.
+
+- `workspace_authority.py`: host-issued opaque scope and request IDs, fresh
+  generations, revocation and directory identity checks. Absolute canonical
+  real directories only; linked roots/ancestor components are rejected.
+  The request has no path, command, or executable. Selection is trusted-host
+  input and is not exposed through Tauri.
+- `isolated_worker.py`: fixed metadata-only child launched with the portable
+  spawn process context. The parent polls authorization and cancellation,
+  enforces a bounded child deadline, terminates/reaps the known child on every
+  exit path, and accepts only a bounded, exact JSON result over a one-way
+  pipe (no unpickling of child results). The child never writes the ledger.
+  On Linux the opened directory descriptor must match its selected identity;
+  on Windows Python's path-based scandir is checked before and after opening.
+- `mission_host.py`: one live host owns a separate app-private ledger via an OS
+  file lock; operations serialize. The native embedding code must choose a
+  private directory with OS-appropriate permissions. The host refuses to
+  select its data directory, descendants, or ancestors. Final successful
+  receipts are linearized against in-memory grant revocation; cancelled,
+  timed-out, invalid and failed child operations cannot produce completion
+  evidence. Existing standalone worker entry points are retained for tests.
+- On exclusive host startup, orphaned pending rows become failed/interrupted.
+  No request is automatically replayed and completed receipts are unchanged.
+  A real abrupt-owner-exit fixture verifies OS lease release and recovery.
+  After an unexpected owner death a previously spawned child might still
+  finish its strictly read-only check; it has no ledger access or recipient.
+- Limits: process isolation is not OS sandboxing; the deadline covers the
+  child, not trusted host selection, SQLite busy handling, process startup or
+  termination grace. Filesystem identities are not durable open capabilities;
+  Windows path selection/enumeration has a residual check/use race. Native
+  handles, hardened worker packaging/identity, actual OS confinement, verified
+  app-private paths, the reviewed Rust IPC adapter, and GUI acceptance are
+  **still required before renderer access**. No arbitrary command or shell
+  dispatch is introduced; no live user workspace was accessed.
+
+Verification: Python 3.12 Linux, 52 tests passed (including all 34 previous
+tests), in repeated isolated runs. CI is the Linux/Windows native compilation,
+frontend and worker acceptance gate. No installed app or document storage
+migration is included.
