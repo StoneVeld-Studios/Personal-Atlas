@@ -162,9 +162,14 @@ def _run_diagnostic(program: str, args: tuple[str, ...], *, timeout_ms: int = 10
     else:
         line = subprocess.list2cmdline([exe, *args])
     command = c.create_unicode_buffer(line)
-    root = os.environ["SystemRoot"]
-    # No inherited environment variables, tokens or standard handles.
-    environment = c.create_unicode_buffer(f"SystemRoot={root}\0WINDIR={root}\0\0")
+    # Windows needs the real user profile paths to construct its redirected
+    # AppContainer environment. Pass only these OS bootstrap variables,
+    # never the full broker environment or credentials.
+    keys = ("LOCALAPPDATA", "SystemRoot", "TEMP", "TMP", "USERPROFILE", "WINDIR")
+    values = {key: os.environ[key] for key in keys}
+    environment = c.create_unicode_buffer(
+        "\0".join(f"{key}={value}" for key, value in values.items()) + "\0\0"
+    )
     name = "Stoneveld.Atlas.Diagnostic." + uuid.uuid4().hex
     sid = c.c_void_p()
     _hresult(api.create_profile(name, name, "Disposable Atlas security test", None,
