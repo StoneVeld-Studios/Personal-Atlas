@@ -10,17 +10,11 @@ from pathlib import Path
 from uuid import uuid4
 
 from .cause_kernel import Proposal, ScopeGrant
+from .directory_access import DirectoryIdentity, open_directory
 
 
 class SelectionError(ValueError):
     """A workspace cannot be safely selected or identified."""
-
-
-@dataclass(frozen=True, slots=True)
-class DirectoryIdentity:
-    """Filesystem identity, deliberately not persisted in the mission ledger."""
-    device: int
-    inode: int
 
 
 def directory_identity(path: Path) -> DirectoryIdentity:
@@ -34,12 +28,12 @@ def directory_identity(path: Path) -> DirectoryIdentity:
             raise SelectionError("Select an absolute real directory.")
         for component in (path, *path.parents):
             info = component.lstat()
-            if not stat.S_ISDIR(info.st_mode) or component.is_symlink() or component.is_junction():
+            if (not stat.S_ISDIR(info.st_mode) or component.is_symlink()
+                    or component.is_junction()
+                    or getattr(info, "st_file_attributes", 0) & 0x400):
                 raise SelectionError("Linked or non-directory selection.")
-        info = path.lstat()
-        if not stat.S_ISDIR(info.st_mode) or info.st_ino <= 0:
-            raise SelectionError("Directory identity unavailable.")
-        return DirectoryIdentity(info.st_dev, info.st_ino)
+        with open_directory(path) as identity:
+            return identity
     except (OSError, RuntimeError) as exc:
         raise SelectionError("Directory identity unavailable.") from exc
 

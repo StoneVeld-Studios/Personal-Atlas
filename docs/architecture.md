@@ -412,3 +412,48 @@ Verification: Python 3.12 Linux, 52 tests passed (including all 34 previous
 tests), in repeated isolated runs. CI is the Linux/Windows native compilation,
 frontend and worker acceptance gate. No installed app or document storage
 migration is included.
+
+### Consolidation Mission 001C — native directory identity and link-safe traversal
+
+This checkpoint replaces the previous Windows path-based directory opening
+with an OS handle check and strengthens Linux path traversal. No renderer,
+Tauri permission, document database, or installed application is changed.
+
+- `directory_access.py`: Linux opens each component relative to its previous
+  directory descriptor using `O_NOFOLLOW` and `O_DIRECTORY`, with `O_PATH`
+  for traversal and read-only list access for the final directory. It verifies
+  the final descriptor identity and opens scandir on that descriptor without
+  iterating. Windows uses `CreateFileW` with list/read-attributes access,
+  `FILE_FLAG_BACKUP_SEMANTICS` and `FILE_FLAG_OPEN_REPARSE_POINT`. It rejects
+  a reparse-point or non-directory handle and reads the volume serial and
+  128-bit ID with `GetFileInformationByHandleEx(FileIdInfo)`. Unsupported
+  filesystem identity queries fail closed; no fallback to a path-based
+  enumeration occurs. No files or directory entries are read.
+- The authority and the fixed worker now use the same platform identity.
+  The worker compares the actual opened identity against the selected
+  identity and rechecks the path while its handle is still open.
+  Linked ancestors are rejected at validation; Linux also rejects them at
+  descriptor traversal time. Windows does not yet open ancestors relative
+  to pinned handles, so this is not atomic Windows path traversal.
+- Regression fixtures cover a replacement immediately before opening and
+  after opening, stable/distinct identities, empty Unicode directories,
+  regular files, missing paths, traversal, linked leaf and Linux linked
+  ancestor rejection. A Windows-only fixture ensures the worker does not
+  call path-based scandir.
+- Limits: identities are not permanently pinned across missions, storage
+  may reuse an ID, and concurrent moves can occur after the final check.
+  Windows filesystem support varies. The check establishes list-access
+  opening, not successful enumeration of every entry. No privilege is
+  enabled. This is not OS confinement, arbitrary command authorization,
+  or a native IPC adapter. Hardened worker distribution, an app-private
+  ledger directory, real OS confinement, reviewed native IPC, and GUI
+  acceptance remain gates before any renderer access.
+
+Native API references:
+- https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew
+- https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getfileinformationbyhandleex
+- https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_id_info
+
+Verification: Python 3.12 Linux, 61 tests discovered, 60 passed and one
+Windows-only test skipped. Native Windows/complete foundation CI is the
+next verification gate; no real user workspace or private data was used.

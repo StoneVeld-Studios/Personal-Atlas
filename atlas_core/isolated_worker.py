@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 import math
 import multiprocessing
-import os
 import time
 from collections.abc import Callable
 from multiprocessing.connection import Connection
@@ -16,7 +15,8 @@ from multiprocessing.process import BaseProcess
 
 from .health_mission import Outcome, WorkerAbort
 from .registry import HealthResult, host_platform
-from .workspace_authority import WorkspaceSelection, directory_identity, DirectoryIdentity
+from .workspace_authority import WorkspaceSelection, directory_identity
+from .directory_access import open_directory
 
 _MAX_RESPONSE = 256
 _POLL_INTERVAL = 0.025
@@ -30,25 +30,11 @@ def _inspect_bound(selection: WorkspaceSelection) -> HealthResult:
     if expected is None or directory_identity(path) != expected:
         raise ValueError("Workspace identity changed.")
     platform = host_platform()
-    if platform == "linux":
-        # The actual opened descriptor must be the originally identified
-        # directory; no file names or contents are consumed.
-        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            opened = os.fstat(fd)
-            if DirectoryIdentity(opened.st_dev, opened.st_ino) != expected:
-                raise ValueError("Workspace identity changed.")
-            with os.scandir(fd):
-                pass
-        finally:
-            os.close(fd)
-    else:
-        # Windows Python lacks descriptor-based scandir. Recheck before and
-        # after the path-based opening; a native handle is still a release gate.
-        with os.scandir(path):
-            pass
-    if directory_identity(path) != expected:
-        raise ValueError("Workspace identity changed.")
+    # Hold the actual opened handle while checking its identity and the
+    # selected path. No Windows path-based enumeration or file reads.
+    with open_directory(path) as opened:
+        if opened != expected or directory_identity(path) != expected:
+            raise ValueError("Workspace identity changed.")
     return HealthResult(True, platform)
 
 
