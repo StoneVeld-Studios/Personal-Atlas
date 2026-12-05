@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from .directory_access import DirectoryIdentity, probe_directory
+from .linux_confinement import apply_linux_confinement
 
 MAX_REQUEST = 32_768
 
@@ -26,7 +27,7 @@ def inspect_request(raw: bytes) -> dict[str, str]:
     data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
     if type(data) is not dict or set(data) != {"version", "path", "device", "inode"}:
         raise ValueError("Invalid request fields.")
-    if type(data["version"]) is not int or data["version"] != 1:
+    if type(data["version"]) is not int or data["version"] not in (1, 2):
         raise ValueError("Invalid protocol version.")
     path, device, inode = data["path"], data["device"], data["inode"]
     if (type(path) is not str or not path or "\x00" in path
@@ -36,7 +37,10 @@ def inspect_request(raw: bytes) -> dict[str, str]:
     platform = {"linux": "linux", "win32": "windows"}.get(sys.platform)
     if platform is None:
         raise ValueError("Unsupported platform.")
-    probe_directory(Path(path), DirectoryIdentity(device, inode))
+    identity = DirectoryIdentity(device, inode)
+    if data["version"] == 2:
+        apply_linux_confinement(Path(path), identity)
+    probe_directory(Path(path), identity)
     return {"status": "ok", "platform": platform}
 
 

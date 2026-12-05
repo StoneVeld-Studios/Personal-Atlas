@@ -54,7 +54,7 @@ class WorkerPackageTests(unittest.TestCase):
         with zipfile.ZipFile(io.BytesIO(self.data)) as archive:
             self.assertEqual(set(archive.namelist()), {"__main__.py",
                 "atlas_core/__init__.py", "atlas_core/directory_access.py",
-                "atlas_core/worker_entry.py"})
+                "atlas_core/worker_entry.py", "atlas_core/linux_confinement.py"})
             self.assertIsNone(archive.testzip())
         self.assertEqual(verify_archive(self.artifact, self.digest), self.data)
 

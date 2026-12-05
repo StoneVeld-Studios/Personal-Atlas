@@ -565,3 +565,60 @@ runtime digest/replacement, mandatory confinement refusal, cancellation
 and revocation before/during execution, external task cancellation,
 real hung-child cleanup, oversized stdout, false success before exit,
 and nonzero exit. No live workspace or real application modified.
+
+### Consolidation Mission 001F — Linux native confinement candidate
+
+A version-2 request now requires the Linux confinement backend, rather than
+silently using the version-1 development probe. The supervised launcher
+defaults to that confined candidate on Linux; Windows-required confinement
+still refuses launch. No application, renderer, native Rust, receipt host,
+or production installer is connected to the candidate.
+
+- `linux_confinement.py`: query the native Landlock ABI (minimum 5) and
+  require libseccomp. On supported 64-bit x86/Arm syscall ABIs, bind a
+  Landlock path rule to the selected directory's actual device/inode.
+  Handle filesystem rights through device ioctl and TCP bind/connect;
+  ABI 6+ also scopes abstract Unix sockets and signals. Grant only
+  directory-list access within the selected tree, no file-content read,
+  write, directory listing outside the allowed scope, or execution.
+  Set no-new-privileges and load the irreversible restrictions in the
+  one-shot child. There is no degraded sandbox fallback.
+- Load libseccomp before restriction, using a default EPERM action and an
+  architecture-aware explicit allowlist for directory metadata traversal,
+  descriptor/memory handling, runtime cleanup and stdout/stderr writes.
+  No socket, fork/clone, exec, io_uring, ptrace or namespace syscalls.
+  The entry point reads the bounded request before restriction then runs
+  the same native identity probe as v1. It never reads document contents or
+  returns names. The test-only negative fixture is not packaged.
+- The Linux candidate does not restrict all path metadata; stat/readlink
+  and O_PATH traversal remain possible under Landlock's design. The
+  allowlist is narrowly designed for this fixed, trusted worker, not a
+  general hostile-code interpreter. The runtime, loader, libseccomp,
+  archive, and setup before restriction remain trusted. No general
+  same-user adversary or protected installation is established. AArch64
+  is not independently tested. Prior Windows Job Object/AppContainer,
+  signed runtime/release trust, and native IPC/receipt integration remain
+  distinct gates. The v1 smoke/development path is not sandboxed.
+- Capability failures, insufficient ABI, missing library, mismatched
+  directory identity or syscall policy setup failure suppress success.
+  Tests that cannot access a native backend explicitly skip positive
+  acceptance but verify unsupported launch denial instead.
+
+Verification (5 December 2026):
+- Isolated Linux build environment: 89 tests discovered, 86 passed, three
+  platform/backend-specific skips (Landlock ABI query returned ENOSYS).
+- Real Arch Linux/WSL2 x86_64 development host: Landlock ABI 7 and libseccomp
+  available. Four new confinement tests discovered; three passed and the
+  unsupported-host test skipped as expected. Real supervised packaged
+  process returned success. A separate synthetic fixture proved kernel
+  denial of file reads both inside and outside, outside listing, workspace
+  write, socket, fork and exec. Selected directory listing succeeded.
+  Synthetic files unchanged; disposable test tree removed. No existing
+  project, live user document, kernel configuration or privileges modified.
+- CI retains platform-specific candidate artifacts, not production releases.
+
+References:
+- https://docs.kernel.org/userspace-api/landlock.html
+- https://docs.kernel.org/userspace-api/seccomp_filter.html
+- https://docs.kernel.org/userspace-api/no_new_privs.html
+- https://man7.org/linux/man-pages/man3/seccomp_rule_add.3.html

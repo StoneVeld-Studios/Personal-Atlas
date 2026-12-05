@@ -46,8 +46,9 @@ class PackagedSupervisorTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result.readable_directory)
         self.assertEqual(result.platform, host_platform())
 
-    async def test_production_launch_requires_unimplemented_confinement(self) -> None:
-        with patch("atlas_core.worker_package._supervise") as launch:
+    async def test_unsupported_platform_confined_launch_refused(self) -> None:
+        with patch("atlas_core.worker_package.sys.platform", "win32"), \
+                patch("atlas_core.worker_package._supervise") as launch:
             with self.assertRaises(WorkerAbort):
                 await supervised_probe(self.artifact, self.digest, self.interpreter,
                                        self.runtime_digest, self.selection,

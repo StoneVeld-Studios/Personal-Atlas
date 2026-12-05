@@ -32,7 +32,7 @@ from .worker_supervisor import _supervise, check_authorization
 MAX_ARCHIVE = 65_536
 MAX_RUNTIME = 128 * 1024 * 1024
 _MEMBERS = ("atlas_core/__init__.py", "atlas_core/directory_access.py",
-            "atlas_core/worker_entry.py")
+            "atlas_core/worker_entry.py", "atlas_core/linux_confinement.py")
 _MAIN = b"from atlas_core.worker_entry import main\nraise SystemExit(main())\n"
 
 
@@ -91,7 +91,7 @@ def verify_runtime(path: Path, expected_sha256: str) -> None:
 @contextmanager
 def _prepare_launch(archive: Path, expected_sha256: str, interpreter: Path,
                     selection: WorkspaceSelection, *, staging_root: Path,
-                    timeout_seconds: float) -> Iterator[tuple[list[str], bytes, Path, dict[str, str]]]:
+                    timeout_seconds: float, confined: bool = False) -> Iterator[tuple[list[str], bytes, Path, dict[str, str]]]:
     """Validate and stage the fixed launch contract outside the workspace."""
     if (not interpreter.is_absolute() or not interpreter.is_file()
             or selection.identity is None
@@ -108,7 +108,7 @@ def _prepare_launch(archive: Path, expected_sha256: str, interpreter: Path,
                 or path.is_relative_to(workspace)):
             raise ValueError("Launch material must be outside the workspace.")
     data = verify_archive(archive, expected_sha256)
-    request = json.dumps({"version": 1, "path": str(selection.path),
+    request = json.dumps({"version": 2 if confined else 1, "path": str(selection.path),
                           "device": selection.identity.device,
                           "inode": selection.identity.inode},
                          separators=(",", ":")).encode("utf-8")
@@ -151,15 +151,18 @@ async def supervised_probe(archive: Path, expected_sha256: str, interpreter: Pat
                            timeout_seconds: float = 5.0) -> HealthResult:
     """Development candidate with runtime integrity and asynchronous revocation.
 
-    The default requires a genuine sandbox, which is not implemented. Only
-    trusted development callers may explicitly opt into the unsandboxed test.
+    The default requires the Linux confinement candidate; unavailable or
+    unsupported backends fail closed. No renderer/production integration.
     """
     try:
-        if require_os_confinement is not False:
+        if type(require_os_confinement) is not bool:
+            raise WorkerAbort(Outcome.FAILED, "worker_failed")
+        if require_os_confinement and sys.platform != "linux":
             raise WorkerAbort(Outcome.FAILED, "worker_failed")
         check_authorization(still_authorized, cancelled)
         with _prepare_launch(archive, expected_sha256, interpreter, selection,
-                             staging_root=staging_root, timeout_seconds=timeout_seconds) as launch:
+                             staging_root=staging_root, timeout_seconds=timeout_seconds,
+                             confined=require_os_confinement) as launch:
             verify_runtime(interpreter, runtime_sha256)
             argv, request, cwd, env = launch
             return await _supervise(argv, request, cwd=cwd, env=env,
