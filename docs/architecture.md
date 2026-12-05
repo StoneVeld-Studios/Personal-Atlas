@@ -331,3 +331,40 @@ before release. No schema or region changes were included in the icon update.
   track orbital positions, pause reduces motion, and selection changes or
   failed reads do not display stale links. Check keyboard navigation and
   large text. No database changes should result from inspection or travel.
+
+## Consolidation Mission 001 — Cause Kernel, isolated worker checkpoint
+
+Starting from the foundation branch, this increment adds a pure Python decision
+contract and a single read-only workspace-health mission coordinator. The
+existing registry remains the fixed handler allowlist. No frontend, IPC,
+document database, installed application, or Contingency behavior is changed.
+
+- `atlas_core/cause_kernel.py`: deterministic, immutable proposal/grant/decision
+  types. Policy v1 permits only the fixed workspace-health operation for a
+  matching active scope and generation. Malformed, unknown, revoked and stale
+  inputs fail closed. The kernel does not authenticate, issue grants, access
+  files, call AI or perform actions.
+- `atlas_core/health_mission.py`: trusted host supplies the selected workspace
+  and a host-private SQLite receipt database **outside the workspace**.
+  An opaque request ID is durably reserved before dispatch. The coordinator
+  rechecks the selection before and after the pre-existing metadata-only
+  inspection and supports cooperative cancellation. It records controlled
+  reason codes and success platform, not workspace paths or document content.
+  Duplicate IDs are denied, including after reopening the ledger. An
+  interrupted or unrecordable completion remains pending and is not replayed.
+- Authorization changes during inspection suppress delivery of the result.
+  This is not atomic OS-level revocation or a sandbox. The host is responsible
+  for private ledger directory permissions and authoritative workspace selection;
+  the Python objects themselves are not credentials. The SQLite journal is
+  separate from existing Atlas document storage and has no UI.
+- Remaining gates: native trusted grant issuance/selection and path identity,
+  IPC binding, worker isolation and hard timeouts, atomic revocation/execution
+  boundaries, pending-receipt recovery and lifecycle/retention review, native
+  Linux and Windows UI acceptance. **Do not expose this coordinator to the
+  renderer** before those gates. This increment does not replace existing
+  native permissions or establish a general shared security package.
+
+Verification: `python -m unittest discover -s tests -v`. The isolated Python
+3.12 Linux run passed 34 tests, including all 14 existing Python tests.
+Windows and the complete frontend/native CI matrix remain separate verification
+gates. No real user workspace or accounting data was used.
