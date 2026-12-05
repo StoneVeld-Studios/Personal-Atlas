@@ -660,3 +660,41 @@ References:
 - https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects
 - https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-jobobject_basic_limit_information
 - https://learn.microsoft.com/en-us/windows/win32/api/jobapi2/nf-jobapi2-assignprocesstojobobject
+
+### Consolidation Mission 001H — Windows AppContainer diagnostic
+
+Add a development-only native Windows isolation diagnostic using documented
+Win32 APIs (not the experimental CreateProcessInSandbox API). The fixed
+system-executable fixtures are not the Atlas Python worker. Production
+Windows confinement continues to refuse launch.
+
+- A disposable unique AppContainer profile requests zero capabilities.
+  CreateProcessW receives both SECURITY_CAPABILITIES and JOB_LIST via
+  STARTUPINFOEX, with no inherited handles and a minimal environment.
+  The job's active-process limit and kill-on-close are retained. The
+  process starts suspended and is resumed only after checking its actual
+  AppContainer token, profile SID, zero capability count and membership
+  in the specific job. No fallback to ordinary execution.
+- Bounded waits and cleanup terminate and reap the isolated process,
+  close native handles, free the SID and delete the disposable profile.
+  No existing workspace ACL, user files, firewall configuration, or
+  network exemptions are modified.
+- Native acceptance tests verify a successful isolated process, deny
+  read/write of synthetic private files (with unrestricted controls), and
+  test denial of a loopback HTTP request with an unrestricted positive
+  control. These tests are specific empirical checks, not a proof of
+  universal filesystem/network denial. Ordinary AppContainer retains
+  access to explicitly allowed and shared OS resources, and profile
+  storage; future policy may require LPAC.
+- No general command-dispatch API, renderer integration, protected Python
+  installation, selected-directory broker, signed release trust or native
+  receipt integration is enabled. Those remain separate gates.
+
+Local Linux: 97 tests discovered, 88 passed, nine platform/backend skips.
+Windows-specific acceptance must be demonstrated in native CI.
+
+References:
+- https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer
+- https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute
+- https://learn.microsoft.com/en-us/windows/win32/api/userenv/nf-userenv-createappcontainerprofile
+- https://learn.microsoft.com/en-us/windows/win32/api/userenv/nf-userenv-deleteappcontainerprofile

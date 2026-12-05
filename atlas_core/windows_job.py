@@ -84,6 +84,13 @@ class WindowsJob:
             self.close()
             raise error
 
+    @property
+    def handle(self) -> int:
+        """Borrow the live job handle for creation-time assignment."""
+        if not self._handle:
+            raise OSError("Windows Job Object is closed.")
+        return self._handle
+
     def assign(self, pid: int) -> None:
         """Assign a live child before sending it any request bytes."""
         if not self._handle:
