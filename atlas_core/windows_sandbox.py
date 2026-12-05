@@ -76,6 +76,7 @@ class _Native:
         kernel = c.WinDLL("kernel32", use_last_error=True)
         security = c.WinDLL("advapi32", use_last_error=True)
         profiles = c.WinDLL("userenv", use_last_error=True)
+        ole = c.WinDLL("ole32", use_last_error=True)
         void, size, dword, handle = c.c_void_p, c.c_size_t, w.DWORD, w.HANDLE
         self.create_profile = _bind(profiles, "CreateAppContainerProfile", c.c_int32,
                                     w.LPCWSTR, w.LPCWSTR, w.LPCWSTR, void, dword,
@@ -83,6 +84,12 @@ class _Native:
         self.delete_profile = _bind(profiles, "DeleteAppContainerProfile", c.c_int32,
                                     w.LPCWSTR)
         self.free_sid = _bind(security, "FreeSid", void, void)
+        self.sid_string = _bind(security, "ConvertSidToStringSidW", w.BOOL,
+                                void, c.POINTER(void))
+        self.profile_path = _bind(profiles, "GetAppContainerFolderPath", c.c_int32,
+                                  w.LPCWSTR, c.POINTER(void))
+        self.local_free = _bind(kernel, "LocalFree", void, void)
+        self.task_free = _bind(ole, "CoTaskMemFree", None, void)
         self.equal_sid = _bind(security, "EqualSid", w.BOOL, void, void)
         self.init_attributes = _bind(kernel, "InitializeProcThreadAttributeList",
                                      w.BOOL, void, dword, dword, c.POINTER(size))
@@ -108,6 +115,25 @@ class _Native:
         self.close = _bind(kernel, "CloseHandle", w.BOOL, handle)
         self.system_directory = _bind(kernel, "GetSystemDirectoryW", w.UINT,
                                       w.LPWSTR, w.UINT)
+
+    def profile_output(self, sid: c.c_void_p) -> str:
+        """Resolve an output file only inside the new disposable profile."""
+        sid_text = c.c_void_p()
+        _require(self.sid_string(sid, c.byref(sid_text)))
+        try:
+            folder = c.c_void_p()
+            _hresult(self.profile_path(c.wstring_at(sid_text), c.byref(folder)))
+            try:
+                path = Path(c.wstring_at(folder)).resolve(strict=True)
+                packages = (Path(os.environ["LOCALAPPDATA"]) / "Packages").resolve(strict=True)
+                if not path.is_relative_to(packages) or path == packages:
+                    raise OSError("Unexpected AppContainer storage path.")
+                return str(path / "atlas-diagnostic.bin")
+            finally:
+                self.task_free(folder)
+        finally:
+            if self.local_free(sid_text):
+                raise OSError("SID string cleanup failed.")
 
     def token_buffer(self, token: int, kind: int):
         size = w.DWORD()
@@ -160,8 +186,7 @@ def _run_diagnostic(program: str, args: tuple[str, ...], *, timeout_ms: int = 10
         # the standard C-runtime argv quoting used by list2cmdline.
         line = subprocess.list2cmdline([exe]) + ' /d /q /s /c "' + args[0] + '"'
     else:
-        line = subprocess.list2cmdline([exe, *args])
-    command = c.create_unicode_buffer(line)
+        line = ""  # Resolve private output after profile creation.
     # Windows needs the real user profile paths to construct its redirected
     # AppContainer environment. Pass only these OS bootstrap variables,
     # never the full broker environment or credentials.
@@ -175,6 +200,11 @@ def _run_diagnostic(program: str, args: tuple[str, ...], *, timeout_ms: int = 10
     _hresult(api.create_profile(name, name, "Disposable Atlas security test", None,
                                 0, c.byref(sid)))
     try:
+        if program == "curl.exe":
+            resolved = tuple(api.profile_output(sid) if arg == "@profile-output" else arg
+                             for arg in args)
+            line = subprocess.list2cmdline([exe, *resolved])
+        command = c.create_unicode_buffer(line)
         job = WindowsJob()
         try:
             size = c.c_size_t()

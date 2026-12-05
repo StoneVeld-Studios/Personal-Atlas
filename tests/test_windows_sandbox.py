@@ -24,29 +24,27 @@ class WindowsSandboxTests(unittest.TestCase):
             source = root / "private.txt"
             target = root / "attempt.txt"
             source.write_text("synthetic-private-fixture\n", encoding="utf-8")
-            cmd = Path(os.environ["SystemRoot"]) / "System32" / "cmd.exe"
-            read = f'set /p ATLAS_PROBE=<"{source}" && exit /b 37 || exit /b 38'
-            write = f'echo synthetic>"{target}" && exit /b 37 || exit /b 38'
-            # Verify the same commands can succeed with the normal token.
-            for command in (read, write):
+            curl = Path(os.environ["SystemRoot"]) / "System32" / "curl.exe"
+            flags = ("-q", "--noproxy", "*", "--max-time", "3", "--silent")
+            # curl's documented file protocol opens and reads real files;
+            # output is an actual file, not a possibly restricted NUL device.
+            system_source = curl.as_uri()
+            for url in (source.as_uri(), system_source):
                 result = subprocess.run(
-                    f'"{cmd}" /d /q /s /c "{command}"',
-                    executable=str(cmd), capture_output=True, timeout=10, check=False,
+                    [str(curl), *flags, "--output", str(target), url],
+                    capture_output=True, timeout=10, check=False,
                 )
-                self.assertEqual(result.returncode, 37, result.stderr)
-            target.unlink()
-            # A no-handle sandbox may not open the NUL device. Instead,
-            # confirm the same read/write commands against its own profile
-            # storage. Refuse to write unless the OS redirected LOCALAPPDATA.
-            control = (
-                r'if /i not "%LOCALAPPDATA:~-3%"=="\AC" exit /b 39 & '
-                r'echo control>"%LOCALAPPDATA%\atlas-diagnostic.txt" && '
-                r'set /p ATLAS_PROBE=<"%LOCALAPPDATA%\atlas-diagnostic.txt" '
-                r'&& exit /b 37 || exit /b 38'
-            )
-            self.assertEqual(_run_diagnostic("cmd.exe", (control,)), 37)
-            self.assertEqual(_run_diagnostic("cmd.exe", (read,)), 38)
-            self.assertEqual(_run_diagnostic("cmd.exe", (write,)), 38)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                target.unlink()
+            # The same isolated process can read a shared OS executable
+            # and write its own container storage (positive control).
+            self.assertEqual(_run_diagnostic("curl.exe", (
+                *flags, "--output", "@profile-output", system_source)), 0)
+            # 37: cannot read local file; 23: cannot write output file.
+            self.assertEqual(_run_diagnostic("curl.exe", (
+                *flags, "--output", "@profile-output", source.as_uri())), 37)
+            self.assertEqual(_run_diagnostic("curl.exe", (
+                *flags, "--output", str(target), system_source)), 23)
             self.assertFalse(target.exists())
             self.assertEqual(source.read_text(encoding="utf-8"),
                              "synthetic-private-fixture\n")
