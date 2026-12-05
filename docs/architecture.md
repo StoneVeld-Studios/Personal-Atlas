@@ -510,3 +510,58 @@ membership, a real packaged subprocess, tampering, original path replacement,
 environment injection, identity replacement, malformed/oversized protocol,
 timeout normalization and workspace launch material rejection. The real user
 workspace and installed application were untouched.
+
+### Consolidation Mission 001E — supervised candidate and runtime integrity gate
+
+This increment is a development-only execution-control layer for the 001D
+package. The shipped application, MissionHost's prior dispatch path, Tauri
+permissions, and document storage remain unchanged.
+
+- `worker_supervisor.py` uses an asynchronous one-shot subprocess with closed
+  inherited descriptors, bounded request and bounded response collection.
+  A response reader accepts at most 256 bytes plus one overflow-detection
+  byte, rather than accumulating arbitrary stdout. The transport may buffer
+  an additional OS read chunk; stderr is discarded. Success requires EOF,
+  successful child exit, exact response validation, active authorization, and
+  an unexpired deadline.
+- The supervisor polls trusted revocation/cancellation callbacks before
+  launch and throughout the exchange. Cancellation, revocation, timeout,
+  overflow or external task cancellation stops and reaps the known child.
+  Linux creates a separate session and kills its process group while the
+  child is alive; Windows terminates the owned direct child. The fixed
+  worker does not spawn descendants. Windows Job Objects, escaping process
+  groups and hostile-runtime containment remain future gates. Cleanup drains
+  discarded stdout with a bounded wait; inability to clean up is failure,
+  never completion.
+- `worker_package.py` adds a separate trusted SHA-256 expectation for the
+  Python interpreter file, reads a bounded amount (128 MiB), rejects a
+  mismatch before launch, and shares staging validation with the existing
+  smoke harness. This is not an attestation of the whole runtime: dynamic
+  loader, DLLs/shared libraries, stdlib, OS and installation path are still
+  trusted. Hash-to-launch races and same-user tampering remain outside the
+  completed threat boundary.
+- `supervised_probe` defaults to requiring OS confinement and **refuses to
+  launch** because no supported sandbox backend is implemented yet. Only
+  trusted development callers can explicitly set that requirement false;
+  the renderer has no route to this helper. An isolated development
+  environment Landlock ABI query returned ENOSYS, so confinement could not
+  be independently demonstrated there. Do not downgrade the production
+  requirement on unsupported hosts. Linux Landlock/seccomp or an equivalent
+  reviewed sandbox, Windows restricted token/AppContainer and Job Object
+  policy, protected runtime and trusted signed release manifest require
+  separate real-system validation before enabling this path.
+- The deadline governs the subprocess exchange, not pre-launch filesystem
+  validation, hashing, process creation itself or bounded cleanup. The
+  development supervisor has no ledger or atomic authority lock; integration
+  must preserve MissionHost's final receipt/revocation linearization. The
+  original smoke harness remains development-only.
+
+References: https://docs.python.org/3.12/library/asyncio-subprocess.html and
+https://docs.kernel.org/userspace-api/landlock.html
+
+Verification: Python 3.12 Linux, 85 tests discovered, 84 passed and one
+Windows-only test skipped. Twelve new tests cover real packaged launch,
+runtime digest/replacement, mandatory confinement refusal, cancellation
+and revocation before/during execution, external task cancellation,
+real hung-child cleanup, oversized stdout, false success before exit,
+and nonzero exit. No live workspace or real application modified.

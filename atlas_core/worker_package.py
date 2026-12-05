@@ -17,6 +17,8 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from .directory_access import directory_identity
@@ -25,8 +27,10 @@ from .isolated_worker import _decode_response
 from .registry import HealthResult
 from .worker_entry import MAX_REQUEST
 from .workspace_authority import WorkspaceSelection
+from .worker_supervisor import _supervise, check_authorization
 
 MAX_ARCHIVE = 65_536
+MAX_RUNTIME = 128 * 1024 * 1024
 _MEMBERS = ("atlas_core/__init__.py", "atlas_core/directory_access.py",
             "atlas_core/worker_entry.py")
 _MAIN = b"from atlas_core.worker_entry import main\nraise SystemExit(main())\n"
@@ -63,60 +67,107 @@ def verify_archive(path: Path, expected_sha256: str) -> bytes:
     return data
 
 
+def verify_runtime(path: Path, expected_sha256: str) -> None:
+    """Check the selected interpreter file against a separately trusted hash.
+
+    This does not attest its loader, DLLs, shared libraries, or standard library.
+    """
+    if type(expected_sha256) is not str or not re.fullmatch(r"[0-9a-f]{64}", expected_sha256):
+        raise ValueError("Invalid runtime digest.")
+    if not path.is_file():
+        raise ValueError("Runtime must be a regular file.")
+    digest = hashlib.sha256()
+    total = 0
+    with path.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            total += len(chunk)
+            if total > MAX_RUNTIME:
+                raise ValueError("Runtime exceeds limit.")
+            digest.update(chunk)
+    if not total or not hmac.compare_digest(digest.hexdigest(), expected_sha256):
+        raise ValueError("Runtime integrity check failed.")
+
+
+@contextmanager
+def _prepare_launch(archive: Path, expected_sha256: str, interpreter: Path,
+                    selection: WorkspaceSelection, *, staging_root: Path,
+                    timeout_seconds: float) -> Iterator[tuple[list[str], bytes, Path, dict[str, str]]]:
+    """Validate and stage the fixed launch contract outside the workspace."""
+    if (not interpreter.is_absolute() or not interpreter.is_file()
+            or selection.identity is None
+            or type(timeout_seconds) not in (float, int)
+            or not math.isfinite(timeout_seconds)
+            or not 0.001 <= timeout_seconds <= 30):
+        raise ValueError("Invalid launch binding.")
+    workspace = selection.path.resolve(strict=True)
+    if workspace != selection.path:
+        raise ValueError("Invalid selected workspace.")
+    directory_identity(staging_root)
+    for path in (archive, interpreter, staging_root):
+        if (not path.is_absolute() or path != path.resolve(strict=True)
+                or path.is_relative_to(workspace)):
+            raise ValueError("Launch material must be outside the workspace.")
+    data = verify_archive(archive, expected_sha256)
+    request = json.dumps({"version": 1, "path": str(selection.path),
+                          "device": selection.identity.device,
+                          "inode": selection.identity.inode},
+                         separators=(",", ":")).encode("utf-8")
+    if len(request) > MAX_REQUEST:
+        raise ValueError("Request exceeds limit.")
+    with tempfile.TemporaryDirectory(prefix="atlas-worker-", dir=staging_root) as directory:
+        staged = Path(directory) / "worker.pyz"
+        with staged.open("xb") as stream:
+            stream.write(data)
+        env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR")
+               if os.name == "nt" and key in os.environ}
+        yield [str(interpreter), "-I", "-S", "-B", str(staged)], request, Path(directory), env
+
+
 def smoke_probe(archive: Path, expected_sha256: str, interpreter: Path,
                 selection: WorkspaceSelection, *, staging_root: Path,
                 timeout_seconds: float = 5.0) -> HealthResult:
-    """Run verified worker bytes using a trusted absolute Python interpreter.
-
-    The caller must trust the interpreter and OS, stage outside the workspace,
-    and supply a digest from an independent trusted build. No renderer access.
-    """
+    """Legacy development smoke test, not the supervised launch path."""
     try:
-        if (not interpreter.is_absolute() or not interpreter.is_file()
-                or selection.identity is None
-                or type(timeout_seconds) not in (float, int)
-                or not math.isfinite(timeout_seconds)
-                or not 0.001 <= timeout_seconds <= 30):
-            raise ValueError("Invalid launch binding.")
-        # Trusted runtime, package and scratch storage cannot come from the
-        # inspected workspace. Resolve aliases before applying the boundary.
-        workspace = selection.path.resolve(strict=True)
-        if workspace != selection.path:
-            raise ValueError("Invalid selected workspace.")
-        directory_identity(staging_root)
-        for path in (archive, interpreter, staging_root):
-            if (not path.is_absolute() or path != path.resolve(strict=True)
-                    or path.is_relative_to(workspace)):
-                raise ValueError("Launch material must be outside the workspace.")
-        data = verify_archive(archive, expected_sha256)
-        request = json.dumps({"version": 1, "path": str(selection.path),
-                              "device": selection.identity.device,
-                              "inode": selection.identity.inode},
-                             separators=(",", ":")).encode("utf-8")
-        if len(request) > MAX_REQUEST:
-            raise ValueError("Request exceeds limit.")
-        # Stage the verified bytes, not the original path (which may change).
-        # The private temp directory is not a same-user adversary boundary.
-        with tempfile.TemporaryDirectory(prefix="atlas-worker-", dir=staging_root) as directory:
-            staged = Path(directory) / "worker.pyz"
-            with staged.open("xb") as stream:
-                stream.write(data)
-            # No inherited PATH, PYTHONPATH, loader variables, or application
-            # secrets; Windows needs SystemRoot for normal runtime startup.
-            env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR")
-                   if os.name == "nt" and key in os.environ}
-            result = subprocess.run(
-                [str(interpreter), "-I", "-S", "-B", str(staged)],
-                input=request, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                cwd=directory, env=env, shell=False, timeout=timeout_seconds,
-                check=False,
-            )
+        with _prepare_launch(archive, expected_sha256, interpreter, selection,
+                             staging_root=staging_root, timeout_seconds=timeout_seconds) as launch:
+            argv, request, cwd, env = launch
+            result = subprocess.run(argv, input=request, stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, cwd=cwd, env=env,
+                                    shell=False, timeout=timeout_seconds, check=False)
         if result.returncode != 0:
             raise ValueError("Worker failed.")
         return _decode_response(result.stdout)
     except subprocess.TimeoutExpired as exc:
         raise WorkerAbort(Outcome.FAILED, "worker_timeout") from exc
     except (OSError, ValueError, RuntimeError) as exc:
+        raise WorkerAbort(Outcome.FAILED, "worker_failed") from exc
+
+
+async def supervised_probe(archive: Path, expected_sha256: str, interpreter: Path,
+                           runtime_sha256: str, selection: WorkspaceSelection, *,
+                           staging_root: Path, still_authorized: Callable[[], bool],
+                           cancelled: Callable[[], bool],
+                           require_os_confinement: bool = True,
+                           timeout_seconds: float = 5.0) -> HealthResult:
+    """Development candidate with runtime integrity and asynchronous revocation.
+
+    The default requires a genuine sandbox, which is not implemented. Only
+    trusted development callers may explicitly opt into the unsandboxed test.
+    """
+    try:
+        if require_os_confinement is not False:
+            raise WorkerAbort(Outcome.FAILED, "worker_failed")
+        check_authorization(still_authorized, cancelled)
+        with _prepare_launch(archive, expected_sha256, interpreter, selection,
+                             staging_root=staging_root, timeout_seconds=timeout_seconds) as launch:
+            verify_runtime(interpreter, runtime_sha256)
+            argv, request, cwd, env = launch
+            return await _supervise(argv, request, cwd=cwd, env=env,
+                                    timeout_seconds=timeout_seconds,
+                                    still_authorized=still_authorized, cancelled=cancelled)
+    except WorkerAbort:
+        raise
+    except Exception as exc:
         raise WorkerAbort(Outcome.FAILED, "worker_failed") from exc
 
 
