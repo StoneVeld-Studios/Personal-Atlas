@@ -23,9 +23,9 @@ class WindowsSandboxTests(unittest.TestCase):
             root = Path(temp)
             source = root / "private.txt"
             target = root / "attempt.txt"
-            source.write_text("synthetic-private-fixture", encoding="utf-8")
+            source.write_text("synthetic-private-fixture\n", encoding="utf-8")
             cmd = Path(os.environ["SystemRoot"]) / "System32" / "cmd.exe"
-            read = f'type "{source}" >nul && exit /b 37 || exit /b 38'
+            read = f'set /p ATLAS_PROBE=<"{source}" && exit /b 37 || exit /b 38'
             write = f'echo synthetic>"{target}" && exit /b 37 || exit /b 38'
             # Verify the same commands can succeed with the normal token.
             for command in (read, write):
@@ -35,14 +35,21 @@ class WindowsSandboxTests(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 37, result.stderr)
             target.unlink()
-            # Confirm that NUL redirection itself works in the sandbox.
-            self.assertEqual(_run_diagnostic(
-                "cmd.exe", ("echo control>nul && exit /b 37 || exit /b 38",)), 37)
+            # A no-handle sandbox may not open the NUL device. Instead,
+            # confirm the same read/write commands against its own profile
+            # storage. Refuse to write unless the OS redirected LOCALAPPDATA.
+            control = (
+                r'if /i not "%LOCALAPPDATA:~-3%"=="\AC" exit /b 39 & '
+                r'echo control>"%LOCALAPPDATA%\atlas-diagnostic.txt" && '
+                r'set /p ATLAS_PROBE=<"%LOCALAPPDATA%\atlas-diagnostic.txt" '
+                r'&& exit /b 37 || exit /b 38'
+            )
+            self.assertEqual(_run_diagnostic("cmd.exe", (control,)), 37)
             self.assertEqual(_run_diagnostic("cmd.exe", (read,)), 38)
             self.assertEqual(_run_diagnostic("cmd.exe", (write,)), 38)
             self.assertFalse(target.exists())
             self.assertEqual(source.read_text(encoding="utf-8"),
-                             "synthetic-private-fixture")
+                             "synthetic-private-fixture\n")
 
     def test_network_loopback_denied(self) -> None:
         hits: list[str] = []
