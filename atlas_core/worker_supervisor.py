@@ -14,6 +14,7 @@ from pathlib import Path
 from .health_mission import Outcome, WorkerAbort
 from .isolated_worker import _decode_response
 from .registry import HealthResult
+from .windows_job import WindowsJob
 
 _RESPONSE_LIMIT = 256
 _POLL_SECONDS = 0.02
@@ -49,9 +50,9 @@ async def _send_request(writer: asyncio.StreamWriter, request: bytes) -> None:
 
 
 async def _stop(process: asyncio.subprocess.Process,
-                reader: asyncio.StreamReader) -> None:
+                reader: asyncio.StreamReader, *, kill: bool = True) -> None:
     """Kill the owned child, then drain discarded output and reap it."""
-    if process.returncode is None:
+    if kill and process.returncode is None:
         try:
             if os.name == "posix":
                 # The child is launched in its own session, never our group.
@@ -67,7 +68,7 @@ async def _stop(process: asyncio.subprocess.Process,
 
     # Pipe transports may delay wait() until outstanding output is drained.
     # Bound cleanup; a broken runtime with escaping descendants is not safe
-    # for production, especially without a Windows Job Object.
+    # for production.
     try:
         await asyncio.wait_for(discard(), timeout=_STOP_SECONDS)
         await asyncio.wait_for(process.wait(), timeout=_STOP_SECONDS)
@@ -90,12 +91,21 @@ async def _supervise(argv: list[str], request: bytes, *, cwd: Path,
         limit=_RESPONSE_LIMIT + 1,
     )
     assert process.stdin is not None and process.stdout is not None
-    send = asyncio.create_task(_send_request(process.stdin, request))
-    read = asyncio.create_task(_read_response(process.stdout))
-    exited = asyncio.create_task(process.wait())
-    tasks = (send, read, exited)
+    tasks: tuple[asyncio.Task, ...] = ()
+    job: WindowsJob | None = None
+    assigned = False
     complete = False
     try:
+        # The fixed worker waits for EOF on stdin before processing. Do not
+        # release its request until the native job has accepted the child.
+        if os.name == "nt":
+            job = WindowsJob()
+            job.assign(process.pid)
+            assigned = True
+        send = asyncio.create_task(_send_request(process.stdin, request))
+        read = asyncio.create_task(_read_response(process.stdout))
+        exited = asyncio.create_task(process.wait())
+        tasks = (send, read, exited)
         while True:
             check_authorization(still_authorized, cancelled)
             remaining = deadline - loop.time()
@@ -128,6 +138,16 @@ async def _supervise(argv: list[str], request: bytes, *, cwd: Path,
             if not task.done():
                 task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        process.stdin.close()
-        if not complete:
-            await _stop(process, process.stdout)
+        job_closed = False
+        try:
+            if job is not None:
+                job.close()
+                job_closed = True
+        finally:
+            try:
+                if not complete:
+                    # A successfully closed job already terminated the child.
+                    await _stop(process, process.stdout,
+                                kill=not (assigned and job_closed))
+            finally:
+                process.stdin.close()

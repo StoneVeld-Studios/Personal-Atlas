@@ -110,11 +110,24 @@ class TransportLifecycleTests(unittest.IsolatedAsyncioTestCase):
         options.update(kwargs)
         with patch("atlas_core.worker_supervisor.asyncio.create_subprocess_exec", capture):
             return await _supervise([str(Path(sys.executable).resolve()), "-I", "-S",
-                                     "-B", "-c", code], b"{}", **options)
+                                     "-B", "-c", "import sys; sys.stdin.buffer.read(); " + code],
+                                    b"{}", **options)
 
     def assert_reaped(self) -> None:
         self.assertEqual(len(self.processes), 1)
         self.assertIsNotNone(self.processes[0].returncode)
+
+    @unittest.skipUnless(sys.platform == "win32", "requires native Windows")
+    async def test_job_assignment_failure_reaps_child_without_request(self) -> None:
+        with patch("atlas_core.worker_supervisor.WindowsJob") as job, \
+                patch("atlas_core.worker_supervisor._send_request") as send:
+            job.return_value.assign.side_effect = OSError("assignment rejected")
+            with self.assertRaises(WorkerAbort) as raised:
+                await self.transport("raise SystemExit(0)")
+            self.assertEqual(raised.exception.reason, "worker_failed")
+            send.assert_not_called()
+            job.return_value.close.assert_called_once()
+        self.assert_reaped()
 
     async def test_real_hung_worker_times_out_and_is_reaped(self) -> None:
         with self.assertRaises(WorkerAbort) as raised:

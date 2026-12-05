@@ -622,3 +622,37 @@ References:
 - https://docs.kernel.org/userspace-api/seccomp_filter.html
 - https://docs.kernel.org/userspace-api/no_new_privs.html
 - https://man7.org/linux/man-pages/man3/seccomp_rule_add.3.html
+
+### Consolidation Mission 001G — Windows job lifecycle candidate
+
+The Windows trusted-development supervisor now requires a native unnamed,
+non-inheritable Job Object before transmitting the bounded worker request.
+It sets a single active process limit and kill-on-last-handle-close policy,
+without breakaway permissions. Failure to create, configure or assign the
+job fails the mission and triggers bounded direct-child cleanup. Successful
+job closure terminates any remaining assigned worker before reaping.
+Linux retains its established supervisor and confinement behavior.
+
+- The fixed, integrity-checked worker waits for the request on stdin. Job
+  assignment occurs after process creation but before delivering that
+  request. This is **not** suspended or atomic job-at-creation launch;
+  interpreter startup and trusted imports occur before assignment.
+- Native acceptance tests check the active-process limit and kill-on-close;
+  transport fixtures wait for input so the job is assigned before they run.
+  The unsupported-platform test verifies that the Windows API refuses use
+  on other hosts.
+- Jobs do not establish file or network restrictions. Mandatory Windows
+  confinement still fails closed. A protected native launcher using
+  creation-time job assignment, restricted/AppContainer identity, explicit
+  capability and inherited-handle policy, and a directory-access broker
+  remains a production gate. No workspace ACLs are changed by this mission.
+- No changes to renderer, Rust, receipt integration or distribution trust.
+
+Local Linux verification: 93 tests discovered, 87 passed, six
+platform/backend-specific skips. Native Windows acceptance is delegated to
+the existing Windows CI runner; do not infer a pass from the Linux result.
+
+References:
+- https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects
+- https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-jobobject_basic_limit_information
+- https://learn.microsoft.com/en-us/windows/win32/api/jobapi2/nf-jobapi2-assignprocesstojobobject
