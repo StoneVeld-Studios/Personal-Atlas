@@ -923,3 +923,49 @@ References:
 - https://www.python.org/downloads/metadata/sigstore/
 - https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-enumprocessmodulesex
 - https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getmodulefilenameexw
+
+### Consolidation Mission 001I-G — Bounded native launch and broker lifetime
+
+- The Windows CI-only embedded-runtime launcher reuses the existing Win32
+  process bindings and single-process, kill-on-close Job Object. It checks
+  the signed runtime and restricted startup layout immediately before a
+  fixed diagnostic launch. It accepts no user script, document or workspace.
+- Start with an absolute interpreter path, protected runtime working
+  directory, a minimal OS-derived environment, no inherited handles, and a
+  suspended initial thread. Create-time attributes request membership in
+  the one-process job and image-load policies that block remote/low-integrity
+  images and prefer System32. Inspect actual native job membership, image
+  path and all three policy flags before resuming. No weaker fallback;
+  failure terminates the child and closes all native resources.
+- The fixed no-data probe checks startup isolation, expected runtime path
+  and exact compatibility fixture version. Its run is bounded to ten
+  seconds; cleanup is bounded separately. CI tests an invalid manifest
+  signature, an injected suspended-policy refusal, and a hostile search
+  environment. This does not prove a complete DLL allowlist, actual
+  AppContainer integration, non-elevated launcher identity, pre-entry
+  dependency closure or production trust-anchor delivery. Production
+  runtime admission and UI execution remain disabled on Windows.
+- The one-shot workspace broker now expires after five monotonic seconds
+  from construction, with checks before metadata I/O and before returning
+  results. Expiration consumes the request, suppresses late responses and
+  does not revoke the user's local workspace selection. A fresh host-issued
+  request requires a fresh broker. Request IDs are correlation identifiers,
+  not transferable bearer tokens. Future transport authentication must use
+  narrowly scoped, short-lived, non-persisted authority; no token in UI
+  preferences or logs.
+
+#### Gateway design constraint
+
+The existing Gateway is local preferences, not identity or authentication.
+Reuse the current settings model and storage key, including optional
+workspace nickname, appearance, writing defaults, accessibility and startup
+preferences. No real name, contact details, tracking identifiers, secret or
+authorization token belongs there. The nickname is a display label only;
+workspace level and appearance never determine worker privileges. Keep
+preferences editable/resettable locally; a separate account or cloud
+identity system is not part of this milestone.
+
+References:
+- https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute
+- https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocessmitigationpolicy
+- https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-process_mitigation_image_load_policy

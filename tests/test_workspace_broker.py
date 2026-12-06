@@ -110,6 +110,34 @@ class WorkspaceBrokerTests(unittest.TestCase):
         with self.assertRaises(WorkerAbort):
             self.broker(cancelled=cancelled)
 
+    def test_expiry_at_deadline_prevents_io_and_consumes_broker(self) -> None:
+        clock = "atlas_core.workspace_broker.time.monotonic_ns"
+        with patch(clock, return_value=100) as now:
+            broker = self.broker()
+            now.return_value = 5_000_000_100
+            with patch("atlas_core.workspace_broker.probe_directory") as probe:
+                with self.assertRaises(WorkerAbort) as failure:
+                    broker.respond(broker.request)
+                self.assertEqual(failure.exception.reason, "worker_timeout")
+                probe.assert_not_called()
+                with self.assertRaises(WorkerAbort):
+                    broker.respond(broker.request)
+
+    def test_expiry_during_probe_suppresses_response(self) -> None:
+        with patch("atlas_core.workspace_broker.time.monotonic_ns", return_value=0) as now:
+            broker = self.broker()
+
+            def expire(*_args: object) -> None:
+                now.return_value = 5_000_000_000
+
+            with patch("atlas_core.workspace_broker.probe_directory", side_effect=expire):
+                with self.assertRaises(WorkerAbort) as failure:
+                    broker.respond(broker.request)
+                self.assertEqual(failure.exception.reason, "worker_timeout")
+            # A fresh, host-issued request still works without reselecting.
+            fresh = WorkspaceBroker(self.authority, self.authority.request())
+            self.assertEqual(json.loads(fresh.respond(fresh.request))["status"], "ok")
+
     def test_replaced_directory_rejected(self) -> None:
         broker = self.broker()
         self.workspace.rename(self.root / "old")

@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from ctypes import wintypes as w
 from pathlib import Path
+from unittest.mock import patch
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
@@ -19,6 +20,7 @@ from atlas_core.runtime_manifest import (
     verify_windows_loader_candidate,
 )
 from atlas_core.windows_host_token import _bind, _require
+from atlas_core.windows_native_launcher import run_embedded_diagnostic
 
 # Fixed diagnostic program, not a general runtime command or worker dispatch.
 _PROBE = """
@@ -76,6 +78,30 @@ def native_modules(pid: int) -> tuple[Path, set[Path]]:
                      and os.environ.get("ATLAS_WINDOWS_EMBED_ROOT"),
                      "requires independently authenticated CPython embed CI fixture")
 class EmbeddedRuntimeTests(unittest.TestCase):
+    def test_native_suspended_launcher(self) -> None:
+        root = Path(os.environ["ATLAS_WINDOWS_EMBED_ROOT"]).resolve(strict=True)
+        key = Ed25519PrivateKey.generate()
+        manifest = build_manifest(root, interpreter="runtime/python.exe", release=12)
+        args = {"manifest": manifest, "signature": key.sign(signing_message(manifest)),
+                "trusted_public_key": key.public_key().public_bytes_raw(),
+                "expected_release": 12}
+        # Bad signature must not even initialize the launch adapter.
+        with patch("atlas_core.windows_native_launcher._LauncherNative") as native:
+            with self.assertRaises(ManifestError):
+                run_embedded_diagnostic(root, **(args | {"signature": bytes(64)}))
+            native.assert_not_called()
+        # A native policy failure must terminate the suspended child.
+        with patch("atlas_core.windows_native_launcher._LauncherNative.verify_suspended",
+                   side_effect=OSError("injected policy refusal")):
+            with self.assertRaisesRegex(OSError, "injected policy refusal"):
+                run_embedded_diagnostic(root, **args)
+        with patch.dict(os.environ, {"PYTHONPATH": "decoy", "PYTHONHOME": "decoy",
+                                     "PATH": "decoy"}):
+            run_embedded_diagnostic(root, **args)
+        self.assertEqual(verify_windows_loader_candidate(root, **args).release, 12)
+        with self.assertRaises(ManifestError):
+            verify_protected_runtime(root, **args)
+
     def test_signed_embedded_runtime_and_observed_dependencies(self) -> None:
         root = Path(os.environ["ATLAS_WINDOWS_EMBED_ROOT"]).resolve(strict=True)
         self.assertEqual(root.parent, Path(os.environ["ProgramFiles"]).resolve())

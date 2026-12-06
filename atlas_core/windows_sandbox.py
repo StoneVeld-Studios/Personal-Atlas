@@ -69,15 +69,44 @@ def _hresult(value: int) -> None:
         raise OSError(f"AppContainer profile operation failed: 0x{value & 0xffffffff:08x}")
 
 
-class _Native:
+class _ProcessNative:
+    """Shared Win32 process creation bindings for development diagnostics."""
+
     def __init__(self) -> None:
         if os.name != "nt":
-            raise OSError("AppContainer requires native Windows.")
+            raise OSError("Native process diagnostics require Windows.")
+        kernel = c.WinDLL("kernel32", use_last_error=True)
+        void, size, dword, handle = c.c_void_p, c.c_size_t, w.DWORD, w.HANDLE
+        self.init_attributes = _bind(kernel, "InitializeProcThreadAttributeList",
+                                     w.BOOL, void, dword, dword, c.POINTER(size))
+        self.update_attribute = _bind(kernel, "UpdateProcThreadAttribute", w.BOOL,
+                                      void, dword, size, void, size, void, void)
+        self.delete_attributes = _bind(kernel, "DeleteProcThreadAttributeList",
+                                       None, void)
+        self.create_process = _bind(kernel, "CreateProcessW", w.BOOL, w.LPCWSTR,
+                                    w.LPWSTR, void, void, w.BOOL, dword, void,
+                                    w.LPCWSTR, c.POINTER(_StartupInfoEx),
+                                    c.POINTER(_ProcessInfo))
+        self.in_job = _bind(kernel, "IsProcessInJob", w.BOOL,
+                            handle, handle, c.POINTER(w.BOOL))
+        self.resume = _bind(kernel, "ResumeThread", dword, handle)
+        self.wait = _bind(kernel, "WaitForSingleObject", dword, handle, dword)
+        self.exit_code = _bind(kernel, "GetExitCodeProcess", w.BOOL,
+                               handle, c.POINTER(dword))
+        self.terminate = _bind(kernel, "TerminateProcess", w.BOOL, handle, dword)
+        self.close = _bind(kernel, "CloseHandle", w.BOOL, handle)
+        self.system_directory = _bind(kernel, "GetSystemDirectoryW", w.UINT,
+                                      w.LPWSTR, w.UINT)
+
+
+class _Native(_ProcessNative):
+    def __init__(self) -> None:
+        super().__init__()
         kernel = c.WinDLL("kernel32", use_last_error=True)
         security = c.WinDLL("advapi32", use_last_error=True)
         profiles = c.WinDLL("userenv", use_last_error=True)
         ole = c.WinDLL("ole32", use_last_error=True)
-        void, size, dword, handle = c.c_void_p, c.c_size_t, w.DWORD, w.HANDLE
+        void, dword, handle = c.c_void_p, w.DWORD, w.HANDLE
         self.create_profile = _bind(profiles, "CreateAppContainerProfile", c.c_int32,
                                     w.LPCWSTR, w.LPCWSTR, w.LPCWSTR, void, dword,
                                     c.POINTER(void))
@@ -91,30 +120,10 @@ class _Native:
         self.local_free = _bind(kernel, "LocalFree", void, void)
         self.task_free = _bind(ole, "CoTaskMemFree", None, void)
         self.equal_sid = _bind(security, "EqualSid", w.BOOL, void, void)
-        self.init_attributes = _bind(kernel, "InitializeProcThreadAttributeList",
-                                     w.BOOL, void, dword, dword, c.POINTER(size))
-        self.update_attribute = _bind(kernel, "UpdateProcThreadAttribute", w.BOOL,
-                                      void, dword, size, void, size, void, void)
-        self.delete_attributes = _bind(kernel, "DeleteProcThreadAttributeList",
-                                       None, void)
-        self.create_process = _bind(kernel, "CreateProcessW", w.BOOL, w.LPCWSTR,
-                                    w.LPWSTR, void, void, w.BOOL, dword, void,
-                                    w.LPCWSTR, c.POINTER(_StartupInfoEx),
-                                    c.POINTER(_ProcessInfo))
         self.open_token = _bind(security, "OpenProcessToken", w.BOOL,
                                 handle, dword, c.POINTER(handle))
         self.token_info = _bind(security, "GetTokenInformation", w.BOOL,
                                 handle, c.c_int, void, dword, c.POINTER(dword))
-        self.in_job = _bind(kernel, "IsProcessInJob", w.BOOL,
-                            handle, handle, c.POINTER(w.BOOL))
-        self.resume = _bind(kernel, "ResumeThread", dword, handle)
-        self.wait = _bind(kernel, "WaitForSingleObject", dword, handle, dword)
-        self.exit_code = _bind(kernel, "GetExitCodeProcess", w.BOOL,
-                               handle, c.POINTER(dword))
-        self.terminate = _bind(kernel, "TerminateProcess", w.BOOL, handle, dword)
-        self.close = _bind(kernel, "CloseHandle", w.BOOL, handle)
-        self.system_directory = _bind(kernel, "GetSystemDirectoryW", w.UINT,
-                                      w.LPWSTR, w.UINT)
 
     def profile_output(self, sid: c.c_void_p) -> str:
         """Resolve an output file only inside the new disposable profile."""

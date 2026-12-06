@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from collections.abc import Callable
 
 from .cause_kernel import Proposal, WORKSPACE_HEALTH, evaluate
@@ -16,11 +17,15 @@ from .registry import host_platform
 from .workspace_authority import WorkspaceAuthority
 
 
+_BROKER_LIFETIME_NS = 5_000_000_000
+
+
 class WorkspaceBroker:
     """One fixed metadata operation for one host-approved request."""
 
     def __init__(self, authority: WorkspaceAuthority, proposal: Proposal, *,
                  cancelled: Callable[[], bool] = lambda: False) -> None:
+        self._deadline_ns = time.monotonic_ns() + _BROKER_LIFETIME_NS
         self._authority = authority
         self._cancelled = cancelled
         self._lock = threading.Lock()
@@ -29,6 +34,7 @@ class WorkspaceBroker:
             selection = authority.snapshot()
             if cancelled():
                 raise WorkerAbort(Outcome.CANCELLED, "cancelled")
+            self._check_deadline()
             decision = evaluate(proposal, selection.grant if selection else None)
             if not decision.allowed:
                 raise WorkerAbort(Outcome.DENIED, decision.reason.value)
@@ -45,9 +51,15 @@ class WorkspaceBroker:
         """Canonical fixed request; no path, identity, token or file data."""
         return self._request
 
+    def _check_deadline(self) -> None:
+        """A monotonic deadline is independent of wall-clock changes."""
+        if time.monotonic_ns() >= self._deadline_ns:
+            raise WorkerAbort(Outcome.FAILED, "worker_timeout")
+
     def _check_active(self) -> None:
         if self._cancelled():
             raise WorkerAbort(Outcome.CANCELLED, "cancelled")
+        self._check_deadline()
         if self._authority.snapshot() != self._selection:
             raise WorkerAbort(Outcome.DENIED, "selection_changed")
 
