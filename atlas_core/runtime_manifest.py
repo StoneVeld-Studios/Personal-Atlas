@@ -20,6 +20,10 @@ from pathlib import Path, PurePosixPath
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from .windows_installation import (
+    WindowsInstallationError, check_windows_acl, check_windows_root,
+)
+
 MAX_MANIFEST = 1024 * 1024
 MAX_ENTRIES = 8192
 MAX_FILE = 256 * 1024 * 1024
@@ -304,7 +308,8 @@ def _protected_ancestors(root: Path) -> None:
 
 
 def _inventory(root: Path, expected: dict[str, FileRecord] | None = None, *,
-               protected_linux: bool = False) -> dict[str, FileRecord]:
+               protected_linux: bool = False,
+               windows_acl: bool = False) -> dict[str, FileRecord]:
     """Bounded walk only of a dedicated, trusted candidate root."""
     if not root.is_absolute() or root != root.resolve(strict=True):
         raise ManifestError("Bundle root must be canonical and absolute.")
@@ -312,6 +317,8 @@ def _inventory(root: Path, expected: dict[str, FileRecord] | None = None, *,
         raise ManifestError("Bundle root must be a directory.")
     if protected_linux:
         _protected_ancestors(root)
+    if windows_acl:
+        check_windows_root(root)
     root_device = _safe_stat(root).st_dev
     stack = [(root, "")]
     names: set[str] = set()
@@ -327,6 +334,8 @@ def _inventory(root: Path, expected: dict[str, FileRecord] | None = None, *,
             _require_protected(before)
             if before.st_dev != root_device:
                 raise ManifestError("Runtime crosses a filesystem boundary.")
+        if windows_acl:
+            check_windows_acl(directory, directory=True)
         with os.scandir(directory) as entries:
             for entry in entries:
                 relative = _relative(prefix + entry.name)
@@ -338,6 +347,10 @@ def _inventory(root: Path, expected: dict[str, FileRecord] | None = None, *,
                 info = _safe_stat(path)
                 if protected_linux:
                     _require_protected(info)
+                    if info.st_dev != root_device:
+                        raise ManifestError("Runtime crosses a filesystem boundary.")
+                if windows_acl:
+                    check_windows_acl(path, directory=stat.S_ISDIR(info.st_mode))
                     if info.st_dev != root_device:
                         raise ManifestError("Runtime crosses a filesystem boundary.")
                 if stat.S_ISDIR(info.st_mode):
@@ -371,6 +384,8 @@ def _inventory(root: Path, expected: dict[str, FileRecord] | None = None, *,
         raise ManifestError("Missing runtime files.")
     if protected_linux:
         _protected_ancestors(root)
+    if windows_acl:
+        check_windows_root(root)
     return result
 
 
@@ -394,7 +409,7 @@ def build_manifest(root: Path, *, interpreter: str, release: int) -> bytes:
 
 def _verify_bundle(root: Path, manifest: bytes, signature: bytes, *,
                    trusted_public_key: bytes, expected_release: int,
-                   protected_linux: bool) -> VerifiedRuntime:
+                   protected_linux: bool, windows_acl: bool = False) -> VerifiedRuntime:
     """Verify external trust before inspecting files; refuse any mismatch.
 
     The raw Ed25519 public key and exact expected release come from a
@@ -410,7 +425,9 @@ def _verify_bundle(root: Path, manifest: bytes, signature: bytes, *,
         raise ManifestError("Runtime manifest signature rejected.") from exc
     interpreter, expected = _parse(manifest, expected_release)
     try:
-        _inventory(root, expected, protected_linux=protected_linux)
+        _inventory(root, expected, protected_linux=protected_linux, windows_acl=windows_acl)
+    except WindowsInstallationError as exc:
+        raise ManifestError(str(exc)) from exc
     except OSError as exc:
         raise ManifestError("Unable to verify runtime candidate.") from exc
     return VerifiedRuntime(root, root / PurePosixPath(interpreter), root / _WORKER,
@@ -426,14 +443,26 @@ def verify_bundle(root: Path, manifest: bytes, signature: bytes, *,
                           expected_release=expected_release, protected_linux=False)
 
 
+def verify_windows_installation_candidate(
+    root: Path, manifest: bytes, signature: bytes, *,
+    trusted_public_key: bytes, expected_release: int,
+) -> VerifiedRuntime:
+    """Read-only signed NTFS ACL evidence; never grants execution authority."""
+    if sys.platform != "win32":
+        raise ManifestError("Windows installation diagnostics unavailable.")
+    return _verify_bundle(root, manifest, signature, trusted_public_key=trusted_public_key,
+                          expected_release=expected_release, protected_linux=False,
+                          windows_acl=True)
+
+
 def verify_protected_runtime(root: Path, manifest: bytes, signature: bytes, *,
                              trusted_public_key: bytes,
                              expected_release: int) -> VerifiedRuntime:
     """Admit a dedicated Linux installation only from an ordinary host user.
 
     The trusted OS, mount namespace, installer and root administrator remain
-    part of the threat model. Windows does not yet have an ACL admission
-    policy and refuses this gate. No execution or installer is provided.
+    part of the threat model. Windows has a separate ACL diagnostic but still refuses this gate
+    pending native token, installer and launcher integration. No execution or installer is provided.
     """
     if sys.platform != "linux":
         raise ManifestError("Protected runtime admission unavailable.")

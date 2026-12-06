@@ -804,3 +804,27 @@ The new native CI fixture tests must run on Ubuntu before claiming success.
 References:
 - https://docs.kernel.org/security/credentials.html
 - https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer
+
+### Consolidation Mission 001I-C — Native Windows NTFS ACL diagnostic
+
+- The signed inventory may now be checked with a separate, read-only
+  `verify_windows_installation_candidate` diagnostic. Production protected
+  runtime admission still refuses on Windows; no launcher consumes the result.
+- Require a canonical local fixed NTFS root; inspect owner and DACL from a
+  native handle opened without following the final reparse point. Check every
+  ancestor, installation directory and file; refuse unsupported ACE forms,
+  null DACLs, untrusted owners and ordinary-principal mutation grants.
+- Trust only SYSTEM, BUILTIN Administrators and the Windows TrustedInstaller
+  service SID to maintain installed code. Ordinary allow entries may grant
+  read/execute only. Ancestors alone may grant creation of a new subdirectory,
+  not deletion, replacement or permission changes. This is deliberately more
+  restrictive than a general effective-access calculator (deny entries never
+  cancel a dangerous allow for admission purposes).
+- The Windows CI step creates two disposable administrator-owned synthetic
+  trees under Program Files. Their signed bytes match; the second grants
+  ordinary Users modify access to the worker and must be rejected. No
+  executable content, customer data or production key is involved.
+- Evidence remains time-bound; no token/privilege assessment, genuine
+  unprivileged write-denial proof, secure loader search, alternate data stream
+  policy, installer, launch-time handle binding or trust-anchor delivery is
+  provided here. Those gates remain mandatory before production execution.
