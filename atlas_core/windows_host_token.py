@@ -133,10 +133,13 @@ class _Native:
         return result
 
     def scalar(self, token: int, kind: int) -> int:
-        buffer = self.buffer(token, kind)
-        if c.sizeof(buffer) != c.sizeof(w.DWORD):
+        # Fixed-width token classes do not all implement the variable-buffer
+        # size-probe convention consistently. Supply the documented DWORD.
+        value, size = w.DWORD(), w.DWORD()
+        _require(self.info(token, kind, c.byref(value), c.sizeof(value), c.byref(size)))
+        if size.value != c.sizeof(value):
             raise WindowsHostTokenError("Unexpected Windows token scalar.")
-        return w.DWORD.from_buffer(buffer).value
+        return value.value
 
     def sid(self, buffer, address: int | None) -> str:
         start = c.addressof(buffer)
