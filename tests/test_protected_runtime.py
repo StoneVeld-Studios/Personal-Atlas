@@ -40,7 +40,7 @@ class ProtectedRuntimeTests(unittest.TestCase):
                          "requires CI-created root-owned writable fixture")
     def test_root_owned_but_group_writable_file_refused(self) -> None:
         root = Path(os.environ["ATLAS_UNPROTECTED_TEST_ROOT"]).resolve(strict=True)
-        self.assertEqual(root.parent, Path("/opt"))
+        self.assertEqual(root.parent, Path("/var/lib"))
         self.assertTrue(root.name.startswith("atlas-runtime-test."))
         self.assertEqual((root / "worker.pyz").stat().st_uid, 0)
         self.assertTrue((root / "worker.pyz").stat().st_mode & 0o020)
@@ -54,7 +54,7 @@ class ProtectedRuntimeTests(unittest.TestCase):
     def test_native_root_owned_installation_resists_unprivileged_writes(self) -> None:
         root = Path(os.environ["ATLAS_PROTECTED_TEST_ROOT"]).resolve(strict=True)
         self.assertNotEqual(os.geteuid(), 0)
-        self.assertEqual(root.parent, Path("/opt"))
+        self.assertEqual(root.parent, Path("/var/lib"))
         self.assertTrue(root.name.startswith("atlas-runtime-test."))
         args = authorization(root)
         self.assertEqual(verify_protected_runtime(root, **args).release, 9)

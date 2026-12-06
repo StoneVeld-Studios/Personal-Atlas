@@ -768,7 +768,7 @@ candidate changes the current production execution or receipt path.
   loader remain outside this boundary. This is not proof against root,
   arbitrary mount substitution or post-verification administrator changes.
 - A separate Linux CI acceptance step creates disposable root-owned trees
-  under /opt on the ephemeral runner. It verifies a valid protected tree
+  under /var/lib on the ephemeral runner. It verifies a valid protected tree
   from the ordinary runner user, attempts write opens, file injection and
   rename, and refuses a separately signed root-owned but group-writable
   tree. Only the CI fixture preparation uses sudo; both fixtures are

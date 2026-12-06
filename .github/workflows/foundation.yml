@@ -26,10 +26,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          good="$(sudo mktemp -d /opt/atlas-runtime-test.XXXXXX)"
+          stat -c "%U %a %n" / /var /var/lib
+          good="$(sudo mktemp -d /var/lib/atlas-runtime-test.XXXXXX)"
           bad=""
           trap 'sudo rm -rf -- "$good"; if test -n "$bad"; then sudo rm -rf -- "$bad"; fi' EXIT
-          bad="$(sudo mktemp -d /opt/atlas-runtime-test.XXXXXX)"
+          bad="$(sudo mktemp -d /var/lib/atlas-runtime-test.XXXXXX)"
           for fixture in "$good" "$bad"; do
             sudo chmod 0755 "$fixture"
             sudo install -d -m 0755 "$fixture/runtime"
