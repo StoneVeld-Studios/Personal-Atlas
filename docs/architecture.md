@@ -748,3 +748,59 @@ workspace data used. Local cryptography 50.0.0; CI installs pinned 50.0.2.
 References:
 - https://cryptography.io/en/latest/hazmat/primitives/asymmetric/ed25519/
 - https://theupdateframework.github.io/specification/latest/
+
+### Consolidation Mission 001I-B — Protected Linux admission and broker contract
+
+The development signed-inventory gate now has a distinct protected-runtime
+admission mode on Linux. The new workspace_broker module supplies a
+path-free one-shot metadata contract for future isolated workers. Neither
+candidate changes the current production execution or receipt path.
+
+- Linux protected admission requires an ordinary non-root host process
+  with matching real/effective/saved UIDs and no effective, permitted or
+  ambient capabilities. It checks the canonical bundle path and all
+  ancestor directories, then all entries of the signed inventory. Every
+  entry must be root-owned, without group/other write or setuid/setgid
+  bits; cross-device entries, symlinks, hardlinks and unexpected files
+  remain rejected. The interpreter must be executable to the host user.
+  No chmod, chown, elevation, installation, or launch is performed by the
+  verifier. The trusted administrator, OS, namespace, filesystem and
+  loader remain outside this boundary. This is not proof against root,
+  arbitrary mount substitution or post-verification administrator changes.
+- A separate Linux CI acceptance step creates disposable root-owned trees
+  under /opt on the ephemeral runner. It verifies a valid protected tree
+  from the ordinary runner user, attempts write opens, file injection and
+  rename, and refuses a separately signed root-owned but group-writable
+  tree. Only the CI fixture preparation uses sudo; both fixtures are
+  removed on exit. No real application or personal directory is changed.
+- Windows protected installation admission explicitly refuses operation
+  until a native trusted installer/ACL policy is implemented and reviewed.
+  Existing Windows AppContainer diagnostic and signed inventory checks
+  remain available only for their established development scope.
+- The workspace broker binds one fixed request to the host-issued scope,
+  generation and request ID. The canonical request contains no path,
+  filesystem identity, credentials or arbitrary parameters. A session
+  accepts one exact message, consumes malformed attempts, rejects replay,
+  checks authority before touching the selected directory, and rechecks
+  under the authority lock before returning a bounded metadata response.
+  It uses the existing native directory identity probe; no file listing,
+  contents or names leave the host. Revocation, cancellation, directory
+  replacement, unsupported operations and path injection are tested.
+- This is a host-private contract, **not** authenticated worker IPC. A
+  trusted embedding host must bind it to the intended process, enforce
+  transport deadlines, preserve durable request reservation and linearize
+  final receipts. A request ID is not a credential. The current worker
+  still uses its earlier development path; no renderer/production exposure.
+- Production trust anchor distribution, actual protected runtime packaging,
+  Windows ACL admission and native broker/worker/receipt integration remain
+  outstanding. Linux admission is not a general-purpose hostile filesystem
+  checker or an installer.
+
+Local Linux: 126 tests discovered, 114 passed, 12 platform/backend/CI-fixture
+skips. Thirteen new tests include ten one-shot broker acceptance cases,
+one cross-platform refusal, and two native Linux fixture cases.
+The new native CI fixture tests must run on Ubuntu before claiming success.
+
+References:
+- https://docs.kernel.org/security/credentials.html
+- https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer

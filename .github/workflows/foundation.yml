@@ -21,6 +21,25 @@ jobs:
         run: 'python -m pip install --only-binary=:all: -r requirements-kernel.txt'
       - name: Trusted worker tests
         run: python -m unittest discover -s tests -v
+      - name: Linux protected runtime admission (disposable root-owned fixtures)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          good="$(sudo mktemp -d /opt/atlas-runtime-test.XXXXXX)"
+          bad=""
+          trap 'sudo rm -rf -- "$good"; if test -n "$bad"; then sudo rm -rf -- "$bad"; fi' EXIT
+          bad="$(sudo mktemp -d /opt/atlas-runtime-test.XXXXXX)"
+          for fixture in "$good" "$bad"; do
+            sudo chmod 0755 "$fixture"
+            sudo install -d -m 0755 "$fixture/runtime"
+            printf 'synthetic interpreter' | sudo tee "$fixture/runtime/python" >/dev/null
+            printf 'synthetic worker' | sudo tee "$fixture/worker.pyz" >/dev/null
+            sudo chmod 0755 "$fixture/runtime/python"
+            sudo chmod 0644 "$fixture/worker.pyz"
+          done
+          sudo chmod 0664 "$bad/worker.pyz"
+          ATLAS_PROTECTED_TEST_ROOT="$good" ATLAS_UNPROTECTED_TEST_ROOT="$bad" python -m unittest discover -s tests -p 'test_protected_runtime.py' -v
       - name: Build trusted worker candidate
         run: python -m atlas_core.worker_package "${{ runner.temp }}/atlas-worker.pyz"
       - uses: actions/setup-node@v4

@@ -164,7 +164,8 @@ def _safe_stat(path: Path) -> os.stat_result:
 
 def _identity(info: os.stat_result) -> tuple[int, ...]:
     return (info.st_dev, info.st_ino, info.st_mode, info.st_size,
-            info.st_mtime_ns, info.st_ctime_ns, info.st_nlink)
+            info.st_mtime_ns, info.st_ctime_ns, info.st_nlink,
+            info.st_uid, info.st_gid)
 
 
 def _read_digest(fd: int, expected_size: int) -> FileRecord:
@@ -287,12 +288,31 @@ def _digest(path: Path, before: os.stat_result) -> FileRecord:
         os.close(fd)
 
 
-def _inventory(root: Path, expected: dict[str, FileRecord] | None = None) -> dict[str, FileRecord]:
+def _require_protected(info: os.stat_result) -> None:
+    """Conservative Linux ownership/mode policy; no installer side effects."""
+    if info.st_uid != 0 or info.st_mode & (stat.S_IWGRP | stat.S_IWOTH
+                                          | stat.S_ISUID | stat.S_ISGID):
+        raise ManifestError("Runtime installation is not root-owned and protected.")
+
+
+def _protected_ancestors(root: Path) -> None:
+    for path in (root, *root.parents):
+        info = _safe_stat(path)
+        if not stat.S_ISDIR(info.st_mode):
+            raise ManifestError("Runtime ancestor is not a real directory.")
+        _require_protected(info)
+
+
+def _inventory(root: Path, expected: dict[str, FileRecord] | None = None, *,
+               protected_linux: bool = False) -> dict[str, FileRecord]:
     """Bounded walk only of a dedicated, trusted candidate root."""
     if not root.is_absolute() or root != root.resolve(strict=True):
         raise ManifestError("Bundle root must be canonical and absolute.")
     if not stat.S_ISDIR(_safe_stat(root).st_mode):
         raise ManifestError("Bundle root must be a directory.")
+    if protected_linux:
+        _protected_ancestors(root)
+    root_device = _safe_stat(root).st_dev
     stack = [(root, "")]
     names: set[str] = set()
     directories: set[str] = set()
@@ -303,6 +323,10 @@ def _inventory(root: Path, expected: dict[str, FileRecord] | None = None) -> dic
         before = _safe_stat(directory)
         if not stat.S_ISDIR(before.st_mode):
             raise ManifestError("Directory changed during verification.")
+        if protected_linux:
+            _require_protected(before)
+            if before.st_dev != root_device:
+                raise ManifestError("Runtime crosses a filesystem boundary.")
         with os.scandir(directory) as entries:
             for entry in entries:
                 relative = _relative(prefix + entry.name)
@@ -312,6 +336,10 @@ def _inventory(root: Path, expected: dict[str, FileRecord] | None = None) -> dic
                 names.add(folded)
                 path = Path(entry.path)
                 info = _safe_stat(path)
+                if protected_linux:
+                    _require_protected(info)
+                    if info.st_dev != root_device:
+                        raise ManifestError("Runtime crosses a filesystem boundary.")
                 if stat.S_ISDIR(info.st_mode):
                     if relative != "runtime" and not relative.startswith("runtime/"):
                         raise ManifestError("Unexpected bundle directory.")
@@ -341,6 +369,8 @@ def _inventory(root: Path, expected: dict[str, FileRecord] | None = None) -> dic
         raise ManifestError("Unexpected empty directory.")
     if expected is not None and result.keys() != expected.keys():
         raise ManifestError("Missing runtime files.")
+    if protected_linux:
+        _protected_ancestors(root)
     return result
 
 
@@ -362,8 +392,9 @@ def build_manifest(root: Path, *, interpreter: str, release: int) -> bytes:
         raise ManifestError("Unable to inventory runtime candidate.") from exc
 
 
-def verify_bundle(root: Path, manifest: bytes, signature: bytes, *,
-                  trusted_public_key: bytes, expected_release: int) -> VerifiedRuntime:
+def _verify_bundle(root: Path, manifest: bytes, signature: bytes, *,
+                   trusted_public_key: bytes, expected_release: int,
+                   protected_linux: bool) -> VerifiedRuntime:
     """Verify external trust before inspecting files; refuse any mismatch.
 
     The raw Ed25519 public key and exact expected release come from a
@@ -379,9 +410,54 @@ def verify_bundle(root: Path, manifest: bytes, signature: bytes, *,
         raise ManifestError("Runtime manifest signature rejected.") from exc
     interpreter, expected = _parse(manifest, expected_release)
     try:
-        _inventory(root, expected)
+        _inventory(root, expected, protected_linux=protected_linux)
     except OSError as exc:
         raise ManifestError("Unable to verify runtime candidate.") from exc
     return VerifiedRuntime(root, root / PurePosixPath(interpreter), root / _WORKER,
                            expected_release, host_target(), len(expected),
                            hashlib.sha256(manifest).hexdigest())
+
+
+
+def verify_bundle(root: Path, manifest: bytes, signature: bytes, *,
+                  trusted_public_key: bytes, expected_release: int) -> VerifiedRuntime:
+    """Verify a development bundle; verification is not installation protection."""
+    return _verify_bundle(root, manifest, signature, trusted_public_key=trusted_public_key,
+                          expected_release=expected_release, protected_linux=False)
+
+
+def verify_protected_runtime(root: Path, manifest: bytes, signature: bytes, *,
+                             trusted_public_key: bytes,
+                             expected_release: int) -> VerifiedRuntime:
+    """Admit a dedicated Linux installation only from an ordinary host user.
+
+    The trusted OS, mount namespace, installer and root administrator remain
+    part of the threat model. Windows does not yet have an ACL admission
+    policy and refuses this gate. No execution or installer is provided.
+    """
+    if sys.platform != "linux":
+        raise ManifestError("Protected runtime admission unavailable.")
+    try:
+        real, effective, saved = os.getresuid()
+        if not real or real != effective or real != saved:
+            raise ManifestError("Protected runtime requires an ordinary host user.")
+        # Refuse inherited or effective capabilities that could override
+        # ordinary Unix access controls. The OS and procfs are trusted.
+        with open("/proc/self/status", "r", encoding="ascii") as stream:
+            status = stream.read(65537)
+        if len(status) > 65536:
+            raise ManifestError("Unable to establish host credentials.")
+        capabilities = {line.split(":", 1)[0]: int(line.split(":", 1)[1].strip(), 16)
+                        for line in status.splitlines()
+                        if line.startswith(("CapEff:", "CapPrm:", "CapAmb:"))}
+        if set(capabilities) != {"CapEff", "CapPrm", "CapAmb"} or any(capabilities.values()):
+            raise ManifestError("Protected runtime requires an unprivileged host.")
+    except (OSError, ValueError) as exc:
+        if isinstance(exc, ManifestError):
+            raise
+        raise ManifestError("Unable to establish host credentials.") from exc
+    verified = _verify_bundle(root, manifest, signature, trusted_public_key=trusted_public_key,
+                              expected_release=expected_release, protected_linux=True)
+    if not os.access(verified.interpreter, os.X_OK):
+        raise ManifestError("Runtime entrypoint is not executable.")
+    return verified
