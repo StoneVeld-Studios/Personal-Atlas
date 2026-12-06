@@ -154,3 +154,42 @@ def check_windows_root(root: Path) -> None:
     check_windows_volume(root)
     for path in reversed((root, *root.parents)):
         check_windows_acl(path, directory=True, ancestor=path != root)
+
+
+class _FindStreamData(c.Structure):
+    _fields_ = [("size", c.c_longlong), ("name", c.c_wchar * (260 + 36))]
+
+
+def check_windows_streams(path: Path, *, directory: bool) -> None:
+    """Reject named NTFS data streams on a runtime file or directory.
+
+    This is path-based, point-in-time evidence, not a launch-time handle lock.
+    Do not scan unrelated ancestors' data streams.
+    """
+    _require_windows()
+    kernel = c.WinDLL("kernel32", use_last_error=True)
+    first = _api(kernel, "FindFirstStreamW",
+                 [w.LPCWSTR, c.c_int, c.POINTER(_FindStreamData), w.DWORD], w.HANDLE)
+    next_stream = _api(kernel, "FindNextStreamW",
+                       [w.HANDLE, c.POINTER(_FindStreamData)], w.BOOL)
+    close = _api(kernel, "FindClose", [w.HANDLE], w.BOOL)
+    data = _FindStreamData()
+    handle = first(str(path), 0, c.byref(data), 0)
+    if handle is None or handle == c.c_void_p(-1).value:
+        error = c.get_last_error()
+        if directory and error == 38:  # ERROR_HANDLE_EOF: no streams
+            return
+        raise c.WinError(error)
+    try:
+        # Regular NTFS files must expose exactly their unnamed $DATA stream.
+        # Directories must have no data streams at all.
+        if directory or data.name != "::$DATA" or data.size < 0:
+            raise WindowsInstallationError("Unexpected Windows runtime data stream.")
+        if next_stream(handle, c.byref(data)):
+            raise WindowsInstallationError("Unexpected Windows runtime data stream.")
+        error = c.get_last_error()
+        if error != 38:
+            raise c.WinError(error)
+    finally:
+        if not close(handle):
+            raise c.WinError(c.get_last_error())

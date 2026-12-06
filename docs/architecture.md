@@ -855,3 +855,36 @@ References:
 - Still required: ordinary-account full-process positive testing, protected
   installation/loader and alternate-stream policy, trusted release key
   delivery, and authenticated native broker/worker integration.
+
+### Consolidation Mission 001I-E — Signed Windows runtime loading prerequisites
+
+- The Windows installation diagnostic additionally checks native NTFS
+  data streams on all runtime files and directories, including the root.
+  Only an unnamed default file stream is accepted; named streams (including
+  directory streams) and unexpected enumeration failures refuse admission.
+  This is path-based point-in-time evidence, not a retained handle lock;
+  unrelated ancestors' streams are not inventoried.
+- A separate `verify_windows_loader_candidate` diagnostic requires a signed,
+  flat CPython 3.12 embedded layout with one interpreter, version-specific
+  DLL/stdlib ZIP and the VC runtime dependency. All other admitted DLL/PYD
+  files must also appear in the signed inventory. Other executable names,
+  nested module directories and alternate startup configurations are refused.
+- The signed `python312._pth` file must contain exactly the relative stdlib ZIP
+  and the protected runtime directory, with LF or CRLF line endings. The
+  diagnostic hashes the exact bytes it reads against the signed record.
+  No site initialization, user paths, registry paths or environment paths
+  are permitted by this configuration for the intended stock CPython runtime.
+- Native CI uses a disposable, administrator-owned synthetic runtime tree;
+  it adds then removes named data streams on a file, a directory and the
+  installation root and verifies refusal despite valid ordinary file hashes.
+  It also signs an unsafe startup policy and verifies it is still refused.
+- This does **not** prove PE/DLL dependency closure, Windows DLL search order
+  before process entry, actual CPython binary identity/version, secure
+  launcher/installer behavior or trusted release key custody. A real signed
+  embedded distribution, native loader and authenticated worker transport
+  remain future gates. No production worker launch has been enabled.
+
+References:
+- https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findfirststreamw
+- https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order
+- https://docs.python.org/3.12/using/windows.html

@@ -52,8 +52,9 @@ jobs:
           }
           $good = Join-Path $env:ProgramFiles ("atlas-runtime-test." + [guid]::NewGuid())
           $bad = Join-Path $env:ProgramFiles ("atlas-runtime-test." + [guid]::NewGuid())
+          $loader = Join-Path $env:ProgramFiles ("atlas-runtime-test." + [guid]::NewGuid())
           try {
-            foreach ($fixture in @($good, $bad)) {
+            foreach ($fixture in @($good, $bad, $loader)) {
               New-Item -ItemType Directory -Path $fixture | Out-Null
               Invoke-Acl @($fixture, '/inheritance:r', '/grant:r', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-545:(OI)(CI)RX')
               New-Item -ItemType Directory -Path (Join-Path $fixture 'runtime') | Out-Null
@@ -61,6 +62,12 @@ jobs:
               [IO.File]::WriteAllBytes((Join-Path $fixture 'worker.pyz'), [Text.Encoding]::ASCII.GetBytes('synthetic worker'))
               Invoke-Acl @($fixture, '/setowner', '*S-1-5-32-544', '/T')
             }
+            foreach ($name in @('python312.dll', 'python312.zip', 'vcruntime140.dll')) {
+              [IO.File]::WriteAllBytes((Join-Path $loader ("runtime/" + $name)), [Text.Encoding]::ASCII.GetBytes('synthetic dependency'))
+            }
+            $policy = ("python312.zip" + [char]10 + "." + [char]10)
+            [IO.File]::WriteAllBytes((Join-Path $loader 'runtime/python312._pth'), [Text.Encoding]::ASCII.GetBytes($policy))
+            Invoke-Acl @($loader, '/setowner', '*S-1-5-32-544', '/T')
             Invoke-Acl @((Join-Path $bad 'worker.pyz'), '/grant:r', '*S-1-5-32-545:(M)')
             $env:ATLAS_WINDOWS_PROTECTED_ROOT = $good
             $env:ATLAS_WINDOWS_UNPROTECTED_ROOT = $bad
@@ -68,8 +75,11 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Windows ACL tests failed: $LASTEXITCODE" }
             python -m unittest discover -s tests -p 'test_windows_host_token.py' -v
             if ($LASTEXITCODE -ne 0) { throw "Windows host token tests failed: $LASTEXITCODE" }
+            $env:ATLAS_WINDOWS_LOADER_ROOT = $loader
+            python -m unittest discover -s tests -p 'test_windows_runtime_layout.py' -v
+            if ($LASTEXITCODE -ne 0) { throw "Windows loader layout tests failed: $LASTEXITCODE" }
           } finally {
-            foreach ($fixture in @($good, $bad)) {
+            foreach ($fixture in @($good, $bad, $loader)) {
               if (Test-Path -LiteralPath $fixture) { Remove-Item -LiteralPath $fixture -Recurse -Force }
             }
           }

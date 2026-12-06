@@ -22,7 +22,11 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from .windows_host_token import WindowsHostTokenError, check_windows_host_token
 from .windows_installation import (
-    WindowsInstallationError, check_windows_acl, check_windows_root,
+    WindowsInstallationError, check_windows_acl, check_windows_root, check_windows_streams,
+)
+
+from .windows_runtime_layout import (
+    PATH_POLICY, WindowsRuntimeLayoutError, validate_layout, validate_path_policy,
 )
 
 MAX_MANIFEST = 1024 * 1024
@@ -337,6 +341,7 @@ def _inventory(root: Path, expected: dict[str, FileRecord] | None = None, *,
                 raise ManifestError("Runtime crosses a filesystem boundary.")
         if windows_acl:
             check_windows_acl(directory, directory=True)
+            check_windows_streams(directory, directory=True)
         with os.scandir(directory) as entries:
             for entry in entries:
                 relative = _relative(prefix + entry.name)
@@ -352,6 +357,7 @@ def _inventory(root: Path, expected: dict[str, FileRecord] | None = None, *,
                         raise ManifestError("Runtime crosses a filesystem boundary.")
                 if windows_acl:
                     check_windows_acl(path, directory=stat.S_ISDIR(info.st_mode))
+                    check_windows_streams(path, directory=stat.S_ISDIR(info.st_mode))
                     if info.st_dev != root_device:
                         raise ManifestError("Runtime crosses a filesystem boundary.")
                 if stat.S_ISDIR(info.st_mode):
@@ -370,10 +376,14 @@ def _inventory(root: Path, expected: dict[str, FileRecord] | None = None, *,
                 if total > MAX_TOTAL:
                     raise ManifestError("Runtime bundle exceeds size limit.")
                 actual = _digest(path, info)
+                if windows_acl:
+                    check_windows_streams(path, directory=False)
                 if expected is not None and not hmac.compare_digest(
                         actual.sha256, expected[relative].sha256):
                     raise ManifestError("Runtime file digest mismatch.")
                 result[relative] = actual
+        if windows_acl:
+            check_windows_streams(directory, directory=True)
         if _identity(_safe_stat(directory)) != _identity(before):
             raise ManifestError("Directory changed during verification.")
     # Directories are implied by file paths; reject extra empty directories.
@@ -454,6 +464,35 @@ def verify_windows_installation_candidate(
     return _verify_bundle(root, manifest, signature, trusted_public_key=trusted_public_key,
                           expected_release=expected_release, protected_linux=False,
                           windows_acl=True)
+
+
+def verify_windows_loader_candidate(
+    root: Path, manifest: bytes, signature: bytes, *,
+    trusted_public_key: bytes, expected_release: int,
+) -> VerifiedRuntime:
+    """Check signed CPython 3.12 startup layout without running or loading it."""
+    verified = verify_windows_installation_candidate(
+        root, manifest, signature, trusted_public_key=trusted_public_key,
+        expected_release=expected_release)
+    try:
+        interpreter, files = _parse(manifest, expected_release)
+        validate_layout(interpreter, files.keys())
+        record = files[PATH_POLICY]
+        # Read and verify these exact policy bytes rather than trusting a path
+        # that was hashed at an earlier instant in the inventory walk.
+        if record.size > 64:
+            raise WindowsRuntimeLayoutError("Windows Python startup policy exceeds limit.")
+        with (root / PurePosixPath(PATH_POLICY)).open("rb") as stream:
+            policy = stream.read(65)
+        if len(policy) != record.size or not hmac.compare_digest(
+                hashlib.sha256(policy).hexdigest(), record.sha256):
+            raise WindowsRuntimeLayoutError("Windows Python startup policy changed.")
+        validate_path_policy(policy)
+    except WindowsRuntimeLayoutError as exc:
+        raise ManifestError(str(exc)) from exc
+    except OSError as exc:
+        raise ManifestError("Unable to read Windows Python startup policy.") from exc
+    return verified
 
 
 def verify_windows_host_candidate(
