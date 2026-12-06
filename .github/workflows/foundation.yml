@@ -83,6 +83,43 @@ jobs:
               if (Test-Path -LiteralPath $fixture) { Remove-Item -LiteralPath $fixture -Recurse -Force }
             }
           }
+      - name: Authenticated CPython embedded runtime diagnostic (disposable fixture)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $download = Join-Path $env:RUNNER_TEMP ("atlas-embed-download." + [guid]::NewGuid())
+          $fixture = Join-Path $env:ProgramFiles ("atlas-runtime-test." + [guid]::NewGuid())
+          try {
+            New-Item -ItemType Directory -Path $download | Out-Null
+            $archive = Join-Path $download 'python-3.12.10-embed-amd64.zip'
+            $bundle = "$archive.sigstore"
+            $url = 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip'
+            Invoke-WebRequest -Uri $url -OutFile $archive -TimeoutSec 120
+            Invoke-WebRequest -Uri "$url.sigstore" -OutFile $bundle -TimeoutSec 120
+            python -m venv (Join-Path $download 'verifier')
+            if ($LASTEXITCODE -ne 0) { throw 'Verifier venv creation failed' }
+            $verifier = Join-Path $download 'verifier/Scripts/python.exe'
+            & $verifier -m pip install --only-binary=:all: 'sigstore==4.1.0'
+            if ($LASTEXITCODE -ne 0) { throw 'Sigstore installation failed' }
+            & $verifier -m sigstore verify identity --bundle $bundle --cert-identity 'thomas@python.org' --cert-oidc-issuer 'https://accounts.google.com' $archive
+            if ($LASTEXITCODE -ne 0) { throw 'Upstream signature verification failed' }
+            Get-FileHash -Algorithm SHA256 -LiteralPath $archive
+            New-Item -ItemType Directory -Path $fixture | Out-Null
+            & icacls.exe $fixture /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX'
+            if ($LASTEXITCODE -ne 0) { throw 'Fixture ACL setup failed' }
+            python -m scripts.prepare_windows_embed_fixture $archive $fixture
+            if ($LASTEXITCODE -ne 0) { throw 'Embedded fixture extraction failed' }
+            & icacls.exe $fixture /setowner '*S-1-5-32-544' /T
+            if ($LASTEXITCODE -ne 0) { throw 'Fixture owner setup failed' }
+            $env:ATLAS_WINDOWS_EMBED_ROOT = $fixture
+            python -m unittest discover -s tests -p 'test_windows_embedded_runtime.py' -v
+            if ($LASTEXITCODE -ne 0) { throw 'Embedded runtime diagnostic failed' }
+          } finally {
+            foreach ($path in @($fixture, $download)) {
+              if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
+            }
+          }
       - name: Build trusted worker candidate
         run: python -m atlas_core.worker_package "${{ runner.temp }}/atlas-worker.pyz"
       - uses: actions/setup-node@v4

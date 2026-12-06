@@ -888,3 +888,36 @@ References:
 - https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findfirststreamw
 - https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order
 - https://docs.python.org/3.12/using/windows.html
+
+### Consolidation Mission 001I-F — Genuine embedded runtime CI evidence
+
+- A Windows-only CI experiment downloads the official CPython 3.12.10
+  amd64 embedded archive and Sigstore bundle, and verifies the release
+  manager identity and OIDC issuer specified by Python.org before extraction.
+  The verifier runs in a separate disposable venv; its top-level version is
+  pinned, but its transitive Python packages are not yet fully hash-locked.
+  This superseded Python patch release is a compatibility fixture only,
+  **not** a release recommendation or production security baseline.
+- The bounded, flat extraction validates names and the signed runtime layout,
+  omits the unused GUI entrypoint, replaces the upstream startup path policy
+  with the restricted version, and builds the existing deterministic worker
+  archive. CI applies protected ACLs/ownership then signs the full candidate
+  with an ephemeral fixture key.
+- A fixed test-only CPython command (not the worker or user code) verifies exact
+  version, interpreter, isolated startup flags, module path and absence of
+  site initialization in a disposable decoy working directory/environment.
+  The trusted parent enumerates the live process's native image paths via
+  PSAPI, requires representative signed modules, and refuses an image
+  outside the signed runtime inventory or Windows System32 directory.
+  The process is deadline-bounded and reaped; no customer data is used.
+- This is a post-startup observation, not a preventive DLL loading control.
+  It does not prove all possible or transient dependencies, DLL search order
+  at initial process launch, a non-elevated host, or production key custody.
+  Production Windows execution remains unavailable. Future work requires
+  a maintained CPython release pipeline and secure native launcher.
+
+References:
+- https://www.python.org/downloads/release/python-31210/
+- https://www.python.org/downloads/metadata/sigstore/
+- https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-enumprocessmodulesex
+- https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getmodulefilenameexw
