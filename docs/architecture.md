@@ -828,3 +828,30 @@ References:
   unprivileged write-denial proof, secure loader search, alternate data stream
   policy, installer, launch-time handle binding or trust-anchor delivery is
   provided here. Those gates remain mandatory before production execution.
+
+### Consolidation Mission 001I-D — Ordinary Windows host token evidence
+
+- **Inkveld Editor** is the provisional public-facing brand for Personal Atlas.
+  The repository, bundle identifiers, internal names, manifest signature
+  domain, storage schema and existing paths remain unchanged. Trademark and
+  domain clearance are pending; do not migrate persistent identities.
+- The separate `verify_windows_host_candidate` diagnostic checks the current
+  process primary token and absence of current-thread impersonation before
+  and after the signed installation ACL scan. Windows protected runtime
+  admission and production execution remain disabled.
+- The conservative host policy requires normal medium integrity, no
+  elevation, no UIAccess/AppContainer, ordinary local/domain account SID,
+  no usable trusted installation group, and only explicitly permitted
+  ordinary-user privileges (even disabled unsupported privileges refuse).
+  Unsupported token formats or failed native queries refuse closed.
+- CI extends the disposable Program Files fixture with a test-only restricted
+  primary token (administrator SID deny-only, maximum privileges removed).
+  The test thread impersonates it solely to witness OS-enforced read access
+  and denial of write-open, file creation and rename on the protected tree,
+  and successful write-open on the intentionally writable twin. No bytes
+  are altered on success, no fixture binaries run, and the thread reverts
+  impersonation before returning. This does not simulate a complete
+  ordinary interactive host or prove secure process launch.
+- Still required: ordinary-account full-process positive testing, protected
+  installation/loader and alternate-stream policy, trusted release key
+  delivery, and authenticated native broker/worker integration.

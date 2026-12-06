@@ -20,6 +20,7 @@ from pathlib import Path, PurePosixPath
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from .windows_host_token import WindowsHostTokenError, check_windows_host_token
 from .windows_installation import (
     WindowsInstallationError, check_windows_acl, check_windows_root,
 )
@@ -453,6 +454,22 @@ def verify_windows_installation_candidate(
     return _verify_bundle(root, manifest, signature, trusted_public_key=trusted_public_key,
                           expected_release=expected_release, protected_linux=False,
                           windows_acl=True)
+
+
+def verify_windows_host_candidate(
+    root: Path, manifest: bytes, signature: bytes, *,
+    trusted_public_key: bytes, expected_release: int,
+) -> VerifiedRuntime:
+    """Combine ordinary-host token evidence with signed ACL evidence, not launch authority."""
+    try:
+        check_windows_host_token()
+        verified = verify_windows_installation_candidate(
+            root, manifest, signature, trusted_public_key=trusted_public_key,
+            expected_release=expected_release)
+        check_windows_host_token()
+        return verified
+    except WindowsHostTokenError as exc:
+        raise ManifestError(str(exc)) from exc
 
 
 def verify_protected_runtime(root: Path, manifest: bytes, signature: bytes, *,

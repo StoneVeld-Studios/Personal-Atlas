@@ -66,6 +66,8 @@ jobs:
             $env:ATLAS_WINDOWS_UNPROTECTED_ROOT = $bad
             python -m unittest discover -s tests -p 'test_windows_installation.py' -v
             if ($LASTEXITCODE -ne 0) { throw "Windows ACL tests failed: $LASTEXITCODE" }
+            python -m unittest discover -s tests -p 'test_windows_host_token.py' -v
+            if ($LASTEXITCODE -ne 0) { throw "Windows host token tests failed: $LASTEXITCODE" }
           } finally {
             foreach ($fixture in @($good, $bad)) {
               if (Test-Path -LiteralPath $fixture) { Remove-Item -LiteralPath $fixture -Recurse -Force }
