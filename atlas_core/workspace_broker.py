@@ -51,10 +51,16 @@ class WorkspaceBroker:
         """Canonical fixed request; no path, identity, token or file data."""
         return self._request
 
+    def remaining_seconds(self) -> float:
+        """Report the remaining one-shot lifetime; never extend it."""
+        remaining = self._deadline_ns - time.monotonic_ns()
+        if remaining <= 0:
+            raise WorkerAbort(Outcome.FAILED, "worker_timeout")
+        return remaining / 1_000_000_000
+
     def _check_deadline(self) -> None:
         """A monotonic deadline is independent of wall-clock changes."""
-        if time.monotonic_ns() >= self._deadline_ns:
-            raise WorkerAbort(Outcome.FAILED, "worker_timeout")
+        self.remaining_seconds()
 
     def _check_active(self) -> None:
         if self._cancelled():

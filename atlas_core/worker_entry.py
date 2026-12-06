@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from .broker_protocol import PREFIX, proof_for_frame
 from .directory_access import DirectoryIdentity, probe_directory
 from .linux_confinement import apply_linux_confinement
 
@@ -49,7 +50,14 @@ def main() -> int:
     try:
         if len(sys.argv) != 1:
             raise ValueError("Unexpected arguments.")
-        result = inspect_request(sys.stdin.buffer.read(MAX_REQUEST + 1))
+        raw = sys.stdin.buffer.read(MAX_REQUEST + 1)
+        if raw.startswith(PREFIX):
+            # This mode neither receives a workspace path nor opens it.
+            proof = proof_for_frame(raw)
+            sys.stdout.buffer.write(proof)
+            sys.stdout.buffer.flush()
+            return 0
+        result = inspect_request(raw)
     except Exception:
         result = {"status": "failed"}
     sys.stdout.buffer.write(json.dumps(result, separators=(",", ":")).encode("ascii"))

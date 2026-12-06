@@ -13,6 +13,7 @@ import json
 import math
 import os
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -21,18 +22,22 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from .broker_protocol import KEY_BYTES, PREFIX, proof_for_frame
+from .cause_kernel import Proposal
 from .directory_access import directory_identity
 from .health_mission import Outcome, WorkerAbort
 from .isolated_worker import _decode_response
 from .registry import HealthResult
 from .worker_entry import MAX_REQUEST
-from .workspace_authority import WorkspaceSelection
+from .workspace_authority import WorkspaceAuthority, WorkspaceSelection
+from .workspace_broker import WorkspaceBroker
 from .worker_supervisor import _supervise, check_authorization
 
 MAX_ARCHIVE = 65_536
 MAX_RUNTIME = 128 * 1024 * 1024
 _MEMBERS = ("atlas_core/__init__.py", "atlas_core/directory_access.py",
-            "atlas_core/worker_entry.py", "atlas_core/linux_confinement.py")
+            "atlas_core/worker_entry.py", "atlas_core/linux_confinement.py",
+            "atlas_core/broker_protocol.py")
 _MAIN = b"from atlas_core.worker_entry import main\nraise SystemExit(main())\n"
 
 
@@ -89,9 +94,9 @@ def verify_runtime(path: Path, expected_sha256: str) -> None:
 
 
 @contextmanager
-def _prepare_launch(archive: Path, expected_sha256: str, interpreter: Path,
-                    selection: WorkspaceSelection, *, staging_root: Path,
-                    timeout_seconds: float, confined: bool = False) -> Iterator[tuple[list[str], bytes, Path, dict[str, str]]]:
+def _stage_launch(archive: Path, expected_sha256: str, interpreter: Path,
+                  selection: WorkspaceSelection, *, staging_root: Path,
+                  timeout_seconds: float) -> Iterator[tuple[list[str], Path, dict[str, str]]]:
     """Validate and stage the fixed launch contract outside the workspace."""
     if (not interpreter.is_absolute() or not interpreter.is_file()
             or selection.identity is None
@@ -108,19 +113,31 @@ def _prepare_launch(archive: Path, expected_sha256: str, interpreter: Path,
                 or path.is_relative_to(workspace)):
             raise ValueError("Launch material must be outside the workspace.")
     data = verify_archive(archive, expected_sha256)
-    request = json.dumps({"version": 2 if confined else 1, "path": str(selection.path),
-                          "device": selection.identity.device,
-                          "inode": selection.identity.inode},
-                         separators=(",", ":")).encode("utf-8")
-    if len(request) > MAX_REQUEST:
-        raise ValueError("Request exceeds limit.")
     with tempfile.TemporaryDirectory(prefix="atlas-worker-", dir=staging_root) as directory:
         staged = Path(directory) / "worker.pyz"
         with staged.open("xb") as stream:
             stream.write(data)
         env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR")
                if os.name == "nt" and key in os.environ}
-        yield [str(interpreter), "-I", "-S", "-B", str(staged)], request, Path(directory), env
+        yield [str(interpreter), "-I", "-S", "-B", str(staged)], Path(directory), env
+
+
+@contextmanager
+def _prepare_launch(archive: Path, expected_sha256: str, interpreter: Path,
+                    selection: WorkspaceSelection, *, staging_root: Path,
+                    timeout_seconds: float, confined: bool = False) -> Iterator[tuple[list[str], bytes, Path, dict[str, str]]]:
+    """Legacy path-bound development protocol, kept separate from the broker."""
+    with _stage_launch(archive, expected_sha256, interpreter, selection,
+                       staging_root=staging_root, timeout_seconds=timeout_seconds) as launch:
+        assert selection.identity is not None
+        request = json.dumps({"version": 2 if confined else 1, "path": str(selection.path),
+                              "device": selection.identity.device,
+                              "inode": selection.identity.inode},
+                             separators=(",", ":")).encode("utf-8")
+        if len(request) > MAX_REQUEST:
+            raise ValueError("Request exceeds limit.")
+        argv, cwd, env = launch
+        yield argv, request, cwd, env
 
 
 def smoke_probe(archive: Path, expected_sha256: str, interpreter: Path,
@@ -168,6 +185,53 @@ async def supervised_probe(archive: Path, expected_sha256: str, interpreter: Pat
             return await _supervise(argv, request, cwd=cwd, env=env,
                                     timeout_seconds=timeout_seconds,
                                     still_authorized=still_authorized, cancelled=cancelled)
+    except WorkerAbort:
+        raise
+    except Exception as exc:
+        raise WorkerAbort(Outcome.FAILED, "worker_failed") from exc
+
+
+async def supervised_broker_probe(archive: Path, expected_sha256: str, interpreter: Path,
+                                  runtime_sha256: str, authority: WorkspaceAuthority,
+                                  proposal: Proposal, *, staging_root: Path,
+                                  cancelled: Callable[[], bool]) -> HealthResult:
+    """Development-only path-free proof and one-shot host metadata inspection.
+
+    This is not a hostile-runtime sandbox or production launch gate. The
+    key is delivered only over the child's private stdin and never persisted.
+    """
+    try:
+        with authority.commit_guard():
+            broker = WorkspaceBroker(authority, proposal, cancelled=cancelled)
+            selection = authority.snapshot()
+        if selection is None:
+            raise WorkerAbort(Outcome.DENIED, "selection_changed")
+
+        def active() -> bool:
+            broker.remaining_seconds()
+            return authority.snapshot() == selection
+
+        check_authorization(active, cancelled)
+        with _stage_launch(archive, expected_sha256, interpreter, selection,
+                           staging_root=staging_root, timeout_seconds=5.0) as launch:
+            verify_runtime(interpreter, runtime_sha256)
+            check_authorization(active, cancelled)
+            # The private child pipe is the bootstrap trust boundary. No key
+            # in arguments, environment, disk, receipt or preferences.
+            frame = PREFIX + secrets.token_bytes(KEY_BYTES) + broker.request
+            expected = proof_for_frame(frame)
+
+            def decode(proof: bytes) -> HealthResult:
+                if len(proof) != KEY_BYTES or not hmac.compare_digest(proof, expected):
+                    raise WorkerAbort(Outcome.FAILED, "worker_failed")
+                # Only the trusted parent accesses the authorized directory.
+                return _decode_response(broker.respond(broker.request))
+
+            argv, cwd, env = launch
+            return await _supervise(argv, frame, cwd=cwd, env=env,
+                                    timeout_seconds=broker.remaining_seconds(),
+                                    still_authorized=active, cancelled=cancelled,
+                                    decode=decode)
     except WorkerAbort:
         raise
     except Exception as exc:

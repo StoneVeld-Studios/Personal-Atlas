@@ -969,3 +969,48 @@ References:
 - https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute
 - https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocessmitigationpolicy
 - https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-process_mitigation_image_load_policy
+
+### Consolidation Mission 001I-H — Path-free authenticated broker transport
+
+- Add a fixed path-free worker proof mode to the existing deterministic
+  package and reuse its private anonymous stdin/stdout and supervised
+  process lifecycle. The host verifies the package and interpreter hashes
+  before launch, then generates a fresh 32-byte cryptographic random
+  session key. It transfers the key only in the bounded pipe frame, not
+  in arguments, environment, preferences, files or receipts.
+- The frame is a protocol prefix, fixed-length key and exact canonical
+  broker request (version, request ID, fixed operation). The worker
+  validates its size and canonical schema, then returns a SHA-256 HMAC
+  over a domain-separated request transcript, with no directory access.
+  The parent verifies the exact-length proof with constant-time comparison
+  and requires normal child exit. An invalid response never reaches
+  workspace metadata I/O.
+- Only the host's one-shot WorkspaceBroker probes the selected directory
+  with its native identity. No workspace path, document or ledger is
+  transmitted to the child. The final receipt/result stays on the host.
+  The original development path-bound protocol remains separate and is
+  not used in this broker mode.
+- The five-second monotonic deadline includes staging and verification;
+  the child receives only the remaining budget. Revocation and
+  cancellation still apply before, during and after execution, and the
+  broker consumes the request on its first response attempt. The host
+  does not persist the key; Python does not guarantee memory zeroization.
+  Old proofs fail against a fresh session key even with the same request
+  ID. Global proposal replay protection still requires the existing
+  receipt ledger to be integrated; this candidate does not mint a
+  general-purpose bearer credential.
+- The tests use a real packaged child and negative cases for invalid
+  frames, malformed/oversized/old proofs, same-session duplicate proof,
+  expiration, revocation, cancellation and failed runtime integrity.
+- This is proof of possession over a private inherited channel, not
+  proof of binary identity independently of that channel. The child
+  already receives the key; HMAC cannot defend against a compromised
+  runtime or host. No production kernel dispatch, actual Windows
+  AppContainer worker integration or no-workspace Linux confinement
+  is enabled by this step. The current path-free development child
+  has no OS filesystem isolation guarantee. No network listener or
+  external dependency is introduced.
+
+References:
+- https://docs.python.org/3.12/library/hmac.html
+- https://docs.python.org/3.12/library/secrets.html

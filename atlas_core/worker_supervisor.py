@@ -84,7 +84,8 @@ async def _stop(process: asyncio.subprocess.Process,
 async def _supervise(argv: list[str], request: bytes, *, cwd: Path,
                      env: dict[str, str], timeout_seconds: float,
                      still_authorized: Callable[[], bool],
-                     cancelled: Callable[[], bool]) -> HealthResult:
+                     cancelled: Callable[[], bool],
+                     decode: Callable[[bytes], HealthResult] = _decode_response) -> HealthResult:
     """Internal transport; callers supply only the fixed trusted launch argv."""
     check_authorization(still_authorized, cancelled)
     loop = asyncio.get_running_loop()
@@ -123,7 +124,7 @@ async def _supervise(argv: list[str], request: bytes, *, cwd: Path,
             if all(task.done() for task in tasks):
                 if process.returncode != 0:
                     raise WorkerAbort(Outcome.FAILED, "worker_failed")
-                result = _decode_response(read.result())
+                result = decode(read.result())
                 check_authorization(still_authorized, cancelled)
                 if loop.time() >= deadline:
                     raise WorkerAbort(Outcome.FAILED, "worker_timeout")
