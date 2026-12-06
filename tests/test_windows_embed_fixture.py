@@ -11,7 +11,8 @@ from scripts.prepare_windows_embed_fixture import prepare
 _SOURCE = Path(__file__).resolve().parents[1]
 _FILES = {"python.exe": b"fixture", "python312.dll": b"fixture",
           "python312.zip": b"fixture", "vcruntime140.dll": b"fixture",
-          "python312._pth": b"import site", "pythonw.exe": b"excluded"}
+          "python312._pth": b"import site", "pythonw.exe": b"excluded",
+          "python.cat": b"distributor catalog"}
 
 
 class EmbedFixtureTests(unittest.TestCase):
@@ -25,6 +26,7 @@ class EmbedFixtureTests(unittest.TestCase):
                     bundle.writestr(name, content)
             prepare(archive, output, _SOURCE)
             self.assertFalse((output / "runtime/pythonw.exe").exists())
+            self.assertFalse((output / "runtime/python.cat").exists())
             self.assertEqual((output / "runtime/python312._pth").read_bytes(),
                              b"python312.zip\n.\n")
             self.assertTrue((output / "worker.pyz").is_file())

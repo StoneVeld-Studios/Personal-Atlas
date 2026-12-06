@@ -896,10 +896,12 @@ References:
   manager identity and OIDC issuer specified by Python.org before extraction.
   The verifier runs in a separate disposable venv; its top-level version is
   pinned, but its transitive Python packages are not yet fully hash-locked.
+  The archive SHA-256 is pinned from Python.org’s SBOM and verified CI evidence.
   This superseded Python patch release is a compatibility fixture only,
   **not** a release recommendation or production security baseline.
 - The bounded, flat extraction validates names and the signed runtime layout,
-  omits the unused GUI entrypoint, replaces the upstream startup path policy
+  omits the unused GUI entrypoint and original distribution catalog,
+  replaces the upstream startup path policy
   with the restricted version, and builds the existing deterministic worker
   archive. CI applies protected ACLs/ownership then signs the full candidate
   with an ephemeral fixture key.

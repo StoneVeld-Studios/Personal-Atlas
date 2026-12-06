@@ -104,7 +104,10 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Sigstore installation failed' }
             & $verifier -m sigstore verify identity --bundle $bundle --cert-identity 'thomas@python.org' --cert-oidc-issuer 'https://accounts.google.com' $archive
             if ($LASTEXITCODE -ne 0) { throw 'Upstream signature verification failed' }
-            Get-FileHash -Algorithm SHA256 -LiteralPath $archive
+            $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
+            if ($digest -ne '4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3') { throw 'Unexpected authenticated archive SHA-256' }
+            python -m zipfile -l $archive
+            if ($LASTEXITCODE -ne 0) { throw 'Archive inventory failed' }
             New-Item -ItemType Directory -Path $fixture | Out-Null
             & icacls.exe $fixture /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX'
             if ($LASTEXITCODE -ne 0) { throw 'Fixture ACL setup failed' }

@@ -15,6 +15,7 @@ from pathlib import Path
 from atlas_core.windows_runtime_layout import INTERPRETER, PATH_POLICY, validate_layout
 from atlas_core.worker_package import build_archive
 
+_OMIT = frozenset({"pythonw.exe", "python.cat"})
 _MAX_FILES = 128
 _MAX_TOTAL = 100 * 1024 * 1024
 
@@ -42,15 +43,16 @@ def prepare(archive: Path, root: Path, source: Path) -> None:
             total += entry.file_size
             if total > _MAX_TOTAL:
                 raise ValueError("Embedded archive exceeds fixture size limit.")
-            # Exclude the unused GUI entrypoint. Replace the upstream startup
+            # Exclude the unused GUI entrypoint and original distribution catalog.
+            # The fixture is altered and uses its own signed inventory. Replace upstream startup
             # config with the application-owned, signed restricted config.
-            if name != "pythonw.exe":
+            if name not in _OMIT:
                 kept.add("runtime/" + name)
         validate_layout(INTERPRETER, kept | {"worker.pyz"})
         runtime = root / "runtime"
         runtime.mkdir()
         for entry in entries:
-            if entry.filename in ("pythonw.exe", "python312._pth"):
+            if entry.filename in _OMIT or entry.filename == "python312._pth":
                 continue
             with (runtime / entry.filename).open("xb") as target:
                 target.write(bundle.read(entry))
