@@ -26,7 +26,7 @@ class RuntimeManifestTests(unittest.TestCase):
         self.interpreter = self.runtime / "python.exe"
         self.interpreter.write_bytes(b"synthetic interpreter")
         self.library = self.runtime / "support.dll"
-        self.library.write_bytes(b"synthetic library")
+        self.library.write_bytes(b"synthetic runtime support library")
         self.worker = self.root / "worker.pyz"
         self.worker.write_bytes(b"synthetic archive")
         self.key = Ed25519PrivateKey.generate()
@@ -96,7 +96,7 @@ class RuntimeManifestTests(unittest.TestCase):
         self.library.unlink()
         with self.assertRaises(ManifestError):
             self.verify()
-        self.library.write_bytes(b"synthetic library")
+        self.library.write_bytes(b"synthetic runtime support library")
         (self.runtime / "injected.dll").write_bytes(b"extra")
         with self.assertRaises(ManifestError):
             self.verify()
@@ -145,6 +145,26 @@ class RuntimeManifestTests(unittest.TestCase):
     def test_bounds_checked_before_signature(self) -> None:
         with self.assertRaises(ManifestError):
             self.verify(manifest=b"x" * (MAX_MANIFEST + 1))
+
+    @unittest.skipUnless(os.name == "nt", "requires native Windows file sharing")
+    def test_windows_handle_denies_concurrent_write(self) -> None:
+        from atlas_core import runtime_manifest
+
+        real_read = runtime_manifest._read_digest
+        blocked = False
+
+        def probe(fd: int, size: int):
+            nonlocal blocked
+            if size == self.library.stat().st_size:
+                with self.assertRaises(PermissionError):
+                    with self.library.open("r+b"):
+                        pass
+                blocked = True
+            return real_read(fd, size)
+
+        with patch("atlas_core.runtime_manifest._read_digest", side_effect=probe):
+            self.verify()
+        self.assertTrue(blocked)
 
     def test_noncanonical_root_rejected(self) -> None:
         with self.assertRaises(ManifestError):

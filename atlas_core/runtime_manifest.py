@@ -167,29 +167,122 @@ def _identity(info: os.stat_result) -> tuple[int, ...]:
             info.st_mtime_ns, info.st_ctime_ns, info.st_nlink)
 
 
+def _read_digest(fd: int, expected_size: int) -> FileRecord:
+    with os.fdopen(fd, "rb", closefd=False) as stream:
+        digest = hashlib.sha256()
+        total = 0
+        while chunk := stream.read(1024 * 1024):
+            total += len(chunk)
+            if total > expected_size:
+                raise ManifestError("File changed during verification.")
+            digest.update(chunk)
+        if total != expected_size:
+            raise ManifestError("File changed during verification.")
+        return FileRecord(total, digest.hexdigest())
+
+
+def _windows_digest(path: Path, before: os.stat_result) -> FileRecord:
+    """Use native handle identity; CRT fstat and path stat differ on Windows."""
+    import ctypes as c
+    import msvcrt
+    from ctypes import wintypes as w
+
+    class FileInformation(c.Structure):
+        _fields_ = [("attributes", w.DWORD), ("created", w.FILETIME),
+                    ("accessed", w.FILETIME), ("written", w.FILETIME),
+                    ("volume", w.DWORD), ("size_hi", w.DWORD),
+                    ("size_lo", w.DWORD), ("links", w.DWORD),
+                    ("index_hi", w.DWORD), ("index_lo", w.DWORD)]
+
+    class FileId(c.Structure):
+        _fields_ = [("volume", c.c_ulonglong), ("identifier", c.c_ubyte * 16)]
+
+    kernel = c.WinDLL("kernel32", use_last_error=True)
+    create = kernel.CreateFileW
+    create.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, c.c_void_p, w.DWORD,
+                       w.DWORD, w.HANDLE]
+    create.restype = w.HANDLE
+    query = kernel.GetFileInformationByHandle
+    query.argtypes = [w.HANDLE, c.POINTER(FileInformation)]
+    query.restype = w.BOOL
+    query_id = kernel.GetFileInformationByHandleEx
+    query_id.argtypes = [w.HANDLE, c.c_int, c.c_void_p, w.DWORD]
+    query_id.restype = w.BOOL
+    file_type = kernel.GetFileType
+    file_type.argtypes = [w.HANDLE]
+    file_type.restype = w.DWORD
+    close = kernel.CloseHandle
+    close.argtypes = [w.HANDLE]
+    close.restype = w.BOOL
+
+    def require(ok: bool) -> None:
+        if not ok:
+            raise c.WinError(c.get_last_error())
+
+    def open_handle() -> int:
+        # No write/delete sharing: concurrent incompatible writer handles
+        # prevent admission. Open the final component without following it.
+        handle = create(str(path), 0x80000000, 1, None, 3, 0x00200000, None)
+        if handle is None or handle == c.c_void_p(-1).value:
+            raise c.WinError(c.get_last_error())
+        return handle
+
+    def fingerprint(handle: int) -> tuple:
+        info, identifier = FileInformation(), FileId()
+        require(query(handle, c.byref(info)))
+        require(query_id(handle, 18, c.byref(identifier), c.sizeof(identifier)))
+        if (file_type(handle) != 1 or info.attributes & (0x10 | 0x400)
+                or info.links != 1 or not any(identifier.identifier)):
+            raise ManifestError("Unexpected native file type, link or identity.")
+        return (identifier.volume, bytes(identifier.identifier), info.attributes,
+                (info.size_hi << 32) | info.size_lo, info.links,
+                info.written.dwHighDateTime, info.written.dwLowDateTime,
+                info.created.dwHighDateTime, info.created.dwLowDateTime)
+
+    handle = open_handle()
+    fd: int | None = None
+    try:
+        initial = fingerprint(handle)
+        if initial[3] != before.st_size:
+            raise ManifestError("File changed before verification.")
+        # open_osfhandle transfers ownership to the CRT descriptor.
+        fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY | os.O_NOINHERIT)
+        result = _read_digest(fd, before.st_size)
+        if fingerprint(handle) != initial:
+            raise ManifestError("File changed during verification.")
+        current = open_handle()
+        try:
+            if fingerprint(current) != initial:
+                raise ManifestError("File path changed during verification.")
+        finally:
+            require(close(current))
+        if _identity(_safe_stat(path)) != _identity(before):
+            raise ManifestError("File metadata changed during verification.")
+        return result
+    finally:
+        if fd is None:
+            require(close(handle))
+        else:
+            os.close(fd)
+
+
 def _digest(path: Path, before: os.stat_result) -> FileRecord:
     if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
         raise ManifestError("Only single-link regular files are permitted.")
     if not 0 <= before.st_size <= MAX_FILE:
         raise ManifestError("File exceeds size limit.")
-    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
-    flags |= getattr(os, "O_NONBLOCK", 0)
+    if os.name == "nt":
+        return _windows_digest(path, before)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     fd = os.open(path, flags)
     try:
-        with os.fdopen(fd, "rb", closefd=False) as stream:
-            if _identity(os.fstat(fd)) != _identity(before):
-                raise ManifestError("File changed before verification.")
-            digest = hashlib.sha256()
-            total = 0
-            while chunk := stream.read(1024 * 1024):
-                total += len(chunk)
-                if total > before.st_size:
-                    raise ManifestError("File changed during verification.")
-                digest.update(chunk)
-            if (total != before.st_size or _identity(os.fstat(fd)) != _identity(before)
-                    or _identity(_safe_stat(path)) != _identity(before)):
-                raise ManifestError("File changed during verification.")
-            return FileRecord(total, digest.hexdigest())
+        if _identity(os.fstat(fd)) != _identity(before):
+            raise ManifestError("File changed before verification.")
+        result = _read_digest(fd, before.st_size)
+        if (_identity(os.fstat(fd)) != _identity(before)
+                or _identity(_safe_stat(path)) != _identity(before)):
+            raise ManifestError("File changed during verification.")
+        return result
     finally:
         os.close(fd)
 

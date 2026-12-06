@@ -718,7 +718,10 @@ stored, committed, or distributed; acceptance tests generate disposable keys.
   encoding, unknown fields, invalid sizes, path traversal, reserved Windows
   names, case collisions, links/reparse points, hard links, absent or extra
   files and extra empty directories. Bounded directory walk and byte reads
-  compare file identity and metadata before/after hashing.
+  compare file identity and metadata before/after hashing. Windows uses
+  native FileIdInfo and file information rather than comparing incompatible
+  CRT fstat and path-stat results; an open read handle denies concurrent
+  write/delete sharing while hashing each file.
 - A successful VerifiedRuntime is diagnostic evidence, **not** a capability,
   persistent receipt or permission to execute. The inspected directory must
   be a separate trusted candidate root; the code does not install, modify
@@ -737,8 +740,8 @@ stored, committed, or distributed; acceptance tests generate disposable keys.
   into the renderer or worker supervisor until installation protection and
   broker integration are available.
 
-Local Linux verification: 112 tests discovered, 103 passed, nine
-platform/backend-specific skips. Fifteen new tests use ephemeral Ed25519
+Local Linux verification: 113 tests discovered, 103 passed, ten
+platform/backend-specific skips. Sixteen new tests use ephemeral Ed25519
 keys and synthetic files; no production keys, personal files or live
 workspace data used. Local cryptography 50.0.0; CI installs pinned 50.0.2.
 
