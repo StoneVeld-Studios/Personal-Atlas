@@ -698,3 +698,50 @@ References:
 - https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute
 - https://learn.microsoft.com/en-us/windows/win32/api/userenv/nf-userenv-createappcontainerprofile
 - https://learn.microsoft.com/en-us/windows/win32/api/userenv/nf-userenv-deleteappcontainerprofile
+
+### Consolidation Mission 001I-A — Signed runtime inventory candidate
+
+The existing digest sidecar is diagnostic, not an authority. The new
+runtime_manifest module introduces Ed25519 verification of canonical,
+domain-separated manifest bytes with a separately supplied 32-byte public
+key and exact expected release number. The signature and trust anchor are
+not read from the inspected runtime tree. No release private key is created,
+stored, committed, or distributed; acceptance tests generate disposable keys.
+
+- The signed contract binds schema, Personal Atlas product identity, host
+  OS/architecture, exact release number, runtime entrypoint and a complete
+  inventory of SHA-256 digests and sizes. The fixed layout is a dedicated
+  root containing worker.pyz and runtime/; every regular file must match.
+  Runtime dependencies are covered, unlike hashing just the interpreter.
+- Verify the signature before parsing inventory or touching the runtime.
+  Reject mismatched release/target, duplicate JSON keys, noncanonical
+  encoding, unknown fields, invalid sizes, path traversal, reserved Windows
+  names, case collisions, links/reparse points, hard links, absent or extra
+  files and extra empty directories. Bounded directory walk and byte reads
+  compare file identity and metadata before/after hashing.
+- A successful VerifiedRuntime is diagnostic evidence, **not** a capability,
+  persistent receipt or permission to execute. The inspected directory must
+  be a separate trusted candidate root; the code does not install, modify
+  ACLs, change filesystem ownership, or execute files.
+- The local implementation does not establish protected installation,
+  immutable handles from verification through execution, trusted OS loader
+  dependencies, Windows alternate data stream policy, a signed trust anchor
+  distributed in a trusted native app, key rotation, update freshness or
+  persistently enforced version policy. Exact expected release is a caller
+  policy, not a full update framework. Future work must establish all of the
+  applicable gates; production Windows execution remains disabled.
+- Cryptography is a trusted-host development dependency pinned in
+  requirements-kernel.txt and excluded from the minimal worker archive.
+  Production dependency provenance and hash-locked distribution are not
+  established. The runtime_manifest functions are intentionally not wired
+  into the renderer or worker supervisor until installation protection and
+  broker integration are available.
+
+Local Linux verification: 112 tests discovered, 103 passed, nine
+platform/backend-specific skips. Fifteen new tests use ephemeral Ed25519
+keys and synthetic files; no production keys, personal files or live
+workspace data used. Local cryptography 50.0.0; CI installs pinned 50.0.2.
+
+References:
+- https://cryptography.io/en/latest/hazmat/primitives/asymmetric/ed25519/
+- https://theupdateframework.github.io/specification/latest/

@@ -1,0 +1,2 @@
+# Trusted-host development verifier only; not included in worker.pyz.
+cryptography==50.0.2
