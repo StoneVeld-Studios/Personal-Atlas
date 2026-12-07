@@ -47,3 +47,94 @@ its own test workspace. No external account or login is necessary.
 To report a problem, send the BUILD.txt commit and run, your OS, the action
 you took, what you expected and what happened. Do not include personal
 documents, tokens or sensitive screenshots.
+
+
+## Live review — Alpha #116 / Build02 (7 December 2026)
+
+Evidence: Windows x64 development candidate from
+[Actions run #116](https://github.com/StoneVeld-Studios/Personal-Atlas/actions/runs/47846183557),
+commit `10227a6ba3f99535fa89136ece547a1eb4723692`. Reviewer report and
+screenshots; not a scripted or comprehensive acceptance result. Original
+Windows ZIP SHA-256 matched after reassembling the split download. Both
+previous build folders were retained. Linux Build02 was downloaded but has
+not yet been extracted, verified or exercised by the reviewer.
+
+### Observed passes
+
+- The existing Alpha workspace, saved page and personalized preferences
+  were retained on opening Build02. All available workspace text sizes were
+  reported working; screenshots show 80% and 90%, with 90% preferred.
+- Three notebooks (planetary systems), six saved pages (moons), and six
+  open-page entries are visible, including the earlier review notebook.
+- A saved cross-notebook Jump link is displayed as a mint dashed Wormhole;
+  selecting the destination centers its planet and highlights its moon.
+  The destination page shows one incoming backlink and no outgoing links.
+  Returning by clicking that backlink has not yet been explicitly confirmed.
+- The reviewer approves the visual distinction between natural orbital
+  membership, local Jump arcs and cross-notebook Wormholes. Preserve this
+  visual language; local arcs still require live acceptance.
+- Basic inline formatting, headings, tables, Unicode and Preview rendering
+  are visible. A dirty draft is marked protected and other page entries
+  are disabled; this is evidence of the guard in the UI, not of restart
+  recovery for that particular draft.
+
+### Deferred findings — no implementation changes during review
+
+- Open-page navigation: six entries already expose truncated names and an
+  awkward lower-left rail. Clarify the dirty-draft guard and how to
+  save/undo before switching; do not weaken it. Evaluate compact,
+  keyboard-accessible scrolling and full-title disclosure.
+- Universe Navigator: nested scrolling clips controls and page entries
+  when a moon is selected. Prefer one usable scroll area and retain
+  destination actions and non-spatial navigation.
+- Paragraph workflow: review selection, alignment of eligible paragraphs,
+  ordinary text blocks versus list/checklist conversion, block duplication,
+  movement, undo/redo and mode round trips. The current review does not
+  establish whether block operations failed or were difficult to discover.
+  Raw permitted styling markup in Write is expected; Visual/Preview must
+  render it safely without altering unrelated text.
+- Formatting contrast: combined light foreground and yellow highlight
+  produced a hard-to-read paragraph in Preview. Review accessible colour
+  guidance and explicit reset behavior without silently changing user data.
+- Recheck long-page scrolling and footer separation in all modes, Focus,
+  and enlarged text; previous overlap reports are not closed by the
+  current screenshots alone.
+
+### Remaining review order
+
+Use disposable pages and keep the existing test workspace and build folders.
+No new code or dependency changes until results are collected.
+
+1. Editor: Write/Visual/Preview round trip; formatting (including whole
+   paragraph, alignment, reset, tables/checklists); Visual block movement,
+   duplication, undo/redo; outline, find/replace, Focus and footer behavior.
+2. Document safety: save/reopen, dirty switch guard, confirmed draft
+   recovery on normal restart, saved revision browsing and restoration as
+   a new revision; backup, independent Markdown import/export and native
+   PDF output. Never restore over the only copy.
+3. Discovery and organization: title/body search, favourites, notebook and
+   region filtering, page rename/move with stable Jump references, loose
+   pages, local arc, off-sector route, unresolved link, actual backlink
+   return, Connections, reduced motion and keyboard navigation.
+4. Gateway: verify Simple/Advanced mode, preference persistence, shortcuts,
+   storage/recovery and privacy/security messaging.
+5. Workshop and Command Centre: preview/read-only only; no execution
+   controls, unapproved worker launch, secrets or permissions.
+6. Linux: verify archive/executable digests, launch Build02 separately and
+   repeat essential editor, draft recovery, route and layout checks.
+   Record OS/runtime differences, failures and untested paths.
+
+### Editor roadmap review
+
+The architecture already lists Document Statistics, Heading Inspector,
+Reference Validator, Whitespace Formatter, Heading Normaliser, Table of
+Contents Generator, Document Snapshot and Document Restore. Existing
+editor capabilities (word count, outline, Jump links, revision history,
+backup/export) must be reused rather than duplicated. Prioritize dependable
+paragraph/block editing and recovery, then document inspection and a
+preview/apply/undo formatting workflow. Notebook-wide linked export is a
+later documented milestone; additional content types are also future
+work. No script execution is authorized by this review: respect the
+native/worker trust and deployment gates in architecture.md. Proposed
+enhancements are backlog candidates, not implemented or approved release
+features.
