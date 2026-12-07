@@ -9,6 +9,17 @@ Python 3.12+ performs trusted, bounded worker operations; SQLite persistence
 is implemented in the document preview. Linux and Windows share application logic; only OS adapters
 vary. No macOS build target in this mission. The name remains provisional.
 
+## INKVELD product slogan — approved 8 December 2026
+
+🌄Simplicity for everyone🧑‍💻🖼️📷🏫⚙️🧑‍🏭🧑‍💼👷🎧🎚️🎺🎹✍️🏬🗃️🗄️
+
+Plain-text slogan: **Simplicity for everyone**.
+
+Supporting design principle (proposal): depth for those who need it.
+Common actions remain approachable regardless of skill level; specialized
+tools are progressively disclosed without requiring different editor engines,
+personal profiles or additional permissions.
+
 ## Security boundaries
 
 The renderer is untrusted as a source of authority. No generic command,
