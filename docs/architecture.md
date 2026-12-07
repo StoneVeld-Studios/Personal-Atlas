@@ -13,7 +13,15 @@ vary. No macOS build target in this mission. The name remains provisional.
 
 🌄Simplicity for everyone🧑‍💻🖼️📷🏫⚙️🧑‍🏭🧑‍💼👷🎧🎚️🎺🎹✍️🏬🗃️🗄️
 
-Plain-text slogan: **Simplicity for everyone**.
+Official slogan: **Simplicity for everyone**.
+
+The emoji sequence above is the original illustrative example, not part of
+the official slogan or a fixed logo. The owner clarified that any symbols
+used alongside the INKVELD wordmark or slogan should correspond to real,
+available user capabilities, not unimplemented features. Keep the core
+wordmark and slogan stable; evolve the optional capability symbols as
+features pass their acceptance gates. Use accessible text labels alongside
+symbols and avoid presenting roadmap tools as already available.
 
 Supporting design principle (proposal): depth for those who need it.
 Common actions remain approachable regardless of skill level; specialized
