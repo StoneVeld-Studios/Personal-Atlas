@@ -581,3 +581,12 @@ the existing Format / Insert pathways or shared command IDs. Future
 table builder can accept header labels, rows and columns with validated
 Markdown output rather than forcing manual editing of fixed placeholders.
 This is a design refinement proposal, not a removal of current controls.
+
+
+Linux follow-up: reviewer reports the application reloaded and is working
+again. Exact recovery of the previously protected 84-word draft and
+persistence of preferences have not yet been confirmed. Before attempting
+a bounded selection reproduction, verify and save the disposable draft;
+compare unselected, short keyboard-selected and wrapped paragraph Format
+activation, stopping at the first repeated lockup. Do not repeatedly
+trigger the issue or risk unsaved real data.
