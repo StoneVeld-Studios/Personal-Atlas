@@ -5,6 +5,7 @@ import PageEditor from "./PageEditor";
 import Horizon from "./Horizon";
 import Discovery from "./Discovery";
 import Connections from "./Connections";
+import CommandCentre from "./CommandCentre";
 import type { PageIntent } from "./horizonModel";
 import {
   allowedSection, availableSections, defaultPreferences, resetPreferences,
@@ -165,7 +166,8 @@ export default function App() {
         {entered && section === "Horizon" && <Horizon nickname={preferences.nickname} universeOpen={universeOpen} universeVisit={universeVisit} onUniverseOpenChange={setUniverseOpen} reducedMotion={preferences.reducedMotion} favourites={preferences.favourites} headingRef={workspaceHeading}
           onWrite={() => navigate("Page")} onNavigate={openFromHorizon} />}
         {entered && section === "Connections" && <Connections headingRef={workspaceHeading} onOpen={id => openFromHorizon({ kind: "page", id })} />}
-        {section !== "Page" && section !== "Horizon" && section !== "Connections" && <div>
+        {entered && section === "Command Centre" && preferences.level === "Advanced" && <CommandCentre headingRef={workspaceHeading} />}
+        {section === "Workshop" && <div>
           <p className="eyebrow">{preferences.level === "Advanced" ? "FOUNDATION / PREVIEW" : "YOUR WORKSPACE"}</p>
           <h1 ref={workspaceHeading} tabIndex={-1}>{section}</h1>
           <p>{descriptions[section]}</p>

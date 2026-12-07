@@ -7,6 +7,7 @@ fn main() {
                 "list_revisions", "get_revision", "create_backup", "export_markdown",
                 "list_notebooks", "create_notebook", "move_document",
                 "list_regions", "create_region", "move_notebook",
+                "read_mission_ledger",
             ]),
         ),
     ).expect("Failed to build Atlas native manifest");

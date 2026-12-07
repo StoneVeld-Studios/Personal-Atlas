@@ -1132,3 +1132,35 @@ References:
   new dependency, new database, or production execution is introduced.
 
 Reference: https://www.sqlite.org/atomiccommit.html
+
+### Consolidation Mission 001I-L — Read-only Command Centre
+
+- Advanced workspace exposes a Mission Ledger, not a dispatch surface.
+  It distinguishes browser preview, missing journal, empty journal,
+  unreadable/incompatible evidence and recorded receipts. Refresh is
+  explicit; there is no polling, persistent renderer cache or fake data.
+- The single parameterless native command resolves the fixed prospective
+  host location `app_data_dir/mission-host/health-host.sqlite3`. This
+  is a directory contract for later trusted host integration, not a
+  host startup, fixture import or migration. The development-only Python
+  diagnostics continue using their own disposable directories.
+- Open an existing regular database using read-only/no-follow flags,
+  restrict it to rollback journal mode, disable trusted schema, enable
+  query-only, and use a fixed projection of the newest 50 reservations
+  (plus one row to detect truncation). Reject incompatible policy versions
+  and unknown or inconsistent outcomes/reasons/platforms. Errors reveal no
+  paths or raw SQLite diagnostics. Do not expose request/scope IDs,
+  generation, row IDs, keys, contents or workspace locations. Order is
+  reservation order, not completion time; pending means reserved, not running.
+- Missing evidence never creates a database and viewing never finalizes,
+  recovers, cancels or retries a reservation. The native command has
+  one explicit main-window capability; workspace levels are presentation,
+  not security roles. No new dependencies. The existing application-private
+  directory and same-user trust assumptions still apply. This projection is
+  not tamper-evident or protection against a malicious local administrator.
+- Production worker startup, installation, trust anchor, ordinary-user
+  host lifecycle and execution authority remain out of scope.
+
+References:
+- https://www.sqlite.org/pragma.html#pragma_query_only
+- https://www.sqlite.org/pragma.html#pragma_trusted_schema

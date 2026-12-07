@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "atlas-shell",
-  "description": "Main local window may manage Atlas documents and its single recovery draft.",
+  "description": "Main local window may manage Atlas documents and its single recovery draft, and read the bounded mission ledger.",
   "windows": [
     "main"
   ],
@@ -21,6 +21,7 @@
     "allow-move-document",
     "allow-list-regions",
     "allow-create-region",
-    "allow-move-notebook"
+    "allow-move-notebook",
+    "allow-read-mission-ledger"
   ]
 }

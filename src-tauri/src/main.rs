@@ -2,6 +2,7 @@
 
 mod documents;
 mod protection;
+mod mission_ledger;
 
 use documents::{Document, DocumentSummary, DraftState, Notebook, Region, RevisionSummary, SaveDocument, Store};
 use tauri::{Manager, State};
@@ -110,6 +111,13 @@ async fn move_notebook(store: State<'_, Store>, id: i64, expected_region_id: Opt
     run_db(move || store.move_notebook(id, expected_region_id, region_id)).await
 }
 
+#[tauri::command]
+async fn read_mission_ledger(app: tauri::AppHandle) -> Result<mission_ledger::Snapshot, String> {
+    let directory = app.path().app_data_dir()
+        .map_err(|_| "Mission ledger is unavailable. No changes were made.".to_string())?;
+    run_db(move || mission_ledger::read(&directory)).await
+}
+
 fn main() {
     let result = tauri::Builder::default()
         .setup(|app| {
@@ -120,7 +128,7 @@ fn main() {
             app.manage(store);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![list_documents, search_documents, get_document, save_document, get_recovery, replace_recovery, list_revisions, get_revision, create_backup, export_markdown, list_notebooks, create_notebook, move_document, list_regions, create_region, move_notebook])
+        .invoke_handler(tauri::generate_handler![list_documents, search_documents, get_document, save_document, get_recovery, replace_recovery, list_revisions, get_revision, create_backup, export_markdown, list_notebooks, create_notebook, move_document, list_regions, create_region, move_notebook, read_mission_ledger])
         .run(tauri::generate_context!());
     if let Err(error) = result {
         eprintln!("Atlas runtime failed: {error}");

@@ -835,3 +835,23 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .universe-jumps { border-top: 1px solid var(--border); padding-top: .5rem; }
 .universe-jump-list button { text-align: left; overflow-wrap: anywhere; }
 .universe-jump-list small { display: block; color: var(--muted); font-size: .77rem; }
+
+/* Command Centre exposes evidence, not worker controls. */
+.command-centre { max-width: 68rem; }
+.mission-boundary { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .55rem; margin: 1.2rem 0; }
+.mission-boundary > div { display: flex; flex-direction: column; gap: .2rem; padding: .7rem .85rem; background: var(--surface); border: 1px solid var(--edge); border-radius: 6px; }
+.mission-kicker { color: var(--muted); font-size: .75rem; letter-spacing: .07em; }
+.mission-locked { color: var(--yellow); }
+.mission-ledger { padding: clamp(.75rem, 2vw, 1.2rem); border: 1px solid var(--strong-border); background: var(--surface); border-radius: 8px; }
+.mission-ledger-heading { display: flex; justify-content: space-between; align-items: center; gap: .7rem; flex-wrap: wrap; }
+.mission-ledger-heading h2 { margin: .15rem 0; }
+.mission-ledger-heading button:disabled { opacity: .65; cursor: not-allowed; }
+.mission-table-scroll { overflow-x: auto; }
+.mission-table { border-collapse: collapse; width: 100%; text-align: left; font-size: .9rem; }
+.mission-table caption { color: var(--muted); text-align: left; padding: .4rem 0; }
+.mission-table th, .mission-table td { padding: .5rem .6rem; border-bottom: 1px solid var(--edge); }
+.mission-outcome { font-weight: 650; }
+.mission-complete { color: var(--green); }
+.mission-pending { color: var(--yellow); }
+.mission-denied, .mission-failed { color: var(--red); }
+.mission-privacy { border-top: 1px solid var(--edge); padding-top: .7rem; font-size: .85rem; margin-bottom: 0; }
