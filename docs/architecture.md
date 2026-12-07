@@ -1257,3 +1257,48 @@ References:
 References:
 - https://csrc.nist.gov/pubs/cswp/5/security-considerations-for-code-signing/final
 - https://theupdateframework.io/docs/security/
+
+### Consolidation Mission 001I-O — Native bootstrap content evidence
+
+- The Rust application now owns a distinct host-inventory pin policy before
+  any Python import. This is separate from the worker bundle signature
+  policy; the host is responsible for enforcing that worker policy. Exactly
+  one nonzero release and exact SHA-256 pin per supported native target is
+  selected from compile-time data. No runtime manifest, renderer parameter,
+  preferences, environment override or secret is needed. The production
+  pin list remains empty and denies every candidate.
+- Hash a bounded inventory of the entire candidate directory including
+  directories, exact relative file names, byte lengths and streamed
+  SHA-256 file digests. The outer SHA-256 starts with the UTF-8 domain
+  `Stoneveld.Inkveld.HostInventory.v1` followed by a zero byte. Sort
+  relative ASCII paths lexicographically; encode each record as ASCII
+  D (directory) or F (file), a four-byte big-endian path length, path
+  bytes (slash separators), and for files an eight-byte big-endian size
+  and raw 32-byte digest. All entries including empty directories count.
+  Reject unsafe names, case aliases, linked ancestors/entries, Windows
+  reparse points, Unix hard-linked files, nonregular entries, unreadable
+  inventory, and size/depth/count budget violations. Use the pinned
+  RustCrypto SHA-256 crate rather than custom cryptography.
+- Tests use an independently calculated fixture digest and exercise exact
+  matching, tampering, missing and additional entries, relative/unsafe
+  paths, duplicate pins, default denial and Unix links/case aliases.
+  These tests are not an installer or proof of runtime protection.
+- Content evidence carries no path, launch capability or credentials.
+  The current scanner is point-in-time, assumes a trusted caller/root,
+  does not establish Linux owner/mode or Windows owner/DACL/stream and
+  hard-link protection, and cannot exclude path replacement races. It
+  does not authenticate the native application itself or prevent rollback
+  of that application. Do not import or launch Python using this evidence
+  alone. Independent OS protection and launch-time verification, protected
+  installation, native application authentication and controlled release
+  pin generation remain separate prerequisites. No new IPC command,
+  production pin, host launch or token is introduced.
+- Alpha review boundary: package a development editor build for an
+  isolated, offline review of document editing, recovery, history,
+  organization and Command Centre. Keep unapproved host/worker execution
+  disabled. Do not treat the development build as a signed production
+  release or open real user data for testing by default.
+
+References:
+- https://docs.rs/sha2/0.10.9/sha2/
+- https://doc.rust-lang.org/std/fs/fn.symlink_metadata.html

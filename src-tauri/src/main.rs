@@ -3,6 +3,7 @@
 mod documents;
 mod protection;
 mod mission_ledger;
+mod host_bootstrap;
 
 use documents::{Document, DocumentSummary, DraftState, Notebook, Region, RevisionSummary, SaveDocument, Store};
 use tauri::{Manager, State};
