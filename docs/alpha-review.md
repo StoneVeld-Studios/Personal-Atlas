@@ -590,3 +590,49 @@ a bounded selection reproduction, verify and save the disposable draft;
 compare unselected, short keyboard-selected and wrapped paragraph Format
 activation, stopping at the first repeated lockup. Do not repeatedly
 trigger the issue or risk unsaved real data.
+
+
+### Linux recovery and formatting follow-up (8 December 2026)
+
+Reviewer confirms preferences persisted, the test page survived restart
+and was saved, and Universe is operational. Screenshot shows 84 words,
+same paragraph/table and a saved-local status, plus the loose-page comet
+in Universe. This confirms the visible page and preference persistence;
+the exact pre-close save/recovery sequence and byte-for-byte comparison
+are not established. After restart, Format opens and selected-word
+bold/underline and highlight/size are visible in Preview. Reviewer reports
+intermittent Bold and some whole-paragraph operations not working; no
+specific second lockup or complete mouse/keyboard reproduction provided.
+
+Source-only baseline review in the local Alpha #116 checkout:
+npm test reports 109 tests, 108 pass, zero failures, one real-browser
+layout test skipped. An ad hoc read-only formatting matrix exercised
+14 commands against ordinary word, paragraph, long soft-wrapped
+paragraph, mixed style and multi-paragraph inputs. Ordinary and wrapped
+paragraphs returned without rejection. All 17 supported explicit sizes,
+five colours and four alignments accepted the ordinary paragraph.
+This checks function results, not native UI event delivery or every
+rendered effect. Bold, Italic and Strike reject a whole single paragraph
+containing an existing smaller run of that same style with the explicit
+complete-phrase guard in inlineMarkdown.ts. Reproduced independently of
+OS. Underline/highlight/size/colour reject a selection across separate
+ordinary paragraphs; alignment rejects multi-paragraph selection.
+Those are current conservative structural limits, distinct from a
+possible Linux focus/click fault. They do not prove the cause of the
+reviewer's intermittent case.
+
+Build03 formatting acceptance: audit every Text and Paragraph control,
+insertion and Appearance settings, both native Write and Visual modes,
+with mouse and keyboard selections (forward/reverse, word, partial
+phrase, whole/wrapped paragraph and multi-block), mixed existing styles,
+Unicode and code/link/table/list boundaries. For mixed same-style runs,
+propose apply to unstyled text first, then toggle off when uniformly
+styled, preserving unrelated inline styles and exact content; implement
+safe range splitting rather than weakening parser checks. For multi-block
+formatting define supported units explicitly; clear actionable feedback
+for unsupported structures, no silent no-op or unintended edits.
+Maintain selected range, stable viewport and reversible undo/redo,
+validate rendered output and document round trip. Include keyboard
+activation and mixed native pointer/focus reproduction; existing unit
+tests do not establish native WebKit compatibility. Keep protection and
+formatting goals separate; no implementation changes in review.
