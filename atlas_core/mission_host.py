@@ -5,6 +5,7 @@ authority. This layer will be called by a reviewed native adapter later.
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import threading
 from collections.abc import Callable
@@ -109,23 +110,75 @@ class MissionHost:
     def run(self, proposal: Proposal, *, timeout_seconds: float = 5.0,
             cancelled: Callable[[], bool] = lambda: False) -> Receipt:
         """Run the only supported mission with a host-side child deadline."""
+        def inspect(selection: WorkspaceSelection) -> HealthResult:
+            return inspect_isolated(
+                selection,
+                still_authorized=lambda: self._authority.snapshot() == selection,
+                cancelled=cancelled,
+                timeout_seconds=timeout_seconds,
+            )
+
+        return self._run_reserved(proposal, inspect, cancelled)
+
+    def _run_reserved(
+        self, proposal: Proposal, inspector: Callable[[WorkspaceSelection], HealthResult],
+        cancelled: Callable[[], bool],
+    ) -> Receipt:
+        """The sole host dispatch boundary: reserve, evaluate, run and persist."""
         with self._run_lock:
             with self._authority.commit_guard():
                 self._require_open()
-
-            def inspect(selection: WorkspaceSelection) -> HealthResult:
-                return inspect_isolated(
-                    selection,
-                    still_authorized=lambda: self._authority.snapshot() == selection,
-                    cancelled=cancelled,
-                    timeout_seconds=timeout_seconds,
-                )
-
             return run_health_mission(
                 proposal, self._authority.snapshot, self._ledger,
-                cancelled=cancelled, _inspector=inspect,
+                cancelled=cancelled, _inspector=inspector,
                 _commit_guard=self._authority.commit_guard,
             )
+
+    def run_linux_broker_diagnostic(
+        self, proposal: Proposal, *, archive: Path, archive_sha256: str,
+        interpreter: Path, runtime_sha256: str,
+        cancelled: Callable[[], bool] = lambda: False,
+    ) -> Receipt:
+        """Synchronous development host entry; require native Linux confinement.
+
+        The trusted caller supplies the candidate and digests. These are not
+        production trust anchors. Do not call from a running asyncio loop.
+        """
+        from .worker_package import supervised_broker_probe
+
+        def inspect(_selection: WorkspaceSelection) -> HealthResult:
+            # This call is reachable only after the committed reservation.
+            # No weaker diagnostic mode is selectable through this host API.
+            try:
+                asyncio.get_running_loop()
+            except RuntimeError:
+                pass
+            else:
+                raise MissionError("Synchronous diagnostic requires a host thread.")
+            return asyncio.run(supervised_broker_probe(
+                archive, archive_sha256, interpreter, runtime_sha256,
+                self._authority, proposal, staging_root=self._directory,
+                cancelled=cancelled, require_os_confinement=True,
+            ))
+
+        return self._run_reserved(proposal, inspect, cancelled)
+
+    def run_windows_broker_diagnostic(
+        self, proposal: Proposal, *, root: Path, manifest: bytes, signature: bytes,
+        trusted_public_key: bytes, expected_release: int,
+        cancelled: Callable[[], bool] = lambda: False,
+    ) -> Receipt:
+        """Record the signed, AppContainer CI diagnostic; not production dispatch."""
+        from .windows_native_launcher import run_embedded_broker_diagnostic
+
+        def inspect(_selection: WorkspaceSelection) -> HealthResult:
+            return run_embedded_broker_diagnostic(
+                root, manifest, signature, trusted_public_key=trusted_public_key,
+                expected_release=expected_release, authority=self._authority,
+                proposal=proposal, cancelled=cancelled,
+            )
+
+        return self._run_reserved(proposal, inspect, cancelled)
 
     def close(self) -> None:
         """Wait for the bounded in-flight operation before releasing the lease."""

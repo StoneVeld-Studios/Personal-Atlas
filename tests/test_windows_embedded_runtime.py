@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from ctypes import wintypes as w
 from pathlib import Path
+from dataclasses import replace
 from unittest.mock import patch
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -20,7 +21,8 @@ from atlas_core.runtime_manifest import (
     verify_windows_loader_candidate,
 )
 from atlas_core.windows_host_token import _bind, _require
-from atlas_core.health_mission import Outcome, WorkerAbort
+from atlas_core.health_mission import Outcome, ReplayError, WorkerAbort
+from atlas_core.mission_host import MissionHost
 from atlas_core.windows_native_launcher import run_embedded_broker_diagnostic, run_embedded_diagnostic
 from atlas_core.workspace_authority import WorkspaceAuthority
 
@@ -146,6 +148,42 @@ class EmbeddedRuntimeTests(unittest.TestCase):
                 self.assertEqual(failure.exception.outcome, Outcome.CANCELLED)
                 launch.assert_not_called()
         self.assertEqual(verify_windows_loader_candidate(root, **args).release, 12)
+
+    def test_ledger_backed_appcontainer_broker(self) -> None:
+        root = Path(os.environ["ATLAS_WINDOWS_EMBED_ROOT"]).resolve(strict=True)
+        signing_key = Ed25519PrivateKey.generate()
+        manifest = build_manifest(root, interpreter="runtime/python.exe", release=12)
+        args = {"root": root, "manifest": manifest,
+                "signature": signing_key.sign(signing_message(manifest)),
+                "trusted_public_key": signing_key.public_key().public_bytes_raw(),
+                "expected_release": 12}
+        key = b"synthetic-session-key-32-bytes!!"
+        with tempfile.TemporaryDirectory(prefix="atlas-broker-ledger-") as directory:
+            base = Path(directory).resolve()
+            workspace, data = base / "workspace", base / "data"
+            workspace.mkdir()
+            data.mkdir()
+            note = workspace / "private.md"
+            note.write_text("synthetic private note", encoding="utf-8")
+            with MissionHost(data) as host:
+                request = host.select_workspace(workspace)
+                with patch("atlas_core.windows_native_launcher.secrets.token_bytes", return_value=key):
+                    receipt = host.run_windows_broker_diagnostic(request, **args)
+                self.assertEqual(receipt.outcome, Outcome.COMPLETE, receipt.reason)
+                self.assertEqual(receipt.health.platform, "windows")
+                with self.assertRaises(ReplayError):
+                    host.run_windows_broker_diagnostic(request, **args)
+            with MissionHost(data) as host:
+                fresh = replace(host.select_workspace(workspace), request_id=request.request_id)
+                with patch("atlas_core.windows_native_launcher.run_embedded_broker_diagnostic") as launch:
+                    with self.assertRaises(ReplayError):
+                        host.run_windows_broker_diagnostic(fresh, **args)
+                    launch.assert_not_called()
+            raw = (data / "health-host.sqlite3").read_bytes()
+            for private in (key, key.hex().encode(), str(workspace).encode(),
+                            b"synthetic private note"):
+                self.assertNotIn(private, raw)
+            self.assertEqual(note.read_text(encoding="utf-8"), "synthetic private note")
 
     def test_signed_embedded_runtime_and_observed_dependencies(self) -> None:
         root = Path(os.environ["ATLAS_WINDOWS_EMBED_ROOT"]).resolve(strict=True)

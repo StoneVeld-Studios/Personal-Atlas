@@ -1094,3 +1094,41 @@ References:
 - https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer
 - https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute
 - https://learn.microsoft.com/en-us/windows/win32/procthread/creating-a-child-process-with-redirected-input-and-output
+
+### Consolidation Mission 001I-K — Durable broker accountability
+
+- The trusted synchronous MissionHost now has two explicit development-only
+  broker entry points: required Linux confinement and signed Windows CI
+  AppContainer. Both reuse the original receipt coordinator and the
+  existing exclusive host lease, single-run lock, selection authority and
+  SQLite schema. No weaker mode is selectable through the Linux host entry;
+  the Windows entry remains restricted to the disposable CI fixture.
+- The existing transaction reserves the request ID before evaluation,
+  candidate verification, session-key generation or child launch. The
+  schema's primary key prevents replay across either diagnostic backend,
+  even if a new authorized scope is supplied. The host returns success
+  only after the final receipt commits, with selection/revocation checked
+  under the existing commit guard. Failed reservation prevents dispatch.
+- A failed final commit returns no success and leaves the original ID
+  reserved. On reopening the exclusively leased host, any unfinalized
+  reservation becomes failed/interrupted; neither automatic resume nor
+  retry with that ID is permitted. The journal retains only fixed outcome,
+  reason, platform, request/scope IDs, generation and policy version.
+  No session keys, proof bytes, file paths or document contents.
+- Tests exercise concurrent repeated requests, cross-backend replay,
+  replay under a fresh scope after restart, rejected reservations,
+  cancellation, timeouts, revocation after the proof, final-commit
+  failure and actual abrupt owner process exit at the reserved-before-
+  dispatch boundary. Native CI also requires the genuine ledger-backed
+  authenticated Linux/Windows workers and verifies absence of a known
+  synthetic key and document information in the database.
+- The host's data directory remains a trusted, privately owned location.
+  This is durable at-most-once dispatch per retained ledger ID; it is not
+  a distributed transaction, hostile administrator protection or
+  tamper-evident audit chain. Restoring an older ledger, deleting IDs,
+  or using a different ledger invalidates the replay guarantee.
+  Existing direct development transport helpers remain isolated fixtures
+  and are not a ledger-backed production API. No renderer integration,
+  new dependency, new database, or production execution is introduced.
+
+Reference: https://www.sqlite.org/atomiccommit.html
