@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowedSection, availableSections, defaultPreferences, parsePreferences } from "../src/workspace.ts";
+import { allowedSection, availableSections, defaultPreferences, parsePreferences, resetPreferences, textSizes } from "../src/workspace.ts";
 
 test("workspace levels progressively disclose sections", () => {
   assert.deepEqual(availableSections("Essential"), ["Horizon", "Page"]);
@@ -30,4 +30,19 @@ test("word wrap defaults on and can be disabled without changing a document", ()
   assert.equal(parsePreferences(null).wordWrap, true);
   assert.equal(parsePreferences('{"wordWrap":false}').wordWrap, false);
   assert.equal(parsePreferences('{"wordWrap":"false"}').wordWrap, true);
+});
+
+test("compact workspace scales persist without changing the default or document preferences", () => {
+  assert.deepEqual(textSizes, ["80", "90", "95", "100", "125", "150", "200"]);
+  for (const textSize of textSizes) {
+    const chosen = parsePreferences(JSON.stringify({ textSize, nickname: "Reviewer", writingFont: "Mono", largeControls: true }));
+    assert.equal(chosen.textSize, textSize);
+    assert.equal(chosen.writingFont, "Mono");
+    assert.equal(chosen.largeControls, true);
+    assert.deepEqual(parsePreferences(JSON.stringify(chosen)), chosen);
+    assert.equal(resetPreferences(chosen).textSize, "100");
+  }
+  for (const textSize of ["0", "79", "90.5", "201", "80%", 80, null]) {
+    assert.equal(parsePreferences(JSON.stringify({ textSize })).textSize, "100");
+  }
 });

@@ -225,6 +225,9 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .editor-status { overflow-wrap: anywhere; }
 
 /* Accessibility preferences scale text and switch to a stacked layout at large sizes. */
+:root[data-text-size="80"] { font-size: 80%; }
+:root[data-text-size="90"] { font-size: 90%; }
+:root[data-text-size="95"] { font-size: 95%; }
 :root[data-text-size="125"] { font-size: 125%; }
 :root[data-text-size="150"] { font-size: 150%; }
 :root[data-text-size="200"] { font-size: 200%; }

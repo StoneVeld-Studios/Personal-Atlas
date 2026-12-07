@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { textSizes } from "../src/workspace.ts";
 import { settingGroups, searchSettings } from "../src/settingsModel.ts";
 import { readFile } from "node:fs/promises";
 
@@ -16,7 +17,7 @@ test("settings search matches labels, categories, synonyms and option values", (
   assert.deepEqual(ids(" FoNt "), ["writingFont", "textSize"]);
   assert.ok(ids("BACKUP").includes("storage"));
   assert.ok(ids("Parchment").includes("theme"));
-  assert.ok(ids("200%").includes("textSize"));
+  for (const size of textSizes) assert.ok(ids(size + "%").includes("textSize"));
   assert.ok(ids("appearance colour").includes("theme"));
   assert.ok(ids("focus").includes("shortcuts"));
   assert.ok(ids("réset defaults").includes("reset"));
@@ -34,4 +35,11 @@ test("Gateway keeps entry outside the scrollable panel and uses an adaptive layo
   assert.match(css, /data-text-size="200"\] \.settings-layout\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
   assert.match(settings, /confirmReset \? .*Confirm reset/s);
   assert.match(settings, /role="status"/);
+});
+
+test("every selectable nondefault workspace scale has a matching root CSS rule", async () => {
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+  for (const size of textSizes.filter(size => size !== "100")) {
+    assert.ok(css.includes(`:root[data-text-size="${size}"] { font-size: ${size}%; }`), `Missing CSS scale ${size}%`);
+  }
 });
