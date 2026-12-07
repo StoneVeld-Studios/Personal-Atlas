@@ -201,16 +201,18 @@ class _Native:
         )
 
 
-def check_windows_host_token() -> None:
-    """Require an ordinary primary token and no current-thread impersonation."""
+def check_windows_host_token() -> str:
+    """Require an ordinary primary token; return its validated user SID to trusted code."""
     try:
         native = _Native()
         native.no_impersonation()
         token = w.HANDLE()
         _require(native.open_process(native.process(), 8, c.byref(token)))
         try:
-            _validate(native.read(token))
+            evidence = native.read(token)
+            _validate(evidence)
             native.no_impersonation()
+            return evidence.user
         finally:
             _require(native.close(token))
     except OSError as exc:

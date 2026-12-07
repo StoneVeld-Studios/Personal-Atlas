@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import stat
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -18,6 +19,7 @@ from .health_mission import MissionError, Receipt, ReceiptLedger, run_health_mis
 from .isolated_worker import inspect_isolated
 from .workspace_authority import SelectionError, WorkspaceAuthority, WorkspaceSelection, directory_identity
 from .registry import HealthResult
+from .host_storage import PrivateHostStorage, LOCK_FILE, LEDGER_FILE
 
 
 class HostBusy(MissionError):
@@ -31,8 +33,17 @@ class _HostLease:
         file: BinaryIO | None = None
         try:
             # Do not truncate the lock or acquire ownership through a manifest.
-            fd = os.open(path, os.O_CREAT | os.O_RDWR | getattr(os, "O_BINARY", 0), 0o600)
-            file = os.fdopen(fd, "r+b")
+            flags = (os.O_CREAT | os.O_RDWR | getattr(os, "O_BINARY", 0)
+                     | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+            fd = os.open(path, flags, 0o600)
+            try:
+                file = os.fdopen(fd, "r+b")
+            except BaseException:
+                os.close(fd)
+                raise
+            info = os.fstat(file.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise OSError("Unexpected host lease object.")
             if os.name == "nt":
                 import msvcrt
                 # Windows byte-range locks may extend beyond EOF.
@@ -62,15 +73,23 @@ class MissionHost:
     serialized; selection/revocation can occur while a child is running.
     """
 
-    def __init__(self, data_directory: Path) -> None:
+    def __init__(self, data_directory: Path, *, _storage: PrivateHostStorage | None = None) -> None:
         directory_identity(data_directory)
         self._directory = data_directory
         self._run_lock = threading.Lock()
         self._closed = False
         self._authority = WorkspaceAuthority()
-        self._lease = _HostLease(data_directory / "health-host.lock")
+        if _storage is not None:
+            if _storage.directory != data_directory:
+                raise MissionError("Desktop storage identity mismatch.")
+            _storage.validate()
+        self._lease = _HostLease(data_directory / LOCK_FILE)
         try:
-            self._ledger = ReceiptLedger(data_directory / "health-host.sqlite3")
+            if _storage is not None:
+                _storage.create_ledger_file()
+            self._ledger = ReceiptLedger(data_directory / LEDGER_FILE, _strict=_storage is not None)
+            if _storage is not None:
+                _storage.validate(header=True)
             # Only the live exclusive owner may recover orphaned reservations.
             # The old child has no ledger connection; any result is discarded.
             self.recovered_count = self._ledger.recover_interrupted()

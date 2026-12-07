@@ -20,6 +20,7 @@ from pathlib import Path, PurePosixPath
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from .host_credentials import HostCredentialError, check_linux_host_credentials
 from .windows_host_token import WindowsHostTokenError, check_windows_host_token
 from .windows_installation import (
     WindowsInstallationError, check_windows_acl, check_windows_root, check_windows_streams,
@@ -523,24 +524,9 @@ def verify_protected_runtime(root: Path, manifest: bytes, signature: bytes, *,
     if sys.platform != "linux":
         raise ManifestError("Protected runtime admission unavailable.")
     try:
-        real, effective, saved = os.getresuid()
-        if not real or real != effective or real != saved:
-            raise ManifestError("Protected runtime requires an ordinary host user.")
-        # Refuse inherited or effective capabilities that could override
-        # ordinary Unix access controls. The OS and procfs are trusted.
-        with open("/proc/self/status", "r", encoding="ascii") as stream:
-            status = stream.read(65537)
-        if len(status) > 65536:
-            raise ManifestError("Unable to establish host credentials.")
-        capabilities = {line.split(":", 1)[0]: int(line.split(":", 1)[1].strip(), 16)
-                        for line in status.splitlines()
-                        if line.startswith(("CapEff:", "CapPrm:", "CapAmb:"))}
-        if set(capabilities) != {"CapEff", "CapPrm", "CapAmb"} or any(capabilities.values()):
-            raise ManifestError("Protected runtime requires an unprivileged host.")
-    except (OSError, ValueError) as exc:
-        if isinstance(exc, ManifestError):
-            raise
-        raise ManifestError("Unable to establish host credentials.") from exc
+        check_linux_host_credentials()
+    except HostCredentialError as exc:
+        raise ManifestError(str(exc)) from exc
     verified = _verify_bundle(root, manifest, signature, trusted_public_key=trusted_public_key,
                               expected_release=expected_release, protected_linux=True)
     if not os.access(verified.interpreter, os.X_OK):

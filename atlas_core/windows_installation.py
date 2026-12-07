@@ -70,7 +70,18 @@ def check_windows_volume(root: Path) -> None:
         raise WindowsInstallationError("Windows installation requires NTFS.")
 
 
-def check_windows_acl(path: Path, *, directory: bool, ancestor: bool = False) -> None:
+def _check_private_ace(kind: int, flags: int, sid: str, user: str) -> None:
+    """Reject all non-user/non-system allow ACEs, including future inheritance."""
+    # OWNER RIGHTS refers to the already-validated owner, and is used by
+    # CPython's protected 0700 DACL. Inherit-only CREATOR OWNER is likewise
+    # resolved on child creation; every fixed child is independently checked.
+    allowed = sid in _TRUSTED or sid in (user, "S-1-3-4") or (sid == "S-1-3-0" and flags & _INHERIT_ONLY)
+    if kind not in (0, 1) or (kind == 0 and not allowed):
+        raise WindowsInstallationError("Host data grants access to another principal.")
+
+
+def check_windows_acl(path: Path, *, directory: bool, ancestor: bool = False,
+                      private_user: str | None = None) -> None:
     """Inspect security on a native handle without following its final reparse point."""
     _require_windows()
     kernel = c.WinDLL("kernel32", use_last_error=True)
@@ -120,7 +131,9 @@ def check_windows_acl(path: Path, *, directory: bool, ancestor: bool = False) ->
             raise c.WinError(status)
         if not owner.value or not dacl.value:
             raise WindowsInstallationError("Missing Windows owner or DACL.")
-        _check_owner(sid_text(owner.value))
+        owner_sid = sid_text(owner.value)
+        if private_user is None or owner_sid != private_user:
+            _check_owner(owner_sid)
         info = (w.DWORD * 3)()
         require(acl_info(dacl, c.byref(info), c.sizeof(info), 2))
         # ACL_SIZE_INFORMATION: ACE count, bytes in use, bytes free.
@@ -142,7 +155,11 @@ def check_windows_acl(path: Path, *, directory: bool, ancestor: bool = False) ->
                 raise WindowsInstallationError("Malformed Windows DACL entry.")
             if sid_length(sid_address) != size - 8:
                 raise WindowsInstallationError("Malformed Windows DACL SID.")
-            _check_ace(kind, flags, mask, sid_text(sid_address), ancestor=ancestor)
+            sid = sid_text(sid_address)
+            if private_user is None:
+                _check_ace(kind, flags, mask, sid, ancestor=ancestor)
+            else:
+                _check_private_ace(kind, flags, sid, private_user)
     finally:
         if descriptor.value:
             free(descriptor)

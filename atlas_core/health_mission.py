@@ -68,6 +68,21 @@ class WorkerAbort(MissionError):
         self.reason = reason
 
 
+_SCHEMA = """
+    CREATE TABLE IF NOT EXISTS health_receipts (
+        request_id TEXT PRIMARY KEY,
+        scope_id TEXT,
+        generation INTEGER,
+        policy_version INTEGER NOT NULL,
+        outcome TEXT NOT NULL CHECK(outcome IN
+            ('pending','denied','cancelled','failed','complete')),
+        reason TEXT NOT NULL,
+        platform TEXT CHECK(platform IN ('linux','windows')),
+        CHECK((outcome = 'complete') = (platform IS NOT NULL))
+    )
+"""
+
+
 class ReceiptLedger:
     """SQLite journal outside the inspected workspace, owned by the host.
 
@@ -76,23 +91,30 @@ class ReceiptLedger:
     The host is responsible for database directory permissions and retention.
     """
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, _strict: bool = False) -> None:
         self.path = path.resolve()
+        new = _strict and self.path.stat().st_size == 0
         try:
             with self._transaction() as conn:
-                conn.execute("""
-                    CREATE TABLE IF NOT EXISTS health_receipts (
-                        request_id TEXT PRIMARY KEY,
-                        scope_id TEXT,
-                        generation INTEGER,
-                        policy_version INTEGER NOT NULL,
-                        outcome TEXT NOT NULL CHECK(outcome IN
-                            ('pending','denied','cancelled','failed','complete')),
-                        reason TEXT NOT NULL,
-                        platform TEXT CHECK(platform IN ('linux','windows')),
-                        CHECK((outcome = 'complete') = (platform IS NOT NULL))
-                    )
-                """)
+                if _strict:
+                    if conn.execute("PRAGMA journal_mode").fetchone() != ("delete",):
+                        raise ReceiptError("Unsupported receipt journal mode.")
+                    existing = conn.execute(
+                        "SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name LIMIT 3"
+                    ).fetchall()
+                    if existing:
+                        expected = [
+                            ("table", "health_receipts", "health_receipts",
+                             " ".join(_SCHEMA.replace("IF NOT EXISTS ", "").split())),
+                            ("index", "sqlite_autoindex_health_receipts_1", "health_receipts", None),
+                        ]
+                        normalized = [(kind, name, table, " ".join(sql.split()) if sql else None)
+                                      for kind, name, table, sql in existing]
+                        if normalized != expected:
+                            raise ReceiptError("Incompatible receipt schema.")
+                    elif not new:
+                        raise ReceiptError("Missing receipt schema.")
+                conn.execute(_SCHEMA)
         except sqlite3.Error as exc:
             raise ReceiptError("Receipt ledger unavailable.") from exc
 
@@ -100,6 +122,7 @@ class ReceiptLedger:
     def _transaction(self) -> Iterator[sqlite3.Connection]:
         conn = sqlite3.connect(self.path, timeout=5)
         try:
+            conn.execute("PRAGMA trusted_schema = OFF")
             conn.execute("PRAGMA synchronous = FULL")
             with conn:
                 yield conn
@@ -135,6 +158,14 @@ class ReceiptLedger:
         """
         try:
             with self._transaction() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                invalid = conn.execute(
+                    "SELECT 1 FROM health_receipts WHERE outcome='pending' AND "
+                    "(policy_version != ? OR reason != 'reserved' OR platform IS NOT NULL) LIMIT 1",
+                    (POLICY_VERSION,),
+                ).fetchone()
+                if invalid:
+                    raise ReceiptError("Incompatible pending receipt.")
                 result = conn.execute(
                     "UPDATE health_receipts SET outcome='failed', reason='interrupted' "
                     "WHERE outcome='pending'"

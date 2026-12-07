@@ -187,6 +187,24 @@ mod tests {
         assert!(read(root.path()).is_err());
     }
 
+    #[test]
+    fn reads_real_desktop_host_receipts() {
+        let Some(root) = std::env::var_os("ATLAS_DESKTOP_LEDGER_FIXTURE") else {
+            assert_ne!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"),
+                "CI must supply the ordinary-user desktop ledger fixture");
+            return;
+        };
+        let snapshot = read(Path::new(&root)).expect("Python host ledger must be readable");
+        assert!(snapshot.available && !snapshot.has_more);
+        assert_eq!(snapshot.entries.len(), 2);
+        assert_eq!(snapshot.entries[0].outcome, "failed");
+        assert_eq!(snapshot.entries[0].reason, "interrupted");
+        assert!(snapshot.entries[0].platform.is_none());
+        assert_eq!(snapshot.entries[1].outcome, "complete");
+        assert_eq!(snapshot.entries[1].reason, "inspection_complete");
+        assert_eq!(snapshot.entries[1].platform.as_deref(), Some(std::env::consts::OS));
+    }
+
     #[cfg(unix)]
     #[test]
     fn rejects_symlinked_host_directory() {

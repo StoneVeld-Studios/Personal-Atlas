@@ -1164,3 +1164,47 @@ Reference: https://www.sqlite.org/atomiccommit.html
 References:
 - https://www.sqlite.org/pragma.html#pragma_query_only
 - https://www.sqlite.org/pragma.html#pragma_trusted_schema
+
+### Consolidation Mission 001I-M — Ordinary-user desktop host lifecycle
+
+- Add a trusted lifecycle-only Python context manager, `desktop_host(app_data)`.
+  The native caller must supply its own existing canonical app data directory;
+  the host resolves the fixed `mission-host/health-host.sqlite3` contract used
+  by the Tauri reader. It returns only content-free recovery evidence, never a
+  selection capability, worker handle, runtime path or execution method. The
+  application has not been wired to launch a Python runtime yet.
+- Before creating anything, require ordinary Linux UID/GID/capability evidence
+  (shared with protected runtime verification), or the existing native
+  medium-integrity Windows primary-token policy without impersonation.
+  Refuse root/elevated/set-ID hosts; on Windows require Python 3.12.4+ for
+  private directory creation and local NTFS. No credentials are stored.
+- Check the app data directory identity and permissions, create the fixed
+  private child with 0700, and refuse incompatible existing permissions,
+  reparse points/symlinks, nonregular files, hardlinked fixed files, or WAL/SHM.
+  On Windows, reuse the native owner/DACL parser, permitting only the
+  validated user, OS maintenance principals and validated owner-relative
+  ACEs. Existing permissions are never repaired or silently widened.
+  Linux files are created 0600. Assumptions remain: trusted OS and native
+  parent path, no hostile same-user process or administrator, point-in-time
+  path checks rather than atomic protection against arbitrary renames.
+- Reuse the sole existing MissionHost OS lease and ReceiptLedger schema.
+  Validate storage again under the lease before SQLite initialization;
+  verify rollback journal header/mode and exact compatible schema before
+  any logical recovery. Reject extra schema objects and incompatible
+  pending codes/policy versions. Recovery is a transaction; it changes
+  only retained pending reservations to failed/interrupted, preserving
+  all IDs and terminal evidence. No dispatch or replay is attempted.
+- CI prepares a synthetic receipt fixture using the real ordinary-user
+  lifecycle. Linux uses the runner's ordinary account; Windows creates a
+  disposable local non-administrator solely on the ephemeral runner,
+  copies test code read-only and grants separate private fixture storage.
+  The account is removed in a finally block. The native Rust reader must
+  consume the actual Python-generated receipt database in both jobs.
+  This is a cross-language diagnostic, not a runtime installer or launch
+  grant. The production release trust anchor, signed host runtime,
+  native startup/shutdown integration and execution remain separate gates.
+
+References:
+- https://docs.python.org/3.12/library/os.html#os.mkdir
+- https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights
+- https://www.sqlite.org/atomiccommit.html
