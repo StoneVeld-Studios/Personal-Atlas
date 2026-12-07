@@ -522,3 +522,24 @@ real available functions. Architecture updated accordingly.
 Next: verify Linux Build02 archive integrity and launch in a compatible
 Linux environment, preserve Build01 and existing backup/test workspace,
 then exercise essential cross-platform checks. No source changes.
+
+
+### Linux Build02 startup — Alpha #116 (8 December 2026)
+
+Reviewer reassembled the three Linux archive parts and verified SHA-256
+87a1a7a0b4bd549e57f263b57a60b8a89fe0373710d2c33fd5170116eeb88687.
+ZIP test passed all four expected entries; extracted to an empty separate
+Build02 without overwriting Build01. Executable SHA-256 matched
+51a656cb2fc56149c296dd663dc4de7114d669e7fd1be02ecb51b7de9263419c.
+The Ubuntu-built Linux binary launched on Arch Linux under WSLg as an
+ordinary user and rendered the Gateway. Terminal reported Mesa/EGL DRI2
+screen creation warnings and permission denied opening /dev/dri/card0.
+These did not prevent the observed startup. Actual renderer/fallback and
+performance remain unverified; do not change GPU device permissions,
+run elevated or force renderer overrides just to suppress warnings.
+See https://learn.microsoft.com/en-us/windows/wsl/tutorials/gui-apps
+and https://github.com/microsoft/WSL/issues/12584 for WSL graphics context.
+This is successful Arch/WSLg launch evidence, not bare-metal Linux or
+all-distribution acceptance. Next check settings persistence, document
+round trip and protected draft reopen, Universe/Connections and layout
+responsiveness; preserve the existing Linux test workspace and backup.
