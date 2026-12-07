@@ -396,3 +396,63 @@ exercise catalogue search/filter and an unlinked page. Finish pending
 local-arc and stable identity tests using disposable pages if needed;
 then Workshop, read-only Command Centre and Linux Build02. Do not
 modify implementation during the live review.
+
+
+### Live Connections review — Windows Alpha #116 (8 December 2026)
+
+Reviewer reports all seven Connections checks working and describes the
+view as comfortable and valuable for choosing and inspecting relationships.
+Screenshots show the original page with one outgoing route, destination
+with one incoming backlink, return to source, opening the proper editor
+page, notebook-scoped catalogue and an unlinked page with zero incoming
+and outgoing connections. Text entry in the title filter is reported
+working, not independently shown. The route map retains its relationship
+semantics and supports traversal outside the catalogue's notebook filter.
+
+#### Connections presentation proposal (review, not implementation)
+
+Reviewer requests replacing the rectangular central document card with
+something visually appealing and with depth. Proposed Connection Nexus:
+a more prominent shaded celestial object with subtle elliptical orbital
+rings, without a large enclosing rectangular card; readable selected
+page title, notebook and word count below; explicit Open page action.
+Use lightweight SVG/CSS and real directional incoming/outgoing paths
+only, preserve empty states, keyboard navigation, contrast and enlarged
+text/reduced-motion settings. Long titles must not be forced into the
+circle; stack the route lanes responsively. Relabel confusing "Current
+world" as selected page plus notebook context, since map selection is
+not necessarily the editor's active page. Shared ConnectionRoutes view
+also appears in the editor's backlinks panel; preserve compact usability.
+Visual direction is a proposal for reviewer confirmation, not a code change.
+
+#### Search — unify existing strengths, progressively disclose refinements
+
+Reviewer wants words inside notes discoverable from Connections while
+keeping search approachable for children, teenagers and casual users.
+Current Connections search filters catalogue titles locally; Universe
+search likewise finds destinations by names. Existing global Atlas
+Discovery (Find / Ctrl+P) already invokes the local saved title/body
+search, with notebook/loose-page filters, favourites, keyboard controls
+and bounded highlighted excerpts for the first 12 results. Backend uses
+parameterized literal substring matching of title/body with SQLite lower()
+and a 100-result limit, prioritizing title matches then recent updates.
+This is not a Unicode-complete full-text search or a live-draft index.
+
+Propose a shared local search service across Find, Connections and
+eventually Universe, keeping each surface's expected navigation behavior:
+Connections centres a saved page, Universe locates it, global Find opens
+the editor with an optional explicit jump to the matching passage. Basic
+search is one plain-language field for title or contents with readable
+highlighted excerpts and clear notebook context. Optional filters
+(title/content, notebook/region where appropriate, favourites, exact
+phrase and later modified-date or tags when supported) are progressively
+disclosed, never required to search. No cloud indexing or collection.
+Maintain selected-page context separate from filter and result selection;
+handle stale asynchronous results, errors, empty matches, bounded
+results, Unicode matching (including Afrikaans diacritics), Markdown
+formatting, punctuation, draft-vs-saved semantics and escaped snippets.
+Profile search performance on large local workspaces before considering
+a derived/rebuildable SQLite full-text index; no new engine or schema
+change during this review. Validate current global Find first using a
+word found only in a saved body, open the result and compare its title
+and excerpt. Then Workshop and Command Centre review, followed by Linux.
