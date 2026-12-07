@@ -816,6 +816,9 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .saved-page-trigger > span:first-child { flex: 1; }
 .document-toolbar > button, .editor-mode .writing-tools > button, .writing-tools .paragraph-menu > button { padding-inline: .48rem; }
 .universe-legend .atlas-icon { width: 1em; height: 1em; }
+.universe-route-key::before { content: ""; display: inline-block; width: 1.4em; margin-right: .4em; vertical-align: middle; }
+.universe-route-key.local::before { border-top: 2px dotted #efc46c; }
+.universe-route-key.wormhole::before { border-top: 2px dashed #9fdfb1; }
 
 
 /* Genesis II: explicit region membership and an independent sky filter. */

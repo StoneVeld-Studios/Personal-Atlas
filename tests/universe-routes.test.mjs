@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { universeRoutes } from "../src/universeRoutes.ts";
+import { universeRoutes, jumpKind, jumpPath, hasVisibleCrossWorldRoute, OVERVIEW_MOONS } from "../src/universeRoutes.ts";
 import { buildUniverse, destinationRegion, filterWorlds, groupWorldsForMap, locateWorld, MOONS_PER_VIEW } from "../src/universeModel.ts";
 
 const page = (id, notebookId, title = `Page ${id}`) => ({ id, notebookId, title, updatedAt: "" });
@@ -39,4 +39,35 @@ test("reference links, empty pages and self links use the same Markdown semantic
   assert.deepEqual(universeRoutes("", pages, worlds), { destinations: [], unresolved: 0 });
   const routes = universeRoutes("[jump][target]\n\n[target]: atlas:page/1", pages, worlds);
   assert.equal(routes.destinations[0].page.id, 1);
+});
+
+test("orbital membership is distinct from local and cross-world explicit jumps", () => {
+  assert.equal(jumpKind(1, 1), "local");
+  assert.equal(jumpKind(1, 15), "wormhole");
+  assert.equal(jumpKind(1, "loose"), "wormhole");
+  assert.equal(jumpKind("loose", 1), "wormhole");
+  assert.equal(jumpKind("loose", "loose"), "wormhole");
+});
+
+test("camera widens only for visible cross-world endpoints", () => {
+  const first = worlds.find(w => w.id === 1);
+  const distant = worlds.find(w => w.id === 15);
+  const targets = new Map([[2, "wormhole"], [29, "local"]]);
+  assert.equal(hasVisibleCrossWorldRoute(1, [first, distant], targets), true);
+  assert.equal(hasVisibleCrossWorldRoute(1, [first], targets), false);
+  assert.equal(hasVisibleCrossWorldRoute(1, [first, distant], new Map([[29, "local"]])), false);
+  assert.equal(hasVisibleCrossWorldRoute(1, [first, distant], new Map([[1, "local"]])), false);
+  assert.equal(hasVisibleCrossWorldRoute(1, [first, distant], new Map([[distant.pages[OVERVIEW_MOONS].id, "wormhole"]])), false);
+});
+
+test("local route bends outside the planet and preserves exact moving endpoints", () => {
+  const start = { x: -77, y: 0 }, end = { x: 77, y: 0 };
+  const parts = jumpPath(start, end, { x: 0, y: 0 }).split(" ");
+  assert.deepEqual(parts.slice(0, 4), ["M", "-77", "0", "Q"]);
+  assert.deepEqual(parts.slice(-2), ["77", "0"]);
+  const cx = Number(parts[4]), cy = Number(parts[5]);
+  assert.ok(Number.isFinite(cx) && Number.isFinite(cy));
+  assert.ok(Math.hypot(cx / 2, cy / 2) > 40);
+  assert.equal(jumpPath({ x: 10, y: 0 }, { x: 110, y: 0 }), "M 10 0 Q 60 18 110 0");
+  assert.ok(!jumpPath({ x: 0, y: 0 }, { x: 77, y: 0 }, { x: 0, y: 0 }).includes("NaN"));
 });

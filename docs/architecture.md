@@ -313,9 +313,12 @@ before release. No schema or region changes were included in the icon update.
   the selected page. A destination uses the existing camera travel function,
   including region, sector and orbit selection; opening it in Page remains
   a separate draft-protected action.
-- Cyan dashed curves and target rings represent actual links only when
-  their endpoints are rendered in the current scene. Routes outside the
-  visible scene remain accessible through the inspector. Closing inspection,
+- Natural orbital rings represent notebook membership, not Jump links.
+  Amber dotted local arcs connect linked pages in the same notebook; mint
+  dashed wormholes connect different notebooks or loose pages. Both use
+  directional markers and target rings only for rendered endpoints. The
+  camera widens to the sector overview only for visible cross-world targets.
+  Routes outside the visible scene remain accessible through the inspector. Closing inspection,
   changing selection or leaving the Universe discards read results.
   Failures are shown with Retry; old in-flight reads cannot replace a new
   selection. No background indexing, database migration, native permission,
