@@ -1,7 +1,7 @@
 import { AtlasIcon } from "./AtlasIcon";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import Markdown from "react-markdown";
-import { visualBlocks, replaceSourceRange, type SourceRange } from "./markdownModel";
+import { visualBlocks, replaceSourceRange, rearrangeBlock, type BlockAction, type SourceRange } from "./markdownModel";
 import { localPreviewOptions } from "./markdownPreview";
 import { revealSelection } from "./editorSelection";
 import type { FormattedSelection } from "./formatMarkdown";
@@ -43,6 +43,8 @@ export default function VisualEditor({ ref, body, pages, disabled, preserveLines
   const rendered = useRef<HTMLDivElement>(null);
   const separator = useRef("");
   const current = expected.current === body ? range : null;
+  const selectedIndex = current ? blocks.findIndex(block => block.start === current.start && block.end === current.end) : -1;
+  const canRearrange = !disabled && selectedIndex >= 0 && blocks[selectedIndex]?.label !== "Markdown block";
   useEffect(() => {
     if (expected.current !== body) {
       expected.current = body; setRange(null); setMessage(""); separator.current = "";
@@ -137,6 +139,18 @@ export default function VisualEditor({ ref, body, pages, disabled, preserveLines
     });
     return true;
   }
+  function rearrange(action: BlockAction) {
+    if (!current || !canRearrange || separator.current) return;
+    const result = rearrangeBlock(body, current, action);
+    if (!result.ok) { setMessage(result.message); return; }
+    update(result.body, result.range);
+    setMessage(action === "duplicate" ? "Block duplicated. Undo is available." : "Block moved. Undo is available.");
+    requestAnimationFrame(() => {
+      rendered.current?.querySelector(`[data-atlas-block="${result.range.start}"]`)?.scrollIntoView({ block: "nearest" });
+      field.current?.focus({ preventScroll: true });
+      field.current?.setSelectionRange(0, 0);
+    });
+  }
   function finish() {
     setRange(null); setMessage(""); separator.current = "";
   }
@@ -156,6 +170,11 @@ export default function VisualEditor({ ref, body, pages, disabled, preserveLines
       </div>
       {current && <section className="visual-block-editor" aria-label="Edit selected block">
         <div className="visual-block-header"><strong>Selected block</strong><button type="button" onClick={finish}><AtlasIcon name="check"/>Done</button></div>
+        <div className="visual-block-actions" role="group" aria-label="Block arrangement">
+          <button type="button" disabled={!canRearrange || selectedIndex === 0} onClick={() => rearrange("up")}><AtlasIcon name="up"/>Move up</button>
+          <button type="button" disabled={!canRearrange || selectedIndex === blocks.length - 1} onClick={() => rearrange("down")}><AtlasIcon name="down"/>Move down</button>
+          <button type="button" disabled={!canRearrange} onClick={() => rearrange("duplicate")}><AtlasIcon name="pages"/>Duplicate</button>
+        </div>
         <textarea ref={field} aria-label="Selected block text" disabled={disabled} spellCheck={spellcheck} wrap={wordWrap ? "soft" : "off"}
           value={body.slice(current.start, current.end)} onChange={event => replace(event.target.value)}
           onSelect={() => { const selected = selection(); if (selected) onSelectionChange(selected); }}

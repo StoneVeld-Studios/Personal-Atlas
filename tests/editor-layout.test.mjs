@@ -21,7 +21,7 @@ const cases = [
 function fixture(scale, mode) {
   const long = "<p>Long document text with headings and paragraphs.</p>".repeat(100);
   const preview = '<div class="markdown-preview visual-render">' + long + "</div>";
-  const editor = '<section class="visual-block-editor"><div class="visual-block-header"><strong>Selected block</strong><button>Done</button></div><textarea>Sample text</textarea><small>Live preview</small></section>';
+  const editor = '<section class="visual-block-editor"><div class="visual-block-header"><strong>Selected block</strong><button>Done</button></div><div class="visual-block-actions"><button>Move up</button><button>Move down</button><button>Duplicate</button></div><textarea>Sample text</textarea><small>Live preview</small></section>';
   const surface = mode === "write" ? '<textarea>' + "Long document line\n".repeat(100) + "</textarea>"
     : mode === "preview" ? '<div class="markdown-preview">' + long + "</div>"
     : '<div class="visual-writing"><div class="visual-columns' + (mode === "editing" ? " editing" : "") + '">' + preview

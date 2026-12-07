@@ -29,6 +29,9 @@ included. Use test writing only.
    and Preview. Resize the window and try 80%, 100%, 125%, 150% and 200%
    workspace text sizes. Word count and save status must remain below the
    writing surface, including while scrolling and using Focus mode.
+   In Visual, select a complete paragraph, move it up/down, duplicate it,
+   undo and redo the operation. A block that would merge with another
+   Markdown block must be left unchanged, with guidance to use Write.
 4. Organize pages in notebooks and regions; inspect Horizon and Connections.
 5. Edit a saved page twice, inspect revisions, recover an unsaved test draft
    after a normal restart, and try backup and Markdown export.
