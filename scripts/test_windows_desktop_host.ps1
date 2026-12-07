@@ -5,6 +5,7 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
 }
 $account = 'Atlas' + [guid]::NewGuid().ToString('N').Substring(0, 10)
 $fixture = Join-Path $env:ProgramData ('atlas-desktop-test.' + [guid]::NewGuid())
+$runtimeRoot = Join-Path $env:ProgramFiles ('atlas-runtime-admission-test.' + [guid]::NewGuid())
 $destination = Join-Path $env:RUNNER_TEMP ('atlas-desktop-ledger.' + [guid]::NewGuid())
 $python = (Get-Command python.exe).Source
 $password = ConvertTo-SecureString ('Atlas!7a' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
@@ -27,11 +28,21 @@ try {
     New-Item -ItemType Directory -Path (Join-Path $fixture 'atlas_core'), (Join-Path $fixture 'scripts'), (Join-Path $fixture 'tests'), (Join-Path $fixture 'data') | Out-Null
     Copy-Item -Path 'atlas_core/*.py' -Destination (Join-Path $fixture 'atlas_core')
     Copy-Item -LiteralPath 'scripts/run_windows_desktop_fixture.py', 'scripts/prepare_desktop_ledger_fixture.py' -Destination (Join-Path $fixture 'scripts')
-    Copy-Item -LiteralPath 'tests/test_desktop_host.py' -Destination (Join-Path $fixture 'tests')
+    Copy-Item -LiteralPath 'tests/test_desktop_host.py', 'tests/test_runtime_admission.py' -Destination (Join-Path $fixture 'tests')
     $data = Join-Path $fixture 'data'
     Invoke-Acl @($data, '/grant:r', "*$($user.SID):(OI)(CI)F")
+    # A separate immutable, synthetic runtime. Nothing here is executed.
+    New-Item -ItemType Directory -Path $runtimeRoot | Out-Null
+    Invoke-Acl @($runtimeRoot, '/inheritance:r', '/grant:r', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-18:(OI)(CI)F', "*$($user.SID):(OI)(CI)RX")
+    New-Item -ItemType Directory -Path (Join-Path $runtimeRoot 'runtime') | Out-Null
+    foreach ($name in @('python.exe', 'python312.dll', 'python312.zip', 'vcruntime140.dll')) {
+        [IO.File]::WriteAllBytes((Join-Path $runtimeRoot ("runtime/" + $name)), [Text.Encoding]::ASCII.GetBytes('synthetic runtime'))
+    }
+    [IO.File]::WriteAllBytes((Join-Path $runtimeRoot 'runtime/python312._pth'), [Text.Encoding]::ASCII.GetBytes(("python312.zip" + [char]10 + "." + [char]10)))
+    [IO.File]::WriteAllBytes((Join-Path $runtimeRoot 'worker.pyz'), [Text.Encoding]::ASCII.GetBytes('synthetic worker'))
+    Invoke-Acl @($runtimeRoot, '/setowner', '*S-1-5-32-544', '/T')
     $runner = Join-Path $fixture 'scripts/run_windows_desktop_fixture.py'
-    $process = Start-Process -FilePath $python -ArgumentList @('-I', '-B', ('"' + $runner + '"')) -WorkingDirectory $fixture -Credential $credential -PassThru
+    $process = Start-Process -FilePath $python -ArgumentList @('-I', '-B', ('"' + $runner + '"'), ('"' + $runtimeRoot + '"')) -WorkingDirectory $fixture -Credential $credential -PassThru
     if (-not $process.WaitForExit(120000)) {
         $process.Kill()
         throw 'Ordinary host fixture timed out'
@@ -50,5 +61,6 @@ try {
 } finally {
     if ($process -and -not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
     if ($user) { Remove-LocalUser -SID $user.SID }
+    if (Test-Path -LiteralPath $runtimeRoot) { Remove-Item -LiteralPath $runtimeRoot -Recurse -Force }
     if (Test-Path -LiteralPath $fixture) { Remove-Item -LiteralPath $fixture -Recurse -Force }
 }

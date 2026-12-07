@@ -53,6 +53,7 @@ jobs:
           done
           sudo chmod 0664 "$bad/worker.pyz"
           ATLAS_PROTECTED_TEST_ROOT="$good" ATLAS_UNPROTECTED_TEST_ROOT="$bad" python -m unittest discover -s tests -p 'test_protected_runtime.py' -v
+          ATLAS_PROTECTED_TEST_ROOT="$good" ATLAS_UNPROTECTED_TEST_ROOT="$bad" python -m unittest discover -s tests -p 'test_runtime_admission.py' -v
       - name: Windows NTFS ACL diagnostic (disposable fixtures)
         if: runner.os == 'Windows'
         shell: pwsh

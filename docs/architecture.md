@@ -1208,3 +1208,52 @@ References:
 - https://docs.python.org/3.12/library/os.html#os.mkdir
 - https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights
 - https://www.sqlite.org/atomiccommit.html
+
+### Consolidation Mission 001I-N — Application-pinned worker runtime admission
+
+- Add a single trusted admission entry point for the dedicated worker bundle,
+  not a launcher or a host runtime installer. The calling native host must
+  supply a trusted installation location and bounded detached manifest and
+  signature bytes; it cannot supply the expected release, key or digest.
+- The authenticated application build owns an immutable-in-design release
+  policy: exactly one approved pin per supported platform/architecture,
+  consisting of an exact release number, Ed25519 public key and SHA-256 of
+  the exact canonical manifest bytes. Reject empty, malformed, duplicate
+  and placeholder pins, unsupported targets, wrong signature sizes and
+  different manifest digests before inspecting the candidate. A valid
+  signature alone cannot admit a different release or a re-signed manifest.
+  No preference, environment variable, bundle field, downloaded policy or
+  IPC command supplies trust. The source policy is intentionally empty:
+  no Stoneveld production signing key or approved runtime release exists.
+- Reuse the existing whole-inventory signature/digest checks, protected
+  Linux ownership/mode gate and ordinary-user check. On Windows combine
+  the ordinary primary-token gate before and after verification with the
+  signed NTFS ACL, stream and CPython startup-layout checks in one pass.
+  Return only target, release, file count and manifest digest as evidence;
+  no runtime path, secret, executable handle or execution capability.
+- Native CI exercises the positive path with disposable ephemeral signing
+  keys and synthetic runtime bytes in OS-protected directories, then
+  rejects a byte-identical writable twin. Linux uses the existing protected
+  root fixtures; the Windows test runs in the existing disposable real
+  non-administrator process against a separate protected Program Files
+  fixture. Neither synthetic bundle is executed or installed as a product.
+  The existing authenticated embedded-runtime broker diagnostic remains
+  separate and continues to exercise the genuine Windows worker.
+- Deployment prerequisites: the application carrying the pin must itself
+  be authenticated and protected (no importing policy from a mutable
+  runtime); release engineering must review the exact per-target manifest,
+  obtain a separately controlled public key, and sign offline. No private
+  signing material belongs in the repository, application, CI test key or
+  user settings. Replacing/revoking a pin requires a new authenticated
+  application release. The exact pin resists runtime rollback within that
+  application version; it does not prevent rollback of the application
+  itself, provide freshness/revocation services, or implement TUF.
+- Installation, independent signed host-runtime/bootstrap trust, secure
+  key custody, native launch-time revalidation and lifecycle integration
+  remain separate gates. No launch, new renderer command or production
+  credentials are enabled here. Existing direct diagnostic verifiers are
+  not production entry points and must never bypass the pinned policy.
+
+References:
+- https://csrc.nist.gov/pubs/cswp/5/security-considerations-for-code-signing/final
+- https://theupdateframework.io/docs/security/
