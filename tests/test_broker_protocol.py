@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from atlas_core.broker_protocol import KEY_BYTES, PREFIX, MAX_FRAME, proof_for_frame
+from atlas_core.broker_protocol import CONFINED_PREFIX, KEY_BYTES, PREFIX, MAX_FRAME, proof_for_frame
 from atlas_core.health_mission import Outcome, WorkerAbort
 from atlas_core.registry import host_platform
 from atlas_core.worker_package import build_archive, supervised_broker_probe
@@ -29,6 +29,8 @@ class BrokerProtocolTests(unittest.TestCase):
         self.assertEqual(proof_for_frame(frame),
                          hmac.digest(key, b"atlas-worker-proof-v1\0" + request, "sha256"))
         self.assertNotEqual(proof_for_frame(frame), proof_for_frame(PREFIX + bytes(KEY_BYTES) + request))
+        self.assertNotEqual(proof_for_frame(frame),
+                            proof_for_frame(CONFINED_PREFIX + key + request))
         for invalid in (
             frame + b" ", frame.replace(b'"version":1', b'"version":true'),
             frame.replace(b'"version":1', b'"version":1,"version":1'),
@@ -59,10 +61,11 @@ class BrokerTransportTests(unittest.IsolatedAsyncioTestCase):
         with self.interpreter.open("rb") as stream:
             self.runtime_digest = hashlib.file_digest(stream, "sha256").hexdigest()
 
-    async def launch(self, *, cancelled=lambda: False):
+    async def launch(self, *, cancelled=lambda: False, require_os_confinement=False):
         return await supervised_broker_probe(
             self.artifact, self.digest, self.interpreter, self.runtime_digest,
-            self.authority, self.proposal, staging_root=self.root, cancelled=cancelled)
+            self.authority, self.proposal, staging_root=self.root, cancelled=cancelled,
+            require_os_confinement=require_os_confinement)
 
     async def test_real_child_private_pipe_only_and_host_metadata(self) -> None:
         key = secrets.token_bytes(KEY_BYTES)
@@ -139,6 +142,24 @@ class BrokerTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, b'{"status":"failed"}')
         self.assertEqual(result.stderr, b"")
+
+    async def test_required_profile_refuses_unsupported_host_before_launch(self) -> None:
+        with patch("atlas_core.worker_package.sys.platform", "win32"), \
+                patch("atlas_core.worker_package._supervise") as launch:
+            with self.assertRaises(WorkerAbort):
+                await self.launch(require_os_confinement=True)
+            launch.assert_not_called()
+
+    async def test_confined_proof_cannot_be_downgraded(self) -> None:
+        async def downgrade(_argv, frame, **kwargs):
+            self.assertTrue(frame.startswith(CONFINED_PREFIX))
+            return kwargs["decode"](proof_for_frame(PREFIX + frame[len(CONFINED_PREFIX):]))
+        with patch("atlas_core.worker_package.sys.platform", "linux"), \
+                patch("atlas_core.worker_package._supervise", side_effect=downgrade), \
+                patch("atlas_core.workspace_broker.probe_directory") as probe:
+            with self.assertRaises(WorkerAbort):
+                await self.launch(require_os_confinement=True)
+            probe.assert_not_called()
 
     async def test_prelaunch_cancellation_and_integrity_refuse_transmission(self) -> None:
         with patch("atlas_core.worker_package._supervise") as launch:

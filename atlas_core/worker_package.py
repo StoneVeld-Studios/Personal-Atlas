@@ -22,7 +22,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from .broker_protocol import KEY_BYTES, PREFIX, proof_for_frame
+from .broker_protocol import CONFINED_PREFIX, KEY_BYTES, PREFIX, proof_for_frame
 from .cause_kernel import Proposal
 from .directory_access import directory_identity
 from .health_mission import Outcome, WorkerAbort
@@ -194,13 +194,17 @@ async def supervised_probe(archive: Path, expected_sha256: str, interpreter: Pat
 async def supervised_broker_probe(archive: Path, expected_sha256: str, interpreter: Path,
                                   runtime_sha256: str, authority: WorkspaceAuthority,
                                   proposal: Proposal, *, staging_root: Path,
-                                  cancelled: Callable[[], bool]) -> HealthResult:
+                                  cancelled: Callable[[], bool],
+                                  require_os_confinement: bool = True) -> HealthResult:
     """Development-only path-free proof and one-shot host metadata inspection.
 
-    This is not a hostile-runtime sandbox or production launch gate. The
-    key is delivered only over the child's private stdin and never persisted.
+    The default requires the Linux proof-only profile; the other mode is
+    an explicit development diagnostic. Neither is a production launch gate.
     """
     try:
+        if (type(require_os_confinement) is not bool
+                or (require_os_confinement and sys.platform != "linux")):
+            raise WorkerAbort(Outcome.FAILED, "worker_failed")
         with authority.commit_guard():
             broker = WorkspaceBroker(authority, proposal, cancelled=cancelled)
             selection = authority.snapshot()
@@ -218,7 +222,8 @@ async def supervised_broker_probe(archive: Path, expected_sha256: str, interpret
             check_authorization(active, cancelled)
             # The private child pipe is the bootstrap trust boundary. No key
             # in arguments, environment, disk, receipt or preferences.
-            frame = PREFIX + secrets.token_bytes(KEY_BYTES) + broker.request
+            prefix = CONFINED_PREFIX if require_os_confinement else PREFIX
+            frame = prefix + secrets.token_bytes(KEY_BYTES) + broker.request
             expected = proof_for_frame(frame)
 
             def decode(proof: bytes) -> HealthResult:

@@ -1,8 +1,9 @@
-"""Linux-only confinement candidate for the fixed directory-health worker.
+"""Linux-only confinement candidates for fixed health and broker workers.
 
 Apply only inside a disposable, single-threaded child after imports and input.
 Landlock restricts filesystem access; seccomp denies unneeded system calls.
-This does not attest the interpreter or protect metadata via stat/readlink.
+The legacy directory profile permits metadata syscalls; the path-free
+broker profile denies them. Neither attests pre-confinement startup.
 """
 from __future__ import annotations
 
@@ -35,6 +36,14 @@ _ALLOWED = (
     "dup", "dup2", "dup3", "mmap", "munmap", "mprotect", "mremap",
     "madvise", "brk", "futex", "clock_gettime", "gettimeofday", "getpid",
     "gettid", "rt_sigaction", "rt_sigprocmask", "rt_sigreturn", "sigaltstack",
+    "exit", "exit_group",
+)
+
+# A proof-only child needs neither path lookup nor file or socket descriptors.
+_BROKER_ALLOWED = (
+    "close", "munmap", "mremap", "madvise", "brk",
+    "futex", "clock_gettime", "gettimeofday", "getpid", "gettid",
+    "rt_sigaction", "rt_sigprocmask", "rt_sigreturn", "sigaltstack",
     "exit", "exit_group",
 )
 
@@ -83,7 +92,7 @@ def _checked(result: int) -> None:
         raise ConfinementUnavailable("Native confinement setup failed.")
 
 
-def _seccomp_context() -> tuple[ctypes.CDLL, int]:
+def _seccomp_context(*, broker_only: bool) -> tuple[ctypes.CDLL, int]:
     """Prepare the native architecture-aware allowlist before restriction."""
     lib = ctypes.CDLL("libseccomp.so.2", use_errno=True)
     lib.seccomp_init.argtypes = [ctypes.c_uint32]
@@ -103,16 +112,32 @@ def _seccomp_context() -> tuple[ctypes.CDLL, int]:
     if not context:
         raise ConfinementUnavailable("Seccomp context unavailable.")
     try:
-        for name in _ALLOWED:
+        for name in (_BROKER_ALLOWED if broker_only else _ALLOWED):
             number = lib.seccomp_syscall_resolve_name(name.encode("ascii"))
             # Some legacy syscall names do not exist on every supported ABI.
             if number >= 0:
                 _checked(lib.seccomp_rule_add_array(context, _ALLOW, number, 0, None))
+        if broker_only:
+            import mmap
+            # SCMP_CMP_MASKED_EQ = 7. Allow only anonymous, non-executable
+            # mappings; a pre-opened file descriptor is not a read bypass.
+            mapping = (_ArgCompare * 2)(
+                _ArgCompare(2, 7, mmap.PROT_EXEC, 0),
+                _ArgCompare(3, 7, mmap.MAP_ANONYMOUS, mmap.MAP_ANONYMOUS),
+            )
+            for name, comparisons in (
+                (b"mmap", mapping),
+                (b"mprotect", (_ArgCompare * 1)(_ArgCompare(2, 7, mmap.PROT_EXEC, 0))),
+            ):
+                number = lib.seccomp_syscall_resolve_name(name)
+                _checked(number)
+                _checked(lib.seccomp_rule_add_array(context, _ALLOW, number,
+                                                   len(comparisons), comparisons))
         write = lib.seccomp_syscall_resolve_name(b"write")
         if write < 0:
             raise ConfinementUnavailable("Required output syscall unavailable.")
-        # SCMP_CMP_EQ = 4; only pre-opened stdout/stderr are writable.
-        for fd in (1, 2):
+        # SCMP_CMP_EQ = 4; proof-only mode may write only its stdout pipe.
+        for fd in ((1,) if broker_only else (1, 2)):
             comparison = _ArgCompare(0, 4, fd, 0)
             _checked(lib.seccomp_rule_add_array(context, _ALLOW, write, 1,
                                                ctypes.byref(comparison)))
@@ -130,33 +155,47 @@ def apply_linux_confinement(path: Path, expected: DirectoryIdentity) -> None:
     """
     if directory_identity(path) != expected:
         raise ConfinementUnavailable("Workspace identity changed.")
+    _apply_policy(path, expected)
+
+
+def apply_linux_broker_confinement() -> None:
+    """Deny filesystem, metadata, network and process access after startup."""
+    _apply_policy(None, None)
+
+
+def _apply_policy(path: Path | None, expected: DirectoryIdentity | None) -> None:
+    """Share native setup; only the legacy path-bound profile adds a rule."""
+    broker_only = path is None
     libc = _libc()
     abi = landlock_abi()
-    lib, context = _seccomp_context()
+    lib, context = _seccomp_context(broker_only=broker_only)
     directory_fd = ruleset_fd = -1
     try:
-        directory_fd = os.open(path, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
-        info = os.fstat(directory_fd)
-        if DirectoryIdentity(info.st_dev, info.st_ino) != expected:
-            raise ConfinementUnavailable("Workspace identity changed.")
+        if path is not None:
+            directory_fd = os.open(path, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            info = os.fstat(directory_fd)
+            if DirectoryIdentity(info.st_dev, info.st_ino) != expected:
+                raise ConfinementUnavailable("Workspace identity changed.")
         ruleset = _Ruleset(_FS_RIGHTS, _TCP_RIGHTS, _SCOPE_RIGHTS if abi >= 6 else 0)
         # ABI 5 understands the first two u64 fields, ABI 6 adds scoped.
         size = 24 if abi >= 6 else 16
         ruleset_fd = int(libc.syscall(ctypes.c_long(_CREATE), ctypes.byref(ruleset),
                                      ctypes.c_size_t(size), ctypes.c_uint(0)))
         _checked(ruleset_fd)
-        rule = _PathRule(_READ_DIR, directory_fd)
-        _checked(libc.syscall(ctypes.c_long(_ADD), ctypes.c_int(ruleset_fd),
-                              ctypes.c_int(1), ctypes.byref(rule), ctypes.c_uint(0)))
+        if not broker_only:
+            rule = _PathRule(_READ_DIR, directory_fd)
+            _checked(libc.syscall(ctypes.c_long(_ADD), ctypes.c_int(ruleset_fd),
+                                  ctypes.c_int(1), ctypes.byref(rule), ctypes.c_uint(0)))
         _checked(libc.prctl(ctypes.c_int(_PR_SET_NO_NEW_PRIVS), ctypes.c_ulong(1),
                             ctypes.c_ulong(0), ctypes.c_ulong(0), ctypes.c_ulong(0)))
         _checked(libc.syscall(ctypes.c_long(_RESTRICT), ctypes.c_int(ruleset_fd),
                               ctypes.c_uint(0)))
-        # Close setup descriptors before the filter. The rules remain active.
+        # An empty ruleset grants none of its handled rights.
         os.close(ruleset_fd)
         ruleset_fd = -1
-        os.close(directory_fd)
-        directory_fd = -1
+        if directory_fd >= 0:
+            os.close(directory_fd)
+            directory_fd = -1
         _checked(lib.seccomp_load(context))
     finally:
         if ruleset_fd >= 0:

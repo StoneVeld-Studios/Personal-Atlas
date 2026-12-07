@@ -1014,3 +1014,40 @@ References:
 References:
 - https://docs.python.org/3.12/library/hmac.html
 - https://docs.python.org/3.12/library/secrets.html
+
+### Consolidation Mission 001I-I — Linux proof-only confinement
+
+- The authenticated broker defaults to a required Linux proof-only profile.
+  A distinct v2 frame prefix and HMAC domain bind the requested profile to
+  the response; the explicitly selected v1 development diagnostic cannot
+  satisfy a v2 proof. An unsupported host refuses required confinement
+  before process launch. A failed child confinement setup never signs or
+  silently falls back to the weaker mode.
+- Reuse the existing native Landlock/seccomp setup. The proof-only profile
+  supplies no filesystem allow rules, and its smaller syscall allowlist
+  excludes path open, listing, stat/readlink, reading descriptors, socket
+  operations, process creation or execution, and descriptor duplication.
+  Only stdout is writable. Memory mappings are anonymous and non-executable;
+  executable protection changes are refused. Legacy directory-health
+  confinement is unchanged.
+- Confinement starts inside the fixed child after trusted imports and
+  bounded stdin intake, before request validation and proof calculation.
+  It is not pre-entry confinement or runtime attestation; Python startup
+  and already-mapped memory remain in the trust boundary. No user scripts
+  are admitted. Application of this profile assumes a single-threaded
+  trusted child with private standard streams and no extra inherited FDs.
+- Disposable tests exercise native denials including direct file-backed
+  mmap and executable mprotect attempts, with a successful proof after
+  confinement. Separate seccomp-only tests cover environments without
+  Landlock; Linux GitHub CI must run the complete profile and packaged
+  child test (absence of the required backend fails CI, not a silent skip).
+- The Windows v1 diagnostic is still explicitly opt-in and not a sandbox.
+  Windows AppContainer/native launcher integration and durable receipt
+  ledger binding remain separate pending gates. No production execution
+  or UI dispatch enabled; no new third-party package dependency.
+
+References:
+- https://docs.kernel.org/userspace-api/landlock.html
+- https://www.kernel.org/doc/html/latest/userspace-api/no_new_privs.html
+- https://www.kernel.org/doc/html/next/userspace-api/seccomp_filter.html
+- https://github.com/seccomp/libseccomp/blob/main/include/seccomp.h.in

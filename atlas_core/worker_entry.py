@@ -5,9 +5,9 @@ import json
 import sys
 from pathlib import Path
 
-from .broker_protocol import PREFIX, proof_for_frame
+from .broker_protocol import CONFINED_PREFIX, PREFIX, proof_for_frame
 from .directory_access import DirectoryIdentity, probe_directory
-from .linux_confinement import apply_linux_confinement
+from .linux_confinement import apply_linux_broker_confinement, apply_linux_confinement
 
 MAX_REQUEST = 32_768
 
@@ -45,15 +45,22 @@ def inspect_request(raw: bytes) -> dict[str, str]:
     return {"status": "ok", "platform": platform}
 
 
+def inspect_broker_frame(raw: bytes) -> bytes:
+    """Apply the requested policy before validating/signing the proof frame."""
+    if raw.startswith(CONFINED_PREFIX):
+        apply_linux_broker_confinement()
+    return proof_for_frame(raw)
+
+
 def main() -> int:
     """Read one bounded message and emit one privacy-preserving result."""
     try:
         if len(sys.argv) != 1:
             raise ValueError("Unexpected arguments.")
         raw = sys.stdin.buffer.read(MAX_REQUEST + 1)
-        if raw.startswith(PREFIX):
+        if raw.startswith((PREFIX, CONFINED_PREFIX)):
             # This mode neither receives a workspace path nor opens it.
-            proof = proof_for_frame(raw)
+            proof = inspect_broker_frame(raw)
             sys.stdout.buffer.write(proof)
             sys.stdout.buffer.flush()
             return 0
