@@ -504,3 +504,21 @@ The owner explicitly approved the INKVELD slogan, recorded in the
 architecture document. Next review: Command Centre (expected execution
 disabled, read-only evidence, refresh and missing-ledger status), then
 Linux Build02. Existing application code and data remain untouched.
+
+
+### Live Command Centre review — Windows Alpha #116 (8 December 2026)
+
+Reviewer screenshot shows Execution Disabled, Access Read only, Scope
+Diagnostic evidence, and Mission Ledger reporting that no host ledger
+has been created. Refresh control is visible; its interaction was not
+explicitly reported or captured. No execution controls, document contents,
+paths, identifiers or keys are visible. This confirms the expected Alpha
+presentation, not independent runtime security or ledger execution proof.
+Workshop and Command Centre remain intentionally non-executing.
+Owner clarified that slogan emojis were illustrative; the official slogan
+is Simplicity for everyone, and accompanying capability symbols must reflect
+real available functions. Architecture updated accordingly.
+
+Next: verify Linux Build02 archive integrity and launch in a compatible
+Linux environment, preserve Build01 and existing backup/test workspace,
+then exercise essential cross-platform checks. No source changes.
