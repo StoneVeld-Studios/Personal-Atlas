@@ -260,3 +260,80 @@ without overwriting existing backups. Check both saved content and the
 recovered draft; do not use real documents or deliberately crash the app.
 Record results before modifying the editor. Linux Build02 and remaining
 organization/navigation and Command Centre review gates are still open.
+
+
+### Live document-protection follow-up — Windows Alpha #116 (7 December 2026)
+
+Reviewer screenshots show four retained saved revisions of the disposable
+editor page, older content restored as a newer revision, unsaved text
+marked draft protected before closing, and the draft recovered following
+a normal application restart. The recovered page was subsequently saved.
+The application reported a verified database backup in its app-private
+backup directory. This confirms the exercised native Windows workflow;
+independent opening/restoration of that particular backup, abrupt process
+termination, power-loss tolerance and Linux Build02 remain unverified.
+The open-page rail changed from seven entries before restart to one
+after recovery: the page data was not reported lost. Architecture already
+describes the rail as session-only.
+
+#### Trust-first working-state preservation (product acceptance principle)
+
+The reviewer requires preserving writing and settings on normal close even
+without manual Save. Save commits a document revision; recovery is separate.
+Treat durable recovery and explicit failure reporting as a first-class
+acceptance gate, not a marketing guarantee of survival under every failure.
+
+Current implementation has one independent recovery slot, serialized
+generation-checked checkpoints and a 300 ms debounce; beforeunload warns
+while a dirty draft is not confirmed. This normal restart test exercised
+an acknowledged checkpoint, not immediate close after the final keystroke.
+Require a reviewed native close coordination/flush handshake and latest
+generation acknowledgement before normal close; on failure keep the
+window usable and provide retry or explicit safe exit options. Never
+claim protection until the exact latest state is durable. Avoid unbounded
+write frequency, stale acknowledgements, silent rollback or overlapping
+writes. Power/OS/disk failure can still lose uncommitted data; document
+limits and test on disposable data. Preserve atomic saved revisions and
+existing database guards, not a second document engine.
+
+Plan separate bounded session metadata (open saved page IDs, active page,
+mode, selection/caret and scroll position, Focus and relevant navigation
+state) validated against existing pages, with draft recovery taking
+precedence. Persist settings with observable failure handling (current
+localStorage persistence catches failure without notifying the user).
+Retain only necessary local metadata; do not acquire identities, tokens,
+telemetry or additional file privileges. Review persistence/migration,
+backup coverage, stale page IDs, privacy and failure tests before enabling
+multi-draft operation. Do not weaken the existing single-draft switch
+guard until independently safe multi-document recovery is implemented.
+
+#### New editor finding — writing viewport jumps
+
+Reviewer reports that the editor shifts up/down by about one line when
+typing pauses, causing visual discomfort during longer writing. Prioritize
+a stable viewport and caret in the next refinement build. Source inspection
+suggests a plausible cause: the recovery status transitions from the longer
+"securing draft" message to "draft protected" after the 300 ms checkpoint,
+while the flex-wrapped metrics/footer can change height and the editor
+consumes the remaining space. This is a hypothesis, not a reproduced
+root cause. Instrument footer height, editor clientHeight, scrollTop and
+caret position across idle/edit/checkpoint/acknowledgement transitions
+in native Windows and Linux. Stabilize status geometry (including narrow
+and enlarged-text layouts) without suppressing errors, recovery feedback,
+or normal scrolling; distinguish old notices from current protection.
+Test near document end, line-wrap boundaries, Focus, long notices,
+repeated edits and resize, verifying the viewing position remains stable.
+
+#### Next live review — discovery and organization
+
+With the Windows editor and normal recovery checkpoints exercised, test
+existing discovery and navigation before further application development.
+Use saved disposable notes, create a region, assign two notebooks, check
+region filtering and global search for a note outside the selected region,
+and confirm that renaming a Jump destination or moving it between notebooks
+does not break the stable link. Inspect one same-notebook local arc and
+a cross-notebook Wormhole, follow a backlink, and verify pause/reduced
+motion. Check Connections and return to the document without unexpected
+edits. Workshop/Command Centre boundaries and Linux Build02 remain
+subsequent review steps. The current build folders and backups remain
+untouched. No new source code or storage changes in this review.
