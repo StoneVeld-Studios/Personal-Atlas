@@ -1,3 +1,4 @@
+import { AtlasIcon } from "./AtlasIcon";
 import { useEffect, useState, type Ref } from "react";
 import { outcomeLabels, readMissionLedger, type LedgerView } from "./missionLedger";
 
@@ -41,7 +42,7 @@ export function CommandCentreView({ headingRef, view, onRefresh }: {
     <section className="mission-ledger" aria-labelledby="mission-ledger-heading" aria-busy={view.kind === "loading"}>
       <div className="mission-ledger-heading">
         <div><p className="eyebrow">LOCAL / RECEIPTS</p><h2 id="mission-ledger-heading">Mission Ledger</h2></div>
-        <button type="button" disabled={view.kind === "loading"} onClick={onRefresh}>Refresh</button>
+        <button type="button" disabled={view.kind === "loading"} onClick={onRefresh}><AtlasIcon name="refresh"/>Refresh</button>
       </div>
       <p role="status" className={view.kind === "unavailable" ? "editor-error" : "muted"}>{status}</p>
       {snapshot?.available && snapshot.entries.length > 0 && <>
