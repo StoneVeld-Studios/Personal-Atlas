@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from .broker_protocol import CONFINED_PREFIX, PREFIX, proof_for_frame
+from .broker_protocol import CONFINED_PREFIX, PREFIX, WINDOWS_PREFIX, proof_for_frame
 from .directory_access import DirectoryIdentity, probe_directory
 from .linux_confinement import apply_linux_broker_confinement, apply_linux_confinement
 
@@ -49,6 +49,8 @@ def inspect_broker_frame(raw: bytes) -> bytes:
     """Apply the requested policy before validating/signing the proof frame."""
     if raw.startswith(CONFINED_PREFIX):
         apply_linux_broker_confinement()
+    if raw.startswith(WINDOWS_PREFIX) and sys.platform != "win32":
+        raise ValueError("Windows proof mode requires Windows.")
     return proof_for_frame(raw)
 
 
@@ -58,7 +60,7 @@ def main() -> int:
         if len(sys.argv) != 1:
             raise ValueError("Unexpected arguments.")
         raw = sys.stdin.buffer.read(MAX_REQUEST + 1)
-        if raw.startswith((PREFIX, CONFINED_PREFIX)):
+        if raw.startswith((PREFIX, CONFINED_PREFIX, WINDOWS_PREFIX)):
             # This mode neither receives a workspace path nor opens it.
             proof = inspect_broker_frame(raw)
             sys.stdout.buffer.write(proof)

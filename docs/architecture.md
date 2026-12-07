@@ -1051,3 +1051,46 @@ References:
 - https://www.kernel.org/doc/html/latest/userspace-api/no_new_privs.html
 - https://www.kernel.org/doc/html/next/userspace-api/seccomp_filter.html
 - https://github.com/seccomp/libseccomp/blob/main/include/seccomp.h.in
+
+### Consolidation Mission 001I-J — Windows AppContainer broker diagnostic
+
+- Combine the existing protected embedded-runtime verifier, creation-time
+  image-load mitigations, one-process Job Object and fresh zero-capability
+  AppContainer. A single native suspended launcher shares the existing
+  Windows diagnostics' checks and cleanup. Refuse before sending any
+  session key unless the OS reports the expected image path, job,
+  mitigations, AppContainer SID and zero capabilities.
+- The v3 proof is domain-separated from the diagnostic v1 and Linux v2
+  frames. It travels through exactly two explicitly inherited anonymous
+  pipe handles; parent endpoints are non-inheritable, and stdout/stderr
+  share the bounded proof channel. Close unused endpoints before resume.
+  The fixed request fits the pipe buffer; the host polls cancellation,
+  revocation and the remaining five-second broker lifetime, requires a
+  normal exit and exactly 32 response bytes, then compares the proof.
+  No fallback or metadata access on a native/protocol failure.
+- The host verifies the signed fixture before allocating the short-lived
+  broker; the broker lifetime covers profile/process setup and proof
+  exchange. Only the trusted parent probes workspace directory metadata
+  after the worker and profile are closed. No workspace path, handle or
+  document content is sent. The key is not placed in argv, environment,
+  preferences, or persistent storage.
+- CI grants read/execute to ALL APPLICATION PACKAGES on the disposable
+  public signed runtime fixture only. No user or workspace ACL changes.
+  This is ordinary AppContainer (not LPAC); it can read other shared
+  OS resources and access its own container storage. It is not equivalent
+  to Linux's deny-all path-free filesystem policy. The child proof is
+  not independent attestation of its runtime/token; the parent checks
+  native policy before resume. The signed fixture is still a superseded
+  compatibility release, not a production distribution.
+- Native CI tests a genuine packaged worker, invalid manifest signature,
+  injected token refusal before key generation, wrong proof before
+  metadata I/O, and prelaunch cancellation. Existing native sandbox
+  tests separately exercise private file and loopback access denial.
+  No production worker launch or renderer integration enabled. Durable
+  receipt-ledger replay binding, ordinary non-elevated host integration,
+  production trust-anchor delivery and install policy remain pending.
+
+References:
+- https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer
+- https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute
+- https://learn.microsoft.com/en-us/windows/win32/procthread/creating-a-child-process-with-redirected-input-and-output

@@ -20,7 +20,9 @@ from atlas_core.runtime_manifest import (
     verify_windows_loader_candidate,
 )
 from atlas_core.windows_host_token import _bind, _require
-from atlas_core.windows_native_launcher import run_embedded_diagnostic
+from atlas_core.health_mission import Outcome, WorkerAbort
+from atlas_core.windows_native_launcher import run_embedded_broker_diagnostic, run_embedded_diagnostic
+from atlas_core.workspace_authority import WorkspaceAuthority
 
 # Fixed diagnostic program, not a general runtime command or worker dispatch.
 _PROBE = """
@@ -101,6 +103,49 @@ class EmbeddedRuntimeTests(unittest.TestCase):
         self.assertEqual(verify_windows_loader_candidate(root, **args).release, 12)
         with self.assertRaises(ManifestError):
             verify_protected_runtime(root, **args)
+
+    def test_appcontainer_authenticated_broker(self) -> None:
+        root = Path(os.environ["ATLAS_WINDOWS_EMBED_ROOT"]).resolve(strict=True)
+        key = Ed25519PrivateKey.generate()
+        manifest = build_manifest(root, interpreter="runtime/python.exe", release=12)
+        args = {"manifest": manifest, "signature": key.sign(signing_message(manifest)),
+                "trusted_public_key": key.public_key().public_bytes_raw(),
+                "expected_release": 12}
+        with tempfile.TemporaryDirectory(prefix="atlas-broker-private-") as directory:
+            workspace = Path(directory).resolve()
+            note = workspace / "private.md"
+            note.write_text("synthetic private content", encoding="utf-8")
+            authority = WorkspaceAuthority()
+            proposal = authority.select(workspace)
+            options = {"authority": authority, "proposal": proposal, "cancelled": lambda: False}
+            with patch("atlas_core.windows_native_launcher._AppContainerLauncher") as native:
+                with self.assertRaises(ManifestError):
+                    run_embedded_broker_diagnostic(root, **(args | {"signature": bytes(64)}), **options)
+                native.assert_not_called()
+            # Refuse a failed token check before minting/transmitting any key.
+            with patch("atlas_core.windows_native_launcher._AppContainerLauncher.verify",
+                       side_effect=OSError("injected token refusal")), \
+                    patch("atlas_core.windows_native_launcher.secrets.token_bytes") as mint, \
+                    patch("atlas_core.workspace_broker.probe_directory") as probe:
+                with self.assertRaisesRegex(OSError, "injected token refusal"):
+                    run_embedded_broker_diagnostic(root, **args, **options)
+                mint.assert_not_called()
+                probe.assert_not_called()
+            with patch("atlas_core.windows_native_launcher.proof_for_frame", return_value=bytes(32)), \
+                    patch("atlas_core.workspace_broker.probe_directory") as probe:
+                with self.assertRaisesRegex(OSError, "Worker proof rejected"):
+                    run_embedded_broker_diagnostic(root, **args, **options)
+                probe.assert_not_called()
+            result = run_embedded_broker_diagnostic(root, **args, **options)
+            self.assertTrue(result.readable_directory)
+            self.assertEqual(result.platform, "windows")
+            self.assertEqual(note.read_text(encoding="utf-8"), "synthetic private content")
+            with patch("atlas_core.windows_native_launcher._suspended") as launch:
+                with self.assertRaises(WorkerAbort) as failure:
+                    run_embedded_broker_diagnostic(root, **args, **(options | {"cancelled": lambda: True}))
+                self.assertEqual(failure.exception.outcome, Outcome.CANCELLED)
+                launch.assert_not_called()
+        self.assertEqual(verify_windows_loader_candidate(root, **args).release, 12)
 
     def test_signed_embedded_runtime_and_observed_dependencies(self) -> None:
         root = Path(os.environ["ATLAS_WINDOWS_EMBED_ROOT"]).resolve(strict=True)

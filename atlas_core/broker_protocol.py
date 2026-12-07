@@ -11,16 +11,18 @@ from uuid import UUID
 
 PREFIX = b"atlas-broker-v1\0"
 CONFINED_PREFIX = b"atlas-broker-v2\0"
+WINDOWS_PREFIX = b"atlas-broker-v3\0"
 KEY_BYTES = 32
 REQUEST_LIMIT = 256
 MAX_FRAME = len(PREFIX) + KEY_BYTES + REQUEST_LIMIT
 _PROOF_DOMAINS = {PREFIX: b"atlas-worker-proof-v1\0",
-                  CONFINED_PREFIX: b"atlas-worker-proof-v2\0"}
+                  CONFINED_PREFIX: b"atlas-worker-proof-v2\0",
+                  WINDOWS_PREFIX: b"atlas-worker-proof-v3\0"}
 
 
 def proof_for_frame(frame: bytes) -> bytes:
     """Parse the bounded canonical frame and return only its HMAC-SHA256 proof."""
-    if (type(frame) is not bytes or not frame.startswith((PREFIX, CONFINED_PREFIX))
+    if (type(frame) is not bytes or not frame.startswith(tuple(_PROOF_DOMAINS))
             or not len(PREFIX) + KEY_BYTES < len(frame) <= MAX_FRAME):
         raise ValueError("Invalid broker frame.")
     offset = len(PREFIX) + KEY_BYTES

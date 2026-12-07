@@ -109,7 +109,7 @@ jobs:
             python -m zipfile -l $archive
             if ($LASTEXITCODE -ne 0) { throw 'Archive inventory failed' }
             New-Item -ItemType Directory -Path $fixture | Out-Null
-            & icacls.exe $fixture /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX'
+            & icacls.exe $fixture /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' '*S-1-15-2-1:(OI)(CI)RX'
             if ($LASTEXITCODE -ne 0) { throw 'Fixture ACL setup failed' }
             python -m scripts.prepare_windows_embed_fixture $archive $fixture
             if ($LASTEXITCODE -ne 0) { throw 'Embedded fixture extraction failed' }

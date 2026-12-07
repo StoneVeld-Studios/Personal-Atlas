@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from atlas_core.broker_protocol import CONFINED_PREFIX, KEY_BYTES, PREFIX, MAX_FRAME, proof_for_frame
+from atlas_core.broker_protocol import CONFINED_PREFIX, KEY_BYTES, PREFIX, WINDOWS_PREFIX, MAX_FRAME, proof_for_frame
 from atlas_core.health_mission import Outcome, WorkerAbort
 from atlas_core.registry import host_platform
 from atlas_core.worker_package import build_archive, supervised_broker_probe
@@ -31,6 +31,8 @@ class BrokerProtocolTests(unittest.TestCase):
         self.assertNotEqual(proof_for_frame(frame), proof_for_frame(PREFIX + bytes(KEY_BYTES) + request))
         self.assertNotEqual(proof_for_frame(frame),
                             proof_for_frame(CONFINED_PREFIX + key + request))
+        self.assertNotEqual(proof_for_frame(CONFINED_PREFIX + key + request),
+                            proof_for_frame(WINDOWS_PREFIX + key + request))
         for invalid in (
             frame + b" ", frame.replace(b'"version":1', b'"version":true'),
             frame.replace(b'"version":1', b'"version":1,"version":1'),
