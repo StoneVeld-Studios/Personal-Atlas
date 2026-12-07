@@ -25,6 +25,10 @@ included. Use test writing only.
 1. Enter a test nickname in the Gateway; change preferences; restart.
 2. Create two disposable pages; edit, save and reopen them.
 3. Inspect Markdown preview, text formatting, and writing/reading layout.
+   Use a long test page in Write, Visual (with and without a selected block)
+   and Preview. Resize the window and try 80%, 100%, 125%, 150% and 200%
+   workspace text sizes. Word count and save status must remain below the
+   writing surface, including while scrolling and using Focus mode.
 4. Organize pages in notebooks and regions; inspect Horizon and Connections.
 5. Edit a saved page twice, inspect revisions, recover an unsaved test draft
    after a normal restart, and try backup and Markdown export.

@@ -185,7 +185,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   }
   .document-content { display: flex; margin-top: .55rem; }
   .editor-actions { margin-left: 0; }
-  .document-content textarea, .document-content .markdown-preview {
+  .document-content > textarea, .document-content > .markdown-preview {
     flex: none; height: clamp(230px, 48vh, 480px);
   }
 }
@@ -267,8 +267,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   display: block;
 }
 :root[data-text-size="150"] .document-content, :root[data-text-size="200"] .document-content { margin-top: .55rem; }
-:root[data-text-size="150"] .document-content textarea, :root[data-text-size="200"] .document-content textarea,
-:root[data-text-size="150"] .document-content .markdown-preview, :root[data-text-size="200"] .document-content .markdown-preview {
+:root[data-text-size="150"] .document-content > textarea, :root[data-text-size="200"] .document-content > textarea,
+:root[data-text-size="150"] .document-content > .markdown-preview, :root[data-text-size="200"] .document-content > .markdown-preview {
   flex: none; height: 40vh;
 }
 
@@ -544,7 +544,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 :root[data-line-spacing="Compact"] .document-content textarea, :root[data-line-spacing="Compact"] .markdown-preview { line-height: 1.25; }
 :root[data-line-spacing="Comfortable"] .document-content textarea, :root[data-line-spacing="Comfortable"] .markdown-preview { line-height: 1.6; }
 :root[data-line-spacing="Spacious"] .document-content textarea, :root[data-line-spacing="Spacious"] .markdown-preview { line-height: 2; }
-:root[data-page-width="Reading"] .document-content textarea, :root[data-page-width="Reading"] .markdown-preview { max-width: 75ch; align-self: center; width: 100%; }
+:root[data-page-width="Reading"] .document-content > textarea, :root[data-page-width="Reading"] .document-content > .markdown-preview { max-width: 75ch; align-self: center; width: 100%; }
 :root[data-reduced-motion="true"] *, :root[data-reduced-motion="true"] *::before, :root[data-reduced-motion="true"] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 :root[data-large-controls="true"] button, :root[data-large-controls="true"] input, :root[data-large-controls="true"] select { min-height: 44px; }
 .workspace.focus-mode { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
@@ -652,14 +652,15 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 }
 :root[data-text-size="150"] .sidebar-page-host, :root[data-text-size="200"] .sidebar-page-host { flex: 1 0 100%; }
 
-.visual-writing { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; min-width: 0; gap: .4rem; }
+/* The writing surface must reserve space before the status footer. */
+.visual-writing { display: flex; flex: 1 1 0; flex-direction: column; min-height: 12rem; min-width: 0; gap: .4rem; }
 .visual-controls, .visual-format { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .visual-controls label { flex: 1 1 14rem; min-width: 0; display: flex; align-items: center; gap: .4rem; }
 .visual-controls select { min-width: 0; flex: 1; max-width: 100%; }
 .visual-controls button, .visual-format button { padding: .35rem .55rem; }
-.visual-columns { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 auto; min-height: 0; gap: .5rem; }
+.visual-columns { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); flex: 1 1 0; min-height: 0; gap: .5rem; }
 .visual-columns.editing { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
-.visual-render { min-width: 0; min-height: 12rem; max-width: none !important; }
+.visual-render { min-width: 0; min-height: 0; max-width: none !important; }
 .visual-block-editor { display: flex; flex-direction: column; gap: .4rem; min-height: 0; min-width: 0; overflow: auto; border: 1px solid var(--border); padding: .65rem; border-radius: .35rem; }
 .visual-block-editor textarea { min-height: 8rem; flex: 1 1 10rem; width: 100%; }
 .markdown-preview table, .print-sheet table { border-collapse: collapse; max-width: 100%; margin: .9rem 0; }
@@ -671,7 +672,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 @media (max-width: 900px) {
   .visual-columns.editing { display: flex; flex-direction: column; overflow: auto; }
   .visual-block-editor { flex: 0 0 auto; }
-  .visual-render { flex: 0 0 auto; }
+  .visual-render { flex: 1 0 12rem; min-height: 12rem; }
 }
 @media print {
   @page { margin: 18mm; }
@@ -722,6 +723,9 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .page-find button { padding: .3rem .55rem; font-size: .85rem; }
 .page-find input { padding: .35rem .45rem; width: 9.5rem; }
 .page-find small { flex: 1 1 8rem; font-size: .78rem; }
+/* Chrome and status occupy natural height; short windows scroll the outer panel. */
+.document-content > :is(.document-identity, .editor-mode, .page-find, .page-metrics, .editor-status) { flex-shrink: 0; }
+.document-toolbar, .discard-confirmation { flex-shrink: 0; }
 .page-metrics { gap: .4rem .65rem; min-height: 1.8rem; }
 .page-save-status { margin-left: auto; }
 .page-notice { max-width: 100%; overflow-wrap: anywhere; }
@@ -737,11 +741,11 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 }
 @media (max-width: 760px), (max-height: 600px) {
   .document-content > textarea, .document-content > .markdown-preview { flex: none; height: clamp(230px, 52vh, 520px); }
-  .visual-writing { min-height: 52vh; }
+  .visual-writing { flex: none; height: clamp(230px, 52vh, 520px); }
 }
 :root[data-text-size="150"] .document-content > textarea, :root[data-text-size="200"] .document-content > textarea,
 :root[data-text-size="150"] .document-content > .markdown-preview, :root[data-text-size="200"] .document-content > .markdown-preview { flex: none; height: 52vh; }
-:root[data-text-size="150"] .visual-writing, :root[data-text-size="200"] .visual-writing { min-height: 52vh; }
+:root[data-text-size="150"] .visual-writing, :root[data-text-size="200"] .visual-writing { flex: none; height: 52vh; }
 :root[data-large-controls="true"] .editor-mode .writing-tools button, :root[data-large-controls="true"] .format-categories button { min-height: 44px; }
 .format-feedback { font-size: .85rem; margin: .2rem 0 .45rem; color: var(--text); }
 
