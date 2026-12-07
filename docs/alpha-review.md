@@ -543,3 +543,41 @@ This is successful Arch/WSLg launch evidence, not bare-metal Linux or
 all-distribution acceptance. Next check settings persistence, document
 round trip and protected draft reopen, Universe/Connections and layout
 responsiveness; preserve the existing Linux test workspace and backup.
+
+
+### Linux editor review — selection/input blocker (8 December 2026)
+
+Arch/WSLg reviewer entered Advanced workspace, found no saved pages in
+the current Alpha store, created a disposable new draft, exercised Write,
+Visual and Preview, inserted the default Markdown table using Format /
+Insert, and moved a Visual paragraph block (UI reports block moved).
+No saved-page round trip or undo/redo completion claimed. Screenshots show
+the new draft was protected, with 84 words at the latest checkpoint.
+Reviewer then selected a multi-line paragraph in Write and reported Format
+would not open and afterwards other interactions were stuck in selection.
+This blocks the remainder of Linux interactive review; no data-loss
+conclusion yet. Earlier Format menu/table insertion worked in this session.
+Existing Mesa/EGL diagnostics remain separate pending evidence.
+
+Prioritize native Linux/WebKit selection and focus investigation for
+Build03. Current Format trigger prevents default mousedown to preserve
+textarea selection, then relies on click to capture the selection and open
+the menu. Existing source-selection logic already accounts for GTK/WebKit
+focus differences. Possible event delivery/focus/selection interaction,
+not a proven cause. Reproduce with mouse and keyboard selections, single
+word vs wrapped paragraph, after Visual block movement vs fresh Write,
+and keyboard activation of Format. Instrument bounded event metadata only
+(pointer/mouse up/down, click, selectionchange, focus/blur, Escape,
+render transitions), never document text. Distinguish application event
+failure, stuck pointer capture and WebView/WSLg freeze. Test a normal
+close/reopen of acknowledged protected draft; no force-kill, discard or
+GPU permission changes in this live review. Preserve all existing
+formatting and selection behaviors on Windows; no speculative patch yet.
+
+Reviewer additionally suggests making insertion tools discoverable alongside
+Heading: consider a compact top-level Insert dropdown for headings H1–H6,
+tables, links, symbols and other existing insertion commands, retaining
+the existing Format / Insert pathways or shared command IDs. Future
+table builder can accept header labels, rows and columns with validated
+Markdown output rather than forcing manual editing of fixed placeholders.
+This is a design refinement proposal, not a removal of current controls.
