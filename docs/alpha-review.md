@@ -138,3 +138,125 @@ work. No script execution is authorized by this review: respect the
 native/worker trust and deployment gates in architecture.md. Proposed
 enhancements are backlog candidates, not implemented or approved release
 features.
+
+
+### Live editor follow-up — same Windows Alpha #116 (7 December 2026)
+
+The reviewer reports all eight steps of the disposable editor sequence
+passed, including saving, Visual selection, duplication, movement, undo
+and redo, switching Write/Visual/Preview and Focus/scrolling. Screenshots
+show the selected paragraph changing position, duplicated content and
+word counts 58 -> 70 -> 58 -> 70, and a readable Focus-mode table and
+checklist. Import, export, and save-to-file were previously exercised
+successfully per reviewer; do not conflate this with a complete new
+backup/restore or unsaved-draft restart test. Native spelling suggestions
+are visible in the Windows editing context menu and explicitly welcomed.
+Linux equivalence remains unverified. The seven open-page entries reinforce
+the navigation usability finding. A stale success notice ("Saved locally")
+can coexist with the authoritative unsaved/draft-protected indication;
+review status wording without weakening the draft guard.
+
+#### Approved direction and requested editor refinements
+
+- Preserve the current Paragraph settings, Visual block operations and
+  native spellcheck suggestions. Extend rather than remove working
+  capabilities. Keep dropdown controls usable across text sizes and
+  window sizes; use a bounded single scrolling content area and responsive
+  layout rather than cramping controls.
+- Relocate Undo/Redo from Format > History to the top editor toolbar,
+  with accessible labels, shortcuts and enabled states. Preserve saved
+  revision history separately in Tools. Keep the controls reachable in
+  Focus mode. Reuse existing document history and draft checkpoints.
+- Add an opt-in Write-mode selection-movement shortcut profile:
+  Shift+arrows still selects normally; Ctrl+Shift+left/right/up/down
+  moves only the selected text, never duplicates it, and retains the
+  selection. This conflicts with conventional selection shortcuts, so
+  keep standard behavior as default, provide conflict detection and a
+  configurable alternative. Design horizontal word-boundary and vertical
+  logical-line semantics before implementation; no-op safely at boundaries
+  or when the requested move cannot be represented. Preserve Unicode
+  grapheme clusters, newline conventions, direction, spaces and document
+  syntax where possible; explicitly reject unsafe structured moves rather
+  than silently corrupting markup. Each move is one undoable edit; no
+  operations during composition, without selection, outside Write, or
+  on a read-only/busy page. Add tests for multiline/reversed selections,
+  Unicode, boundaries, undo/redo and dirty recovery.
+- Context menus: retain system spelling suggestions, native cut/copy/paste
+  and standard keyboard access; investigate host-specific augmentation on
+  Windows WebView2 and Linux WebKitGTK. Add only context-relevant commands
+  (format, move selection, Jump link, read aloud, inspect/attach as supported);
+  no generic shell or external navigation. If native augmentation cannot
+  safely preserve spellcheck, use a separate app-owned command menu instead.
+- Gateway shortcut reference: grow into a searchable, conflict-checked
+  command catalogue. Shared command IDs and core bindings; optional
+  per-workspace/persona presets for general writing, study, technical/code,
+  creative/story and lyrics, with reset and accessibility support. Presets
+  select presentation, not permissions, identity collection or separate
+  editor engines. Keep common actions consistent and expose contextual
+  commands without crowding the toolbar.
+
+#### Future design proposal — document types and local assets
+
+One local-first document and revision model, with a small explicit type
+registry and presentation adapters. Start with Markdown/plain text;
+document/story/company/study/lyrics are templates or working profiles
+before any separate data format. Keep line breaks for poetry/lyrics.
+Add code as text with language-aware presentation (no executing code),
+then PNG/JPEG/WebP images as managed attachments with an inline view and
+alt text. Later consider PDF read-only reference, structured tables/CSV,
+audio clips (WAV/MP3 subject to OS codec tests), other formats and optional
+drawing/diagrams. Office import/export is a separate compatibility gate;
+do not promise lossless round trips or enable macros.
+
+Introduce a native-picker-only managed attachment store: explicitly
+import/copy files, immutable opaque IDs and content hashes, validated
+format/signature and bounded size/dimensions, private storage, no broadly
+scoped path or network API, no remote images or active content. Reject
+unsupported/unsafe files, avoid arbitrary path traversal and symlink
+escape; sanitize names and isolate decoder failures. Link references from
+the existing document model; moving or renaming pages retains IDs.
+Backups/export packages must include referenced assets and manifest,
+with integrity verification and safe import; history and references
+prevent premature garbage collection. Keep attachment, linked reference
+and generated artifact distinct; generated artifacts are explicitly
+accepted local outputs with provenance, not automatically executed.
+Review quotas, deduplication and recovery before shipping. No changes
+to storage/native permissions during this review.
+
+#### Audio and lyrics — feasibility, not implementation approval
+
+- Read selected text or the page aloud via explicitly chosen verified
+  local OS voice, with start/pause/stop, rate/language and a no-voice
+  fallback. Web Speech exposes localService but availability differs by
+  webview/OS; prove offline/no network on both, never silently select a
+  remote voice. Spoken lyrics help with rhythm and proofreading but are
+  not a sung melody.
+- Attach/play existing audio as a later managed asset type. Recording
+  voice memos or dictation requires explicit microphone permission, visible
+  recording indicators and deliberate save, local-only by default.
+- Actual sung lyrics need a melody/pitch, timing/tempo, syllable mapping
+  and suitable licensed voicebank/backend. OpenUtau demonstrates an
+  independent singing-synthesis workflow; explore optional offline
+  interchange (lyrics + MIDI/notes to a user-controlled tool, rendered
+  audio imported back) in the Lab before considering any embedded engine.
+  Do not ship unlicensed voices, auto-generate songs, assume language
+  support, or require GPU/model downloads in the core application.
+  Paid/cloud synthesis is optional future explicit consent, not part
+  of the core, and must never transmit private writing by default.
+- References: https://learn.microsoft.com/en-us/microsoft-edge/webview2/how-to/context-menus
+  ; https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService
+  ; https://v2.tauri.app/security/asset-protocol/
+  ; https://openutau.com/Getting-Started/
+  ; https://openutau.com/Voicebank-development/
+
+#### Next live review checkpoint
+
+Proceed with document safety on the same Windows Build02: save the
+disposable editor page, make a second revision, observe revision history,
+stage an earlier revision as a draft and save as a new revision, then
+exercise a separate unsaved test draft across a normal close/relaunch
+(after the protected status is confirmed). Create a verified backup
+without overwriting existing backups. Check both saved content and the
+recovered draft; do not use real documents or deliberately crash the app.
+Record results before modifying the editor. Linux Build02 and remaining
+organization/navigation and Command Centre review gates are still open.
