@@ -456,3 +456,51 @@ a derived/rebuildable SQLite full-text index; no new engine or schema
 change during this review. Validate current global Find first using a
 word found only in a saved body, open the result and compare its title
 and excerpt. Then Workshop and Command Centre review, followed by Linux.
+
+
+### Live Discovery and Workshop review — Windows Alpha #116 (8 December 2026)
+
+Global Find successfully matched a word in a saved document body, showed
+one result with a highlighted excerpt, and opened the correct page.
+Screenshot confirms the Connections catalogue title filter also works.
+The excerpt exposes raw Markdown/HTML span formatting around the match:
+prefer safe, readable plain-text excerpts by default, preserving the
+underlying source and correct match offsets. Keep an explicit source-text
+option for technical users if useful. No unsafe HTML rendering.
+Workshop shows the expected foundation preview with integration pending,
+not a functional tool runner. No worker execution was attempted.
+
+#### Workshop direction — recall and proposed presentation
+
+The original architecture's catalogue comprises Workspace Health Check,
+Dependency Inspector, Document Statistics, Heading Inspector, Reference
+Validator, Whitespace Formatter, Heading Normaliser, Table of Contents
+Generator, Document Snapshot and Document Restore. Workshop presents
+trusted capabilities to the user; Command Centre reports mission receipts
+and status as a distinct surface. The current Alpha offers no worker
+execution. Retain the architecture's existing security/admission gates;
+do not infer production readiness from isolated worker diagnostics.
+
+Proposed UI: searchable compact tool catalogue, favourites/recent tools
+where useful, categories for writing/study, creative work, technical
+work, organization and protection, with optional working-profile filters
+rather than separate engines. Show the selected tool's purpose, inputs,
+scope, expected effect and permissions in an inspector; distinguish
+available built-in tools from planned and locked worker-backed tools.
+Start with read-only document statistics, heading/structure and reference
+inspection and reuse existing editor/storage functions where appropriate.
+Formatting and generation are explicit preview/diff then apply to a
+protected draft, undoable; backup/restore must retain prior work and
+use existing verified storage pathways. No arbitrary script imports,
+shell, unrestricted filesystem, network transmission, or automatic
+execution. New audio/image/asset tools remain later roadmap work.
+The eventual worker workflow remains inspect, propose, preview, explicit
+apply and undo; require native authorization, isolation, signed runtime
+admission, bounded operation, cancellation and durable receipts before
+exposing worker controls. Do not ship nonfunctional Run buttons.
+This is a presentation proposal, not approval to implement worker access.
+
+The owner explicitly approved the INKVELD slogan, recorded in the
+architecture document. Next review: Command Centre (expected execution
+disabled, read-only evidence, refresh and missing-ledger status), then
+Linux Build02. Existing application code and data remain untouched.
