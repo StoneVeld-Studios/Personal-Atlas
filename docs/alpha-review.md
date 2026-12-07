@@ -337,3 +337,62 @@ motion. Check Connections and return to the document without unexpected
 edits. Workshop/Command Centre boundaries and Linux Build02 remain
 subsequent review steps. The current build folders and backups remain
 untouched. No new source code or storage changes in this review.
+
+
+### Live Universe and region review — Windows Alpha #116 (8 December 2026)
+
+Reviewer created a region, assigned two existing notebooks to it and left
+the third notebook and loose page outside it. All-regions overview shows
+the two grouped worlds, the unassigned world and loose comet; the selected
+region in Explore correctly contains only its two member worlds. Existing
+saved cross-notebook Wormhole remains visible from the unassigned source
+to its destination inside the new region when viewing All regions.
+Free-camera movement in Explore was exercised. Global search outside the
+filter, local arc, Pause motion, return backlink and stable page rename/move
+remain unverified in this live checkpoint.
+
+#### Region lifecycle and Navigator refinement
+
+- Reviewer accidentally misspelled a region and could not rename it;
+  RegionCreator/RegionAssignment only expose creation and assignment.
+  Add explicit region rename using the stable existing ID, validated name
+  and atomic metadata update, preserving memberships, pages, history,
+  links and recovery. Refresh both selectors and scene labels. Do not
+  recreate/delete the region to correct a name. No destructive lifecycle
+  operation requested.
+- Compact the Navigator heading and redundant explanatory text; allow
+  destination list and selected-page actions sufficient space, readable
+  titles and one predictable vertical scroll surface rather than nested
+  competing scrollers. Maintain accessible controls at all supported
+  scaling levels, and preserve map area and notebook management.
+  This extends the earlier right Navigator and left open-page rail findings.
+- Inspect Jump routes is currently offered for every selected moon before
+  saved-link metadata is read. The reviewer mistook that affordance for
+  evidence of a link. Screenshot shows zero resolved outgoing links on
+  the mistaken source; the correct source shows the actual Wormhole.
+  Do not classify this as missing or broken saved-link data.
+  Read bounded selected-page saved facts (not unsaved draft or every
+  document unnecessarily), with loading/error/retry states and stale-result
+  protection; show a count/inspect action for resolved routes, clear
+  no-links status for an empty source, and distinguish unresolved links
+  and off-screen destinations. Incoming backlinks are distinct.
+- The current camera auto-focuses the selected world at zoom 2.05 unless
+  a visible cross-world route warrants overview; adjacent worlds are
+  consequently clipped in focus mode. Explore entry explicitly clears
+  selected world, selected page and jumpSource, explaining why route
+  inspection disappears when switching modes. Decouple selection and
+  route inspection from free camera navigation, keep route source/targets
+  visible when in frame, offer fit/overview and pan/zoom without silently
+  altering selection or region membership. Preserve explicit region
+  isolation, and list destinations outside the current visible sector/
+  region without drawing misleading paths or moving documents.
+  Verify camera changes do not mutate any saved data.
+
+#### Next checkpoint
+
+Connections: choose the existing saved source, verify outgoing route
+and target backlink, traverse in both directions, open the centre page,
+exercise catalogue search/filter and an unlinked page. Finish pending
+local-arc and stable identity tests using disposable pages if needed;
+then Workshop, read-only Command Centre and Linux Build02. Do not
+modify implementation during the live review.
