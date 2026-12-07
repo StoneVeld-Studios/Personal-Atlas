@@ -1,0 +1,22 @@
+{
+  "productName": "Inkveld Alpha",
+  "mainBinaryName": "inkveld-alpha",
+  "identifier": "za.co.stoneveldstudios.inkveld-alpha",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Inkveld Alpha \u2014 Development Review",
+        "width": 1200,
+        "height": 620,
+        "minWidth": 640,
+        "minHeight": 420,
+        "center": true,
+        "resizable": true,
+        "preventOverflow": true,
+        "theme": "Dark",
+        "devtools": false
+      }
+    ]
+  }
+}

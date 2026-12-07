@@ -151,7 +151,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xauth
       - name: Use stable Rust
         run: rustup update stable
       - name: Native compile and document persistence tests
@@ -163,5 +163,25 @@ jobs:
           path: |
             ${{ runner.temp }}/atlas-worker.pyz
             ${{ runner.temp }}/atlas-worker.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Build isolated Inkveld Alpha review candidate
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/consolidation-001-cause-kernel'
+        run: npm run tauri -- build --debug --no-bundle --config src-tauri/tauri.alpha.conf.json
+      - name: Smoke-test Linux Alpha startup and fresh storage
+        if: runner.os == 'Linux' && github.event_name == 'push' && github.ref == 'refs/heads/feature/consolidation-001-cause-kernel'
+        run: |
+          strip --strip-debug src-tauri/target/debug/inkveld-alpha
+          xvfb-run -a python -m scripts.check_alpha_build
+      - name: Smoke-test Windows Alpha startup and fresh storage
+        if: runner.os == 'Windows' && github.event_name == 'push' && github.ref == 'refs/heads/feature/consolidation-001-cause-kernel'
+        run: python -m scripts.check_alpha_build
+      - name: Upload development review candidate (not a release)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/consolidation-001-cause-kernel'
+        uses: actions/upload-artifact@v4
+        with:
+          name: inkveld-alpha-review-${{ matrix.os }}
+          path: ${{ runner.temp }}/inkveld-alpha-review/
           if-no-files-found: error
           retention-days: 7

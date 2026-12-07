@@ -1302,3 +1302,35 @@ References:
 References:
 - https://docs.rs/sha2/0.10.9/sha2/
 - https://doc.rust-lang.org/std/fs/fn.symlink_metadata.html
+
+### Consolidation Mission 001I-P — Isolated Alpha review build
+
+- The Tauri CLI merges a dedicated Alpha configuration into the existing
+  shell. A separate application identifier and binary/window name isolate
+  the native database and default WebView data directories on Windows and
+  Linux. Retain the original CSP, capability allowlist and base application
+  identity; disable the Alpha window's developer tools. There is no
+  automatic data migration or new native command.
+- On pushes to the consolidation branch, once the existing native and
+  frontend checks pass, build an unsigned debug-profile executable with
+  embedded frontend assets and no installer or production host/worker.
+  Use a distinct development review artifact for each operating system.
+  Do not package synthetic fixtures, the worker candidate, user data,
+  private signing material or API credentials. These are CI artifacts,
+  not a release or a claim of signed distribution.
+- The disposable CI smoke check launches the exact candidate, requires
+  the isolated empty schema v5 and recovery slot, rejects a changed
+  legacy directory and stops the test process. Linux uses a temporary
+  XDG environment and Xvfb after removing Linux debug symbols; Windows uses the runner's fresh roaming app
+  data. This verifies native startup/storage, not interactive rendering
+  or portability to every distribution. Stage only the checked executable,
+  a SHA-256 checksum, commit/run provenance and the review checklist.
+- The review is at docs/alpha-review.md. Use disposable test writing
+  only, an ordinary user account and verified repository provenance.
+  Local host/worker execution stays unavailable. Do not interpret the
+  unsigned debug candidate or its checksum as a production signature.
+  Production installation and host protection work remain separate.
+
+References:
+- https://v2.tauri.app/develop/configuration-files/
+- https://v2.tauri.app/reference/config/
