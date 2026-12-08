@@ -719,3 +719,155 @@ Do not infer a common root cause prematurely. Preserve all existing document
 identity, settings, formatting, link semantics and verified storage pathways.
 Defer new capability expansion and execution enablement until the existing
 baseline is dependable. No application code changed in this closing review.
+
+
+## Build03 — unified Windows + Linux delivery register (8 December 2026)
+
+This register reconciles the full Build02 review above. These are shared
+product requirements unless explicitly platform-specific. Review evidence is
+not implementation evidence. Every item starts OPEN; mark it implemented
+only with a commit and verified only with its test evidence. Do not silently
+omit an item or treat a proposal as approved. Preserve Build01/02 artifacts,
+the Alpha application identity, data and backups; use a separate Build03
+artifact directory. Code remains on the existing consolidation path; no
+worker execution/permissions changes.
+
+### A. Blocking stability and trust (first implementation tranche)
+
+- [ ] B03-01 Native input stability: investigate the Write wrapped-selection /
+  Format and Universe comet Jump-route full-input lockups separately first;
+  reproduce in disposable native review sessions, bounded local event/focus/
+  render evidence without text, secrets or telemetry. Test pointer/keyboard,
+  Escape/Tab, native window close, map/inspector route, motion paused/active,
+  both Windows WebView2 and Linux WebKitGTK/WSLg. No graphics permission
+  workaround or speculative common-cause claim.
+- [ ] B03-02 Durable normal close: latest-generation checkpoint acknowledgement,
+  native close coordination, observable retry/failure, no stale protected
+  indicator or weakening of single-draft guard. Test last-keystroke close,
+  pending writes, failures, restart and saved revision integrity.
+- [ ] B03-03 Session restoration: bounded open saved page IDs, active page,
+  mode, caret/selection, scroll, Focus and relevant navigation state;
+  stale IDs validated, recovered draft takes priority; observable settings
+  write failures. Multi-draft operation is gated on independently safe recovery.
+- [ ] B03-04 Stable writing viewport and truthful status: prevent reported
+  pause/checkpoint-induced vertical jump; inspect footer geometry, scroll and
+  caret before fixing. Keep current unsaved/protected state authoritative,
+  distinguish stale Saved locally notices; maintain footer below editor and
+  usable Focus/scroll at narrow windows and enlarged text.
+
+### B. Shared editor and usability refinements (Build03 delivery targets)
+
+- [ ] B03-05 All existing text/paragraph/appearance and insertion commands:
+  preserve current settings; correct mixed same-style Bold/Italic/Strike,
+  extend safe supported multi-block Underline/Highlight/colour/size/alignment;
+  precise feedback for unsupported syntax, accessible colour contrast/reset,
+  safe markdown, Unicode, links/tables/lists/code boundaries, selection and
+  viewport preservation, reversible undo/redo, Write/Visual/Preview parity.
+- [ ] B03-06 Move Undo/Redo from Format/History into accessible top toolbar
+  (including Focus); retain distinct saved revision history in Tools.
+  Preserve Visual movement/duplication, checklist, outline, find/replace,
+  native spellcheck, import/export and working paragraph controls.
+- [ ] B03-07 Opt-in Write selection movement: configurable conflicting
+  Ctrl+Shift+arrows profile with normal selection default, safe word/logical
+  line semantics, Unicode and structured Markdown checks, single undoable
+  action; no edit during composition/read-only/busy/no selection.
+- [ ] B03-08 Native context menu and shortcut catalogue: preserve spelling and
+  cut/copy/paste; investigate safe host-specific extensibility, alternatively
+  app-owned context command menu; searchable shared command IDs, conflict
+  detection, accessibility/reset and optional working profiles. New speech
+  or attachment actions only when corresponding capability exists.
+- [ ] B03-09 Responsive open-page rail and Universe Navigator: compact readable
+  titles, full-title disclosure, clear save/undo guard, predictable single
+  scrolling surface, destination actions, accessible zoom/text scaling.
+- [ ] B03-10 Region rename: explicit atomic metadata-only rename using stable
+  region ID; refresh selector and labels; retain all membership/pages/history.
+- [ ] B03-11 Universe route clarity/camera: show accurate selected-page saved
+  route counts and no-link/loading/error states with stale-result protection;
+  distinguish unresolved/off-screen destinations and incoming backlinks;
+  retain selected route across Explore/focus and free-camera movement, fit/
+  overview and explicit region isolation. Preserve comets, moons, planets,
+  local arcs and Wormholes; navigation never mutates saved documents.
+- [ ] B03-12 Duplicate titles/Jump selector: allow legitimate duplicates,
+  warn in same notebook/loose scope, show notebook and modification context,
+  make current page explicit and exclude by default; preserve existing
+  intentional self-links, stable IDs and rename/move links. Correct singular
+  page/route count labels.
+- [ ] B03-13 Discovery: shared local title/body search across Find/Connections,
+  with Universe integration when safe, preserving each surface's action;
+  readable escaped Markdown-free excerpts and accurate match offsets,
+  approachable basic field, progressively disclosed filters, clear saved
+  versus draft semantics, keyboard/Unicode/diacritics, bounded asynchronous
+  results and error/empty states. Profile before adding a derived index.
+  No cloud indexing. Existing global Find and catalogue filters remain.
+
+### C. Reviewed design proposals — confirm presentation before coding
+
+- [ ] B03-14 Compact Insert dropdown beside heading tools: reuse existing
+  validated heading/table/link/symbol/insertion commands and IDs; keep
+  discoverability and accessibility across screen sizes. A configurable table
+  builder was proposed, not approved implementation.
+- [ ] B03-15 Connection Nexus: replace rectangular centre presentation with
+  a shaded celestial object and orbital detail, legible title/context/count/
+  Open page, correct directional paths and responsive stacked lanes; preserve
+  empty states, keyboard/contrast/reduced motion and compact backlinks view.
+  Confirm look before implementation.
+- [ ] B03-16 Workshop presentation: compact searchable categories, selected
+  tool inspector, scope/effects and available/planned/locked states, optional
+  profiles/favourites/recent; reuse real built-ins, clearly represent planned
+  tools without nonfunctional Run buttons. Preserve disabled execution and
+  Command Centre read-only diagnostic boundary. Confirm scope before coding.
+- [ ] B03-17 Product identity: preserve approved slogan **Simplicity for
+  everyone**; only use capability symbols representing real available
+  functions. Review existing Alpha/product labels consistently without changing
+  application ID or introducing data migration.
+
+The proposals above remain visible in the Build03 register; they are not
+permission to publish unfinished features or expand trust boundaries. If a
+target is deferred for a stability-first candidate, record its reason and
+next milestone explicitly in this register, not as a deletion.
+
+### D. Preserved roadmap — deliberately outside stability build implementation
+
+- Document types/templates/profiles, language-aware code as text, managed
+  PNG/JPEG/WebP assets, PDF references, CSV/structured tables, drawing, other
+  local file types and Office compatibility; explicit import, bounded
+  immutable asset IDs/hashes, safe rendering, backup/export manifests and
+  recovery. No broad filesystem or network permission.
+- Local read-aloud feasibility (verified offline voices only), audio
+  attachment/playback, opt-in recording/dictation, and lyrics/singing
+  interchange as Lab research. No remote synthesis or microphone access
+  merely because these were discussed.
+- Notebook-wide linked export and document tool catalogue: statistics,
+  heading/reference inspection, whitespace/heading normalization, TOC,
+  snapshot/restore, workspace/dependency inspection. Reuse current built-ins;
+  preview/apply/undo before mutating text. Worker integration is separately
+  gated by architecture.md, signed runtime admission, native authorization,
+  isolation, receipts and cancellation. No execution in Build03 by default.
+
+### E. Build03 verification checklist
+
+- [ ] Preserve Alpha #116 baseline and user data; verify commit provenance,
+  run existing tests anew, record the skipped real-browser layout test
+  explicitly and add targeted regression coverage. Native desktop tests are
+  mandatory; browser/unit results do not prove WebKit/WebView2 stability.
+- [ ] Windows and Linux: normal saved/unsaved round trips, latest-generation
+  close/failure, revision restore as new revision, independent backup
+  integrity/restore in disposable storage (never overwrite sole copy),
+  import/export, PDF, preferences, Simple/Advanced, shortcut access,
+  privacy messaging. Verify all editor modes, long/mixed/multiblock formatting,
+  forward/reversed selections, paragraph operations, undo/redo, Focus,
+  scrolling and supported scaling including 80/100/125/150/200%.
+- [ ] Both platforms: discovery titles/body and readable excerpts, favourites,
+  regions/notebooks/loose pages, stable page/region rename and moves, local arc,
+  off-sector and unresolved route, cross-world Wormhole, actual backlink return,
+  Connections, map camera and pause/reduced motion. Exercise Linux notebook
+  routes, not only comets. Distinguish WSLg from bare-metal Linux coverage.
+- [ ] Workshop/Command Centre presentation, Refresh and missing-ledger state;
+  no execution, no permission broadening, no sensitive evidence. Existing
+  recovery/identity/storage/native-security tests must still pass.
+- [ ] Produce separate Windows and Linux verified Alpha artifacts only after
+  candidate gates; include build provenance, hashes, remaining limitations
+  and item IDs with status. No public release claim.
+
+Start with B03-01 and B03-02 investigation/acceptance design and baseline
+source checks. Existing Build02 is frozen as comparison evidence.
