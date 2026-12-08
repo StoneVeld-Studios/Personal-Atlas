@@ -1145,3 +1145,40 @@ off-sector/out-of-scope indicators. No confirmation yet that source
 comet route is displayed or travelled successfully on Windows #133.
 
 No code changes or completion claims in this review record.
+
+
+### B03-01A — Windows source-route verification and Explore evidence (8 December 2026)
+
+Reviewer confirmed Editor-review-02 loose comet's saved outgoing
+Wormhole to Research-Note-Lab02 moon is visible from All regions.
+The earlier zero outgoing destinations at the target was correct, not
+lost data. Explore removes the selected route visibly (screenshots:
+selected comet and route before Explore, unselected Navigator and no
+route after Explore). Source confirms Explore entry clears selected,
+selectedPage and jumpSource; the page route request is then disabled.
+This is a deterministic UI state/visibility issue, not a native freeze.
+
+Retained Windows trace 545001–630724 ms (85.723 s) contains periodic
+heartbeat/frame callbacks, route request 562576 → resolved 562593
+(17 ms), travel enter/queued 581657 → selection committed 581659
+(2 ms), second request 584201 → resolved 584377 (176 ms), subsequent
+input/focus and normal stop. These timings describe event boundaries,
+not full camera animation or GPU presentation. No apparent sustained
+stall in this retained interval; older formatting-specific events are
+not retained. Native Windows stability provisional, diagnostics-off
+comparison still outstanding; B03-01 stays OPEN. No common root cause
+for the earlier Linux freezes established.
+
+B03-11 explicit acceptance: entering/exiting Explore or panning/zooming
+must not clear an actively inspected route, current source or selected
+destination merely because the camera changes. Separate camera mode
+from selection and route display state; route remains visible when
+endpoints render, with accessible direction/count markers for
+off-screen/sector/orbit/region endpoints, and an explicit hide/clear
+action. Preserve focus/route state through camera-mode changes even
+for dense multi-region/notebook/planet workspaces; explicit navigation
+and scope changes have deliberate, tested semantics. Use existing
+hierarchical route display/density-control refinement; do not introduce
+a second graph data model or unbounded animation. Add regression test
+for route selected → Explore → pan/zoom → return to focus and for
+explicit hide, stale route refresh, and cross-region traversal.
