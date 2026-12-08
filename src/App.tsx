@@ -1,3 +1,4 @@
+import { stopInputTrace } from "./inputTrace";
 import { AtlasIcon, sectionIcons } from "./AtlasIcon";
 import { useEffect, useRef, useState } from "react";
 import Settings from "./Settings";
@@ -89,6 +90,8 @@ export default function App() {
     try { window.localStorage.setItem(PREF_KEY, JSON.stringify(preferences)); }
     catch { /* The current session remains usable if local preferences cannot persist. */ }
   }, [preferences]);
+
+  useEffect(() => { if (preferences.level !== "Advanced") stopInputTrace(); }, [preferences.level]);
 
   function patchPreferences(patch: Partial<Preferences>) {
     setPreferences(previous => ({ ...previous, ...patch }));

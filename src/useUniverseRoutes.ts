@@ -1,3 +1,4 @@
+import { traceMark } from "./inputTrace";
 import { useEffect, useState } from "react";
 import { documents, errorMessage } from "./documents";
 import type { HorizonSnapshot } from "./horizonModel";
@@ -20,12 +21,17 @@ export function useUniverseRoutes(source: number | null, snapshot: HorizonSnapsh
     setResult(null);
     if (source === null) return;
     let active = true;
+    traceMark("universe.routes.request");
     void documents.get(source).then(document => {
       if (!active) return;
       if (document.id !== source) throw new Error("The selected page changed. Refresh the Universe and try again.");
       setResult({ source, snapshot, routes: universeRoutes(document.body, snapshot.pages, worlds), error: "" });
+      traceMark("universe.routes.resolved");
     }).catch(failure => {
-      if (active) setResult({ source, snapshot, routes: null, error: errorMessage(failure) });
+      if (active) {
+        setResult({ source, snapshot, routes: null, error: errorMessage(failure) });
+        traceMark("universe.routes.failed");
+      }
     });
     return () => { active = false; };
   }, [source, snapshot, worlds, retry]);

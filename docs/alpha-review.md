@@ -871,3 +871,58 @@ next milestone explicitly in this register, not as a deletion.
 
 Start with B03-01 and B03-02 investigation/acceptance design and baseline
 source checks. Existing Build02 is frozen as comparison evidence.
+
+### B03-01A — opt-in input diagnostics candidate (8 December 2026)
+
+Source baseline: consolidation branch at `3fcbcfa`, clean separate checkout.
+Fresh frontend baseline: 108 passed, zero failed, one browser layout test
+skipped; TypeScript and Vite build passed. Source inspection confirms Format
+retains a cancelled mousedown and captures selection in its click handler;
+Universe route travel sets selection/region/orbit and clears the route
+inspector in a separate path. Neither alone establishes the lockup cause.
+Tauri uses WebView2 on Windows and WebKitGTK on Linux; native testing of
+both is required (https://v2.tauri.app/reference/webview-versions/ and
+https://v2.tauri.app/develop/debug/linux-graphics/).
+
+Candidate adds optional **Gateway / Privacy & security / Input stability
+diagnostics** in Advanced mode. It is off by default; Start new trace
+explicitly replaces the previous trace. Record only a fixed allowlist of
+event names and elapsed monotonic milliseconds, latest 256 entries, in
+local WebView storage. No document text, typed characters, identifiers,
+selection offsets, paths, pointer coordinates, network, native permission
+or database schema changes. Passive capture listeners track input/focus,
+selection notifications and Escape/Tab/Enter; explicit Format and Universe
+handler/queued/React-commit boundaries are recorded, plus one-second
+heartbeat and at most one outstanding sampled frame callback. A frame
+callback is not GPU presentation evidence. Critical markers checkpoint
+immediately; regular batches flush periodically. Missing events can result
+from a stall, unflushed writes, storage failure or scheduling. Recording
+does not restart automatically and stops if leaving Advanced mode; previous
+trace stays inspectable until clear or start-new. Storage failures are
+visible. Instrumentation itself can influence timings; compare diagnostic
+mode off and on before interpreting results.
+
+Native review protocol (disposable saved pages only, separate diagnostic
+Alpha artifact, never run against sole real work):
+
+1. Enable trace, open Write, select a short phrase then a wrapped paragraph
+   using mouse and keyboard, activate Format, note native keyboard and
+   window response; stop at first repeated lockup. Close through native X
+   if responsive, reopen and inspect existing trace before starting a new
+   trace. Save/copy only the reviewed diagnostic output if desired.
+2. In a separately started session trace, inspect a saved loose-page
+   Wormhole, activate destination from inspector and map separately;
+   compare motion paused and active only while safe. Same recovery rule.
+3. Interpret last input/handler/queued/commit markers with heartbeat and
+   frame evidence, compare Windows and Arch/WSLg. Lack of click after
+   mousedown suggests event delivery; lack of a React commit after a
+   queued update suggests render/scheduling or native obstruction, not
+   definitive causality. Native process/cpu and compositor evidence may
+   be required. Do not change GPU permissions or force repeated freezes.
+4. Verify opt-in/off behavior, restart retention, clear, no sensitive
+   content, and ordinary document/route regression tests. B03-01 remains
+   OPEN until root cause and fix are verified in native review. The
+   diagnostic candidate is not a finished Build03.
+
+No implementation of the other registered targets or worker execution in
+this diagnostic checkpoint.

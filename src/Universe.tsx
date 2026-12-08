@@ -1,3 +1,4 @@
+import { traceMark } from "./inputTrace";
 import { AtlasIcon } from "./AtlasIcon";
 import { memo, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useUniverseRoutes } from "./useUniverseRoutes";
@@ -152,7 +153,8 @@ function Scene({ worlds, positions, bands, regions, onRegion, selected, selected
           className={`universe-object ${isLoose ? "universe-comet" : "universe-moon"}${selectedPage === moon.page.id ? " is-selected" : ""}`}
           transform={`translate(${moon.x} ${moon.y})`} role="button" tabIndex={selected === null || active ? 0 : -1}
           aria-label={`${isLoose ? "Comet" : "Moon"}: ${moon.page.title}`}
-          onClick={() => onPage(world.id, moon.page.id)} onKeyDown={event => activate(event, () => onPage(world.id, moon.page.id))}>
+          onClick={() => { if (jumpTargets.has(moon.page.id)) traceMark("universe.route.map", true); onPage(world.id, moon.page.id); }}
+          onKeyDown={event => activate(event, () => { if (jumpTargets.has(moon.page.id)) traceMark("universe.route.map", true); onPage(world.id, moon.page.id); })}>
           <title>{moon.page.title} · Markdown page{favourites.includes(moon.page.id) ? " · Favourite" : ""}</title>
           {isLoose ? <Comet id={moon.page.id} angle={moon.angle}/> :
             <circle r={5.7 + moon.depth * 1.6} fill="url(#genesis-moon)" stroke="#aeccda" strokeWidth=".45"/>}
@@ -216,7 +218,7 @@ function JumpLinks({ routes, source, sourceWorld, onTravel }: { routes: Universe
     {routes.unresolved > 0 && <p className="muted">{routes.unresolved} unresolved local {routes.unresolved === 1 ? "link" : "links"}</p>}
     {!routes.destinations.length && <p className="muted">No resolved outgoing Jump links.</p>}
     {routes.destinations.slice(current * MOONS_PER_VIEW, (current + 1) * MOONS_PER_VIEW).map(({ world, page }) =>
-      <button key={page.id} disabled={source === page.id} onClick={() => onTravel(world.id, page.id)}>
+      <button key={page.id} disabled={source === page.id} onClick={() => { traceMark("universe.route.inspector", true); onTravel(world.id, page.id); }}>
         <span><AtlasIcon name="jump"/>{page.title}</span><small>{source === page.id ? "This page" : `${jumpKind(sourceWorld, world.id) === "local" ? "Local arc" : "Wormhole"} · ${world.name}`}</small>
       </button>)}
     {count > 1 && <div className="universe-pagination"><button aria-label="Previous jump destinations" disabled={!current} onClick={() => setListPage(current - 1)}><AtlasIcon name="left"/></button><span>{current + 1}/{count}</span><button aria-label="Next jump destinations" disabled={current + 1 >= count} onClick={() => setListPage(current + 1)}><AtlasIcon name="right"/></button></div>}
@@ -263,7 +265,11 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
   const currentOrbit = Math.min(orbitPage, orbitCount - 1);
   const showCrossWorld = inspectingJumps && world !== undefined && hasVisibleCrossWorldRoute(world.id, visible, jumpTargets);
   const camera = exploring ? pan : world && !showCrossWorld ? { ...layout.positions[index]!, zoom: 2.05 } : { x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2, zoom: 1 };
+  useEffect(() => {
+    traceMark("universe.selection.committed", true);
+  }, [selected, selectedPage, region, currentSector]);
   function travel(id: WorldId, pageId?: number) {
+    traceMark("universe.travel.enter", true);
     const destination = worlds.find(item => item.id === id);
     if (!destination) return;
     const nextRegion = destinationRegion(region, destination);
@@ -274,6 +280,7 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
     setJumpSource(null);
     setOrbitPage(pageId === undefined ? 0 : Math.max(0, Math.floor(destination.pages.findIndex(item => item.id === pageId) / MOONS_PER_VIEW)));
     setExploring(false);
+    traceMark("universe.travel.queued", true);
   }
   function reset(nextSector = currentSector) {
     setSector(nextSector); setSelected(null); setSelectedPage(null); setJumpSource(null); setOrbitPage(0); setExploring(false);

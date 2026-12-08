@@ -1,3 +1,4 @@
+import InputTraceControls from "./InputTraceControls";
 import { AtlasIcon, settingsIcons } from "./AtlasIcon";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { levels, levelInfo, textSizes, themes, writingFonts, lineSpacings, pageWidths, startupViews, editorViews, textTones, type Preferences } from "./workspace";
@@ -79,7 +80,7 @@ export default function Settings({ preferences, patch, reset, active = true }: {
       <dt>Undo / redo document text</dt><dd>Ctrl+Z / Ctrl+Shift+Z</dd>
     </dl>,
     storage: <><p>Pages stay on this device. Draft recovery is automatic; Save page creates a revision.</p><p>Page → Tools offers backups, previous versions and Markdown files.</p><p className="muted">Recovery is not a substitute for an independent backup.</p></>,
-    privacy: <p>Page storage and search are local. No account is needed. Preview does not execute raw HTML or open external page links.</p>,
+    privacy: <><p>Page storage and search are local. No account is needed. Preview does not execute raw HTML or open external page links.</p>{preferences.level === "Advanced" && <InputTraceControls active={active}/>}</>,
     version: <p>Personal Atlas · v0.1.0 development preview · Mission 004</p>,
     reset: <div className="settings-reset">
       {confirmReset ? <><p>Reset workspace and writing preferences? Your pages, favourites and workspace name will stay.</p><div className="settings-reset-actions"><button className="reset-action" type="button" onClick={() => { reset(); setConfirmReset(false); }}><AtlasIcon name="refresh"/>Confirm reset</button><button type="button" onClick={() => setConfirmReset(false)}><AtlasIcon name="close"/>Cancel</button></div></> : <button className="reset-action" type="button" onClick={() => setConfirmReset(true)}><AtlasIcon name="refresh"/>Reset preferences…</button>}

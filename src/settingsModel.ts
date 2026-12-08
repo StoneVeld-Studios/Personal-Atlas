@@ -43,7 +43,7 @@ export const settingGroups = [
     { id: "storage", label: "Backups and recovery", keywords: ["save", "draft", "revision", "history", "export", "markdown", "local", "restore"] },
   ] },
   { id: "privacy", name: "Privacy & security", items: [
-    { id: "privacy", label: "Local storage and privacy", keywords: ["account", "offline", "html", "permissions", "security"] },
+    { id: "privacy", label: "Local storage and privacy", keywords: ["account", "offline", "html", "permissions", "security", "diagnostics", "input trace", "stability"] },
   ] },
   { id: "about", name: "About Atlas", items: [
     { id: "version", label: "Application version", keywords: ["version", "mission", "about"] },

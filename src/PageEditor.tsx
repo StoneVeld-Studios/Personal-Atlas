@@ -1,3 +1,4 @@
+import { traceMark } from "./inputTrace";
 import { AtlasIcon, formatIcons, symbolIcons } from "./AtlasIcon";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -674,10 +675,12 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }
 
   function toggleFormat() {
+    traceMark("format.enter", true);
     if (formatOpen) { setFormatOpen(false); return; }
     const rendered = mode === "visual" ? visual.current?.renderedSelection() : null;
     setRenderedAlignment(Boolean(rendered));
     const range = rendered ?? sourceSelection(false);
+    traceMark("format.selection-read", true);
     if (range) rememberFormattingSelection(range);
     else { formatTarget.current = null; setSelectionPreview(""); setCurrentFontSize(undefined); }
     setFormatSection(rendered ? "Paragraph" : mode === "preview" || !range ? "Appearance" : "Text");
@@ -685,7 +688,12 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     setFormatOpen(true);
     setParagraphOpen(false);
     setLinksOpen(false);
+    traceMark("format.queued", true);
   }
+
+  useEffect(() => {
+    if (active && formatOpen) traceMark("format.committed", true);
+  }, [active, formatOpen]);
 
   function applyInlineFormat(result: FontSizeResult, label: string) {
     if (!result.ok) { setFontFeedback(result.message); return; }
@@ -1022,7 +1030,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
             <button type="button" onClick={showFind} disabled={!ready || busy}><AtlasIcon name="search"/>Find / replace</button>
             <button type="button" ref={symbolsButton} aria-expanded={formatOpen}
               aria-controls={formatOpen ? "format-picker" : undefined}
-              onMouseDown={event => event.preventDefault()} onClick={toggleFormat}><AtlasIcon name="format"/>Format ▾</button>
+              onMouseDown={event => { traceMark("format.mouse-down", true); event.preventDefault(); }} onClick={toggleFormat}><AtlasIcon name="format"/>Format ▾</button>
             {mode !== "preview" && <>
               <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => format("heading")}><AtlasIcon name="heading"/>Heading</button>
               <button type="button" ref={linkButton} aria-expanded={linksOpen}
