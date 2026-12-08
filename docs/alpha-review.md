@@ -987,3 +987,102 @@ No new commands may bypass draft guards or execute workers.
 
 These refinements extend existing B03-07, B03-08 and B03-11; no existing
 delivery item is removed, marked complete, or implemented by this record.
+
+
+### B03-01A — Linux diagnostics-off follow-up and review refinements (8 December 2026)
+
+User reports no crash or freeze with diagnostics off: Format opened/closed
+five times; screenshots show 729-character wrapped selection, Bold/Underline,
+appearance changes, Write/Visual/Preview, ten Find/replace-all replacements,
+Visual block movement and duplication (264 to 394 words), and successful
+Save. New notebook, page membership, region creation and notebook assignment
+exercised. Screenshots show moon-to-loose-comet route in All regions before
+and after notebook assignment, plus Connections reporting three pages/two
+routes. In isolated region, the user reports inspecting the moon's external
+Jump route shows nothing on the map. Do not infer a missing saved link.
+Paused-motion travel, complete forward/backlink navigation, multiple-route
+scale and Windows tests not explicitly established by this report.
+Provisional Linux stability pass with diagnostics both on/off, not a
+confirmed root-cause fix; B03-01 remains open.
+
+**B03-04 / B03-06 / B03-09 — compact editor workspace:** user requests a
+shallower top menu to maximize Write/Visual/Preview working area. At the
+1366x768 review resolution, the editor starts around y=258 in ordinary
+mode. Prefer two responsive toolbar rows rather than three where feasible;
+group related Format (text, paragraph, appearance), Insert (headings,
+tables, symbols, checklist, Jump link), navigation (outline, notebooks,
+open pages), and Tools (revision history, backup, import/export, print)
+actions without duplicating menus or losing functionality. Keep current
+page/title, Save, Undo/Redo, mode switching, search and Focus accessible.
+Hide irrelevant editing controls in Preview. Menu naming/layout is a
+design proposal; measure editor area, viewport/scroll preservation,
+keyboard accessibility and responsive reflow at 80–200% scaling, with
+large controls and narrow windows. No forced tiny controls or clipped
+commands. Retain the previously registered Insert-menu, stable viewport,
+open-page rail and Focus-mode requirements.
+
+**B03-02 / B03-06 — undo across successful saves:** user observed that
+Format/History Undo and Redo became disabled immediately after saving.
+Source confirms save() calls load(result), which calls resetBody() and
+replaces editHistory with newHistory(). Separate successful save
+acknowledgement from document load/history reset: retain bounded per-active
+document editing undo/redo across saves, including a first save assigning
+a stable ID; successful save updates the baseline/revision and recovery
+state without removing existing edit history. Undo after save produces a
+dirty recoverable draft relative to the latest saved revision; re-save
+creates a new revision, not a destructive rewrite. Redo can return to the
+saved baseline. Preserve no-op save guards, explicit discard semantics,
+single-draft protection, optimistic locking and latest-generation durable
+checkpoint handling. Distinguish in-session editing history from persistent
+Tools/Revision history; no promise of undo-stack survival after close or
+restart unless separately designed. Keep history scoped to the document,
+not another page. Cover accidental duplicate/move/format/replace then
+save, undo, redo, re-save, failed save, first save, document change, title
+and body scope/behaviour, and checkpoint/recovery races. Current historical
+revision restore stages a draft and does not overwrite saved history.
+
+**B03-11 — hierarchical route visibility and density control:** when
+isolating a region and inspecting a moon with a saved external route, a
+route can vanish visually because Scene builds its endpoint map only
+from currently rendered worlds/moons, and iterates those points, while
+the selected-page route data can include out-of-scope destinations.
+Actual saved edge remains intact. User requests selectable all-Universe
+routes, region-internal links plus an indicator of outgoing links beyond
+the region, and notebook-internal moon links plus external destination
+indicators. Retain selected-page inspection. Proposed model:
+
+- Routes Off / Selected page / Current scope (planet, region, or whole
+  Universe based on focus) / All Universe. Route visibility independent
+  of spatial focus; default low-clutter mode, explicit hide/disable.
+- At planet scope, show directed local arcs for internal moon links and
+  aggregate external routes by destination notebook/region or loose pages.
+  At region scope show internal notebook/page routes and boundary markers
+  with outgoing counts and accessible destination breakdown. At Universe
+  scope allow all saved links, aggregated at region/notebook level when
+  density/pagination requires; expand on demand. Retain distinct
+  incoming/outgoing directions and direct page inspection; count semantics
+  must be consistent with saved route graph (no double-counting, clarify
+  unique directed routes vs destinations).
+- Cross-boundary, off-sector and off-orbit destinations must not look
+  like zero links. Explicit pointer/badge/inspector entry carries count and
+  destinations; selecting it can broaden to All regions and fit the
+  relevant endpoints (with an explicit return to prior scope), or travel
+  directly to the target. Do not silently reset the user's chosen view on
+  passive inspection. When both endpoints are visible, draw the actual
+  directional route; otherwise show truthful continuation indicator. Keep
+  unresolved links separate, same-scope self-link handling and stable IDs.
+- Scale for hundreds of pages with bounded visible render budget, grouped
+  routes and progressive expansion; no exhaustive simultaneous per-edge
+  animation or unbounded document reads. Reuse saved Connections graph
+  facts, refresh/invalidation after save, rename and move, stale/error
+  protection, no camera-induced file mutation, respect reduced motion.
+- Test no links/one/multiple, several targets outside region, within
+  notebook, across notebooks and regions, comet-to-moon and vice versa,
+  same sector/off-sector and orbit pagination, cycles, duplicate titles,
+  incoming/outgoing counts, toggle off and high-density fixtures on
+  Windows and Linux. Test graph counts against Connections, then ensure
+  route travel/focus and return preserve state.
+
+These extend the existing delivery register and prior living-Universe
+and shortcut refinements. All features remain pending implementation;
+no earlier items are removed or marked complete.
