@@ -1100,3 +1100,48 @@ your domain.** Translate the principle into recoverable edits, undo across
 saves, clear checkpoints, safe revision recovery, and reduced UI friction.
 Do not promise recovery from every possible mistake, an absolute data-loss
 guarantee, or unavailable functions. No branding/UI change in this record.
+
+
+### B03-01A — Windows #133 native review checkpoint (8 December 2026)
+
+Windows archive reconstructed from part01 plus two smaller part02 chunks;
+user reported matching SHA-256
+`72e49f782939e9c2f74923ab3af7b6a2f403b9822ca3412e02d42a6fbd3874c8`.
+Native startup and retained workspace preferences, seven pages, three
+notebooks and one region evidenced by screenshots. Format panel activity,
+saved page editing, navigation, Universe rendering and an existing
+notebook-to-notebook Wormhole displayed; no freeze explicitly reported
+in this submission, but trace, diagnostics-off comparison and complete
+travel test are still pending.
+
+**B03-05 regression evidence:** selection in Editor-review-02 shows
+sequential paragraph-format commands stacking numbered/list/heading/
+quote/checklist prefixes (e.g. `1. - ## > - [ ] - …`) and repeated
+underline/highlight wrappers. Source formatMarkdown.ts only toggles the
+exact current command prefix (otherwise prepending it); it does not
+convert an existing incompatible block type. fontSize.ts decoration
+toggle detects an existing mark only at its exact span/content boundaries;
+nested or mixed marks can defeat that check. Distinct compatible inline
+styles (Bold plus Italic etc.) may legitimately coexist; repeated
+identical marks and incompatible block-prefix accumulation must be
+prevented. Define uniform-selection toggle, mixed-selection apply
+without redundant wrappers, mutually exclusive block conversions with
+intentional structured nesting preserved; reject unsafe Markdown
+rather than corrupt it. Add repeated combinations, nested selections,
+reversed ranges and native Write/Visual/Preview round-trip regressions.
+
+**B03-11 / B03-12 directionality evidence:** saved Editor-review-02
+(loose comet) contains a link to Research-Note-Lab02 (Research Lab moon),
+footer shows one jump link. Target Page's Saved page connections shows
+one backlink from Editor-review-02 and zero outgoing links; Universe
+target inspector shows zero outgoing destinations, consistent with
+an incoming-only edge. This is not evidence of data loss. Select source
+comet and inspect outgoing route in All regions (refresh if necessary),
+then travel and inspect the target's backlink. Separately verify
+actual map visibility at source and target, and record any missing route
+despite confirmed saved graph data. Existing B03-11 scoped visibility
+requirement includes displaying incoming backlinks separately and
+off-sector/out-of-scope indicators. No confirmation yet that source
+comet route is displayed or travelled successfully on Windows #133.
+
+No code changes or completion claims in this review record.
