@@ -926,3 +926,64 @@ Alpha artifact, never run against sole real work):
 
 No implementation of the other registered targets or worker execution in
 this diagnostic checkpoint.
+
+
+### B03-01A — Linux native review checkpoint and usability refinements (8 December 2026)
+
+Candidate: GitHub Actions Alpha #133, commit `9191552f3e3e4d0a948ad21d452fac24167a7d1a`.
+User reconstructed the Linux artifact byte-for-byte (ZIP SHA-256
+`2e3c0f1458bc2c57084fc2b7f91ababa4db12394f1d6bd927e35572223e315f1`),
+launched in Arch/WSLg and retained preferences, both test pages and their
+saved link. Windows candidate part02 download was pending at last report.
+
+- Write-mode review with diagnostics enabled: single-word selection,
+  Format open/close, font size, Bold, symbols, page colour, 589-character
+  wrapped paragraph selection and Quote, and Preview all exercised without
+  the original freeze. Retained trace spans 352993–428336 ms (75.343 s),
+  with roughly one-second heartbeat and sampled frame callbacks, input
+  and selection events, and a normal stop.
+- Universe with motion enabled: inspected the existing
+  Linux-review-03 → Linux-review-02 loose-page Wormhole; user confirmed
+  camera travel and destination focus. Screenshots show connected comets
+  before travel and selected destination afterward. No freeze reported.
+  Retained trace spans 278448–388860 ms (110.412 s), with continuing
+  heartbeat/frame callbacks, mouse/focus events, Escape at 374984 ms, and
+  normal stop. Neither trace retained its earlier action-specific markers;
+  neither proves native GPU presentation, permanent repair, or a common
+  root cause. B03-01 remains OPEN, with provisional Linux passes; native
+  Windows, diagnostics-off comparisons, map/inspector and notebook routes,
+  and paused-motion coverage remain outstanding.
+
+**B03-11 refinement — living Universe:** user requests subtly visible
+visual movement each time they return. Existing implementation advances
+the comet visit phase (1.15 radians per entry, bounded x/y drift of 8/6
+scene units), animates slowly at 100 ms ticks, and pauses ticks on map
+hover/focus, explicit pause or reduced motion. Moon phase currently uses
+elapsed scene time only. Improve perceptibility and continuity without
+randomizing the map: small bounded comet drift and moon orbital advance
+on return, stable planet/region anchors, shared hit targets/route endpoints,
+no metadata changes, no background animation when hidden; preserve
+interaction pause and ensure explicit pause/reduced motion also suppress
+entry-phase displacement. Verify across visits, motion toggles, keyboard
+focus, camera and both platforms. This is a refinement, not a new feature
+branch or a change to saved link identity.
+
+**B03-07 / B03-08 refinement — useful shortcuts:** user reaffirms
+Ctrl+Shift+arrow movement of the exact highlighted fragment, sentence or
+paragraph, with Ctrl+Z retained for undo. Preserve conventional selection
+by default through an opt-in movement profile. Proposed direction semantics:
+left/right move the selection across neighboring word boundaries; up/down
+move across logical lines or adjacent paragraph boundaries when safely
+representable. Preserve selection, spacing, syntax and Unicode, with one
+undoable edit per action and safe no-op at invalid boundaries. Do not
+silently reinterpret wrapped screen lines or corrupt structured markup.
+Review a compact navigation/creation/movement catalogue rather than a
+large mandatory keymap: preserve Ctrl+S, Ctrl+P, Ctrl+F, Escape, Ctrl+Z,
+Ctrl+Shift+Z and existing Write Ctrl+Y redo; consider Ctrl+N for creating a
+page and a small, conflict-checked set of navigation bindings (proposals
+only). Display actual implemented bindings from shared definitions,
+context and availability, with reset/defaults and accessible controls.
+No new commands may bypass draft guards or execute workers.
+
+These refinements extend existing B03-07, B03-08 and B03-11; no existing
+delivery item is removed, marked complete, or implemented by this record.
