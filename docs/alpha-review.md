@@ -636,3 +636,45 @@ validate rendered output and document round trip. Include keyboard
 activation and mixed native pointer/focus reproduction; existing unit
 tests do not establish native WebKit compatibility. Keep protection and
 formatting goals separate; no implementation changes in review.
+
+
+### Linux Connections and Universe route follow-up (8 December 2026)
+
+After a normal close/reopen, screenshots confirm Linux-review-02 retains
+84 words, the earlier Markdown formatting spans and table, and a saved-local
+status. Connections opens correctly with one page and no routes. The reviewer
+created a second disposable page with the same title, accidentally linked it
+to itself in an ambiguous Jump link chooser, then renamed it Linux-review-03.
+Connections correctly represented the self-reference as one incoming and one
+outgoing route; no evidence of a resolver defect. The reviewer removed that
+link, selected Linux-review-02 and saved. Screenshots then show two pages,
+one route, Linux-review-03 with the outgoing Jump link to Linux-review-02,
+and Linux-review-02 with one backlink from Linux-review-03. Both centre
+selections and route direction are correct. Reviewer reports Connections
+working correctly; this is not exhaustive Linux route acceptance.
+
+Build03 usability proposal: keep duplicate titles possible (legitimate
+repeated document headings and different notebooks); warn on duplicate title
+within the same notebook or loose-page scope without blocking. Disambiguate
+Jump link candidates with notebook context and modification date, identify
+current page and exclude it by default; preserve intentionally existing
+self-links and stable page identity across rename/move. Also fix singular
+route/page count wording. No data migration or code changes in review.
+
+Universe screenshot shows the two loose pages as comets, a mint dashed
+Wormhole connecting them, and one saved destination in the inspector for
+Linux-review-03. Reviewer approves its appearance. When selecting the Jump
+link in Universe, reviewer reports the entire application becomes unresponsive
+(all buttons stop working). This is a second reported full-input lockup in
+Linux/WSLg Alpha #116, following the Write selection/Format incident, with a
+different reported trigger. Whether the route selection, pointer/focus,
+render loop, native WebView or WSLg compositor is responsible is unknown;
+no crash or data-loss claim. Route traversal is blocked. Stop repeated
+reproduction on Build02, use normal close/reopen only after saved state is
+confirmed; capture whether keyboard/native close respond and exit status
+if available. Record bounded input/focus/render diagnostics for Build03,
+including Universe route selection from both inspector and map, motion
+paused versus active, and comparison with Windows. Graphics warnings are
+separate evidence, not a proven cause. Prioritize full-input stability and
+draft protection before feature expansion. Command Centre and Linux backup
+remain pending.
