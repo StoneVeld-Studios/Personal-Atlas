@@ -678,3 +678,44 @@ paused versus active, and comparison with Windows. Graphics warnings are
 separate evidence, not a proven cause. Prioritize full-input stability and
 draft protection before feature expansion. Command Centre and Linux backup
 remain pending.
+
+
+### Linux Build02 final checkpoint (8 December 2026)
+
+After the Universe input lockup, reviewer confirms Escape and Tab did not
+respond. The native window X closed the application normally, and relaunch
+opened Gateway with Leon-Linux workspace name, Advanced mode and Horizon
+preference retained. Subsequent screenshots show both saved disposable pages
+in the catalogue and their one saved route in Connections. No visible loss
+of those saved records; exact storage equivalence or unsaved-draft recovery
+during this incident is not proven. Native window closure still working is
+useful evidence, not proof that the fault is confined to WebKit.
+
+Linux Command Centre screenshot shows Execution Disabled, Access Read only,
+Scope Diagnostic evidence, and no host ledger created. No execution controls
+or sensitive data shown. This verifies the intended presentation, not
+independent runtime authorization or execution; Refresh result was not
+explicitly confirmed. Page / Tools / Backup / Create backup then reported
+Verified database backup in the app-private Linux backups directory, with a
+new timestamped atlas.sqlite3. This is application-reported backup verification,
+not an independently opened/restored database or proof of off-device backup.
+
+Close Build02 live review with limitations: Windows and Arch/WSLg review
+artifacts retained; no further deliberate lockup reproduction on #116.
+Connections, visible document/route persistence, Universe comet/Wormhole
+rendering, preferences and Command Centre presentation are evidenced on
+Linux. Native route traversal and input stability remain blocked; mixed-style
+paragraph limitations are confirmed by source-only checks. Source baseline
+108 passed, 0 failed, 1 browser layout test skipped; not a fresh test run.
+Other incomplete checklist items remain open, including full Linux notebook
+route/navigation coverage, independent restore, and broader bare-metal Linux
+acceptance. Build02 is a preserved development-review baseline, not a release
+candidate or a stability pass.
+
+Build03 — Stability, Trust and Editor Refinement: begin with evidence-led
+investigation of both Linux input lockups and regression coverage on both
+Windows and Linux, then protected draft/recovery and editor command behavior.
+Do not infer a common root cause prematurely. Preserve all existing document
+identity, settings, formatting, link semantics and verified storage pathways.
+Defer new capability expansion and execution enablement until the existing
+baseline is dependable. No application code changed in this closing review.
