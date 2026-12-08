@@ -1086,3 +1086,17 @@ indicators. Retain selected-page inspection. Proposed model:
 These extend the existing delivery register and prior living-Universe
 and shortcut refinements. All features remain pending implementation;
 no earlier items are removed or marked complete.
+
+### B03-17 — frictionless productivity design principle (8 December 2026)
+
+Owner proposed complementary product messaging during Linux testing:
+- "Frictionless productivity, too quick with that mouse? Your mistakes become Inkvelds responsibility."
+- "StoneVeld's INKVELD, handles the responsibilities for frictionless productivity. Focus is Your domain."
+
+Retain these as owner-authored branding candidates, not a replacement for
+the already approved **Simplicity for everyone** slogan. Suggested concise
+supporting line for later review: **Frictionless productivity. Focus is
+your domain.** Translate the principle into recoverable edits, undo across
+saves, clear checkpoints, safe revision recovery, and reduced UI friction.
+Do not promise recovery from every possible mistake, an absolute data-loss
+guarantee, or unavailable functions. No branding/UI change in this record.
