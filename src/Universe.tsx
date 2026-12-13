@@ -319,7 +319,11 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
         </div>}
       </div>
       <button onClick={() => reset()}><AtlasIcon name="overview"/>Overview</button>
-      <button aria-pressed={exploring} onClick={() => { if (exploring) reset(); else { setPan(camera); setSelected(null); setSelectedPage(null); setJumpSource(null); setExploring(true); } }}><AtlasIcon name="explore"/>Explore</button>
+      <button aria-pressed={exploring} onClick={() => {
+        // Free camera movement is independent of the selected document and route.
+        if (exploring) setExploring(false);
+        else { setPan(camera); setExploring(true); }
+      }}><AtlasIcon name="explore"/>Explore</button>
       <button aria-pressed={paused || reducedMotion} disabled={reducedMotion} onClick={() => setPaused(value => !value)}><AtlasIcon name="pause"/>{paused || reducedMotion ? "Motion paused" : "Pause motion"}</button>
       <button className="primary-action" onClick={() => onNavigate({ kind: "new" })}><AtlasIcon name="newPage"/>New page</button>
     </div>

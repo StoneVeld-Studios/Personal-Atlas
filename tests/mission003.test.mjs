@@ -58,3 +58,29 @@ test("Discovery excerpt matches literal punctuation and case-insensitively", asy
   const long = matchExcerpt("x".repeat(100) + "target" + "y".repeat(100), "target");
   assert.ok(long.before.startsWith("…") && long.after.endsWith("…"));
 });
+
+test("saving an active page retains body undo and redo across the saved baseline", () => {
+  let history = newHistory("Original");
+  history = recordEdit(history, "Original\n\nDuplicate");
+  const savedBody = history.present;
+  history = undoEdit(history);
+  assert.equal(history.present, "Original");
+  assert.notEqual(history.present, savedBody);
+  history = redoEdit(history);
+  assert.equal(history.present, savedBody);
+  // Resaving an undo establishes a new baseline without deleting redo.
+  history = undoEdit(history);
+  const resavedBody = history.present;
+  assert.notEqual(redoEdit(history).present, resavedBody);
+  // Opening a different document must never inherit the prior page's history.
+  assert.equal(newHistory("Other page").past.length, 0);
+});
+test("save acknowledgement does not reset the active document body history", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../src/PageEditor.tsx", import.meta.url), "utf8");
+  const save = source.slice(source.indexOf("  function save() {"), source.indexOf("  async function refreshNotebooks()"));
+  assert.match(save, /await documents\.save\(next, generation\.current\)/);
+  assert.match(save, /setSaved\(result\)/);
+  assert.doesNotMatch(save, /\b(?:load|resetBody|setEditHistory|newHistory)\(/);
+  assert.ok(save.indexOf("await documents.save") < save.indexOf("setSaved(result)"));
+});

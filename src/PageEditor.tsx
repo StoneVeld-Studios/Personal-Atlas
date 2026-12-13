@@ -437,8 +437,18 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
       const result = await documents.save(next, generation.current);
       generation.current += 1;
       persisted.current = null;
-      load(result);
-      setMode(mode);
+      // A save advances the durable baseline, not the active edit session.
+      // Keep body history (including redo) even when the first save assigns an ID.
+      visual.current?.finish();
+      setActiveBlock(null);
+      setHistory(null);
+      setNotebooksOpen(false);
+      setToolsOpen(false);
+      setSaved(result);
+      setTitle(result.title);
+      setOpenTabs(previous => previous.includes(result.id) ? previous : [...previous, result.id]);
+      setFindOpen(false);
+      setParagraphOpen(false);
       setRecoveryStatus("idle");
       setRecoveryError("");
       setNotice("Saved locally.");

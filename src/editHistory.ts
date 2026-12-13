@@ -1,4 +1,4 @@
-/** Bounded in-memory body history. Saves and document navigation establish a new baseline. */
+/** Bounded in-memory body history for the active document. Saves retain it; document navigation resets it. */
 export interface EditHistory { past: string[]; present: string; future: string[]; }
 const MAX_ENTRIES = 80;
 const MAX_CHARS = 4_000_000;

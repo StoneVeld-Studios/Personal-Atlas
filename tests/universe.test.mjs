@@ -144,3 +144,13 @@ test("region boundaries enclose only their assigned planets, with no overlapping
   }
   assert.deepEqual(sectorLayout([], true), {positions: [], bands: []});
 });
+
+test("Explore changes only the camera mode, retaining selected page and jump source", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../src/Universe.tsx", import.meta.url), "utf8");
+  const explore = source.slice(source.indexOf("<button aria-pressed={exploring}"), source.indexOf('<AtlasIcon name="explore"/>Explore'));
+  assert.match(explore, /setPan\(camera\)/);
+  assert.match(explore, /setExploring\(true\)/);
+  assert.match(explore, /setExploring\(false\)/);
+  assert.doesNotMatch(explore, /\b(?:reset|setSelected|setSelectedPage|setJumpSource)\(/);
+});
