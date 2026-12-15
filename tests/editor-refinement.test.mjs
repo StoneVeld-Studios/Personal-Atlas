@@ -89,3 +89,14 @@ test("format picker uses captured selection, rejecting changed source or mode", 
   assert.equal(formattingRange(target, target.body, "visual"), null);
   assert.equal(formattingRange(null, target.body, "write"), null);
 });
+
+test("context snapshots reject stale documents, modes and invalid offsets", async () => {
+  const { contextRange } = await import("../src/editorSelection.ts");
+  const target={body:"hello world",mode:"write",pageId:2,direction:"backward",range:{start:0,end:5}};
+  assert.deepEqual(contextRange(target,target.body,"write",2),target.range);
+  assert.equal(contextRange(target,target.body,"write",3),null);
+  assert.equal(contextRange(target,"changed","write",2),null);
+  assert.equal(contextRange(target,target.body,"visual",2),null);
+  assert.equal(contextRange({...target,range:{start:5,end:3}},target.body,"write",2),null);
+  assert.equal(contextRange({...target,range:{start:0,end:100}},target.body,"write",2),null);
+});

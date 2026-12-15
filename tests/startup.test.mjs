@@ -21,6 +21,16 @@ test("Gateway and Page editor module graph imports and renders", async () => {
   try {
     const { default: App } = await vite.ssrLoadModule("/src/App.tsx");
     const { default: PageEditor } = await vite.ssrLoadModule("/src/PageEditor.tsx");
+    const { default: SelectionTools } = await vite.ssrLoadModule("/src/SelectionTools.tsx");
+    const selectedTools = renderToStaticMarkup(React.createElement(SelectionTools, {selectedText:"Important phrase"}));
+    assert.match(selectedTools,/aria-label="Selection tools"/);
+    assert.match(selectedTools,/Important phrase/);
+    assert.match(selectedTools,/Find selected text/);
+    assert.match(selectedTools,/aria-label="Selection highlight colour"/);
+    const caretTools = renderToStaticMarkup(React.createElement(SelectionTools,{selectedText:""}));
+    assert.match(caretTools,/Line &amp; paragraph tools/);
+    assert.doesNotMatch(caretTools,/Find selected text|aria-label="Selection font"/);
+    assert.match(caretTools,/Insert table/);
     const gateway = renderToStaticMarkup(React.createElement(App));
     assert.match(gateway, /Enter workspace/);
     for (const category of ["Personalization", "Appearance", "Writing &amp; editing", "Accessibility", "Keyboard shortcuts", "Storage &amp; recovery", "Privacy &amp; security", "About Atlas"]) {

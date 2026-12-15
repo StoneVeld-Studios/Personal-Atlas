@@ -27,3 +27,9 @@ test("pin reordering never mutates the source or wraps beyond its boundary", () 
   assert.deepEqual(reorderPin(pins,"quote",1), pins);
   assert.deepEqual(pins,["bold","italic","table"]);
 });
+
+test("context commands are independent of pins and hide inline styles at a caret", async () => {
+  const { contextCommandIds, commandIds } = await import("../src/editorCommands.ts");
+  assert.deepEqual(contextCommandIds(true),commandIds);
+  assert.deepEqual(contextCommandIds(false),["list","numbered","quote","checklist","table"]);
+});

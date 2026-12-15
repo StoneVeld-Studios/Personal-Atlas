@@ -1,5 +1,6 @@
 import EditorMargin from "./EditorMargin";
 import { cursorPosition, revisionLineStates } from "./editorMargin";
+import SelectionTools from "./SelectionTools";
 import ToolbarCustomize from "./ToolbarCustomize";
 import { editorCommands, type EditorCommandId } from "./editorCommands";
 import { traceMark } from "./inputTrace";
@@ -8,7 +9,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Markdown from "react-markdown";
 import VisualEditor, { type VisualEditorHandle } from "./VisualEditor";
-import { revealSelection, formattingRange, type FormatTarget } from "./editorSelection";
+import { revealSelection, formattingRange, contextRange, type ContextTarget, type FormatTarget } from "./editorSelection";
 import { moveSelection, type MoveDirection, type SelectionDirection } from "./selectionMovement";
 import { toggleTask, documentHeadings, visualBlocks, type SourceRange } from "./markdownModel";
 import { RegionAssignment, RegionCreator } from "./RegionControls";
@@ -59,6 +60,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const composing = useRef(false);
   const movementTarget = useRef<{ body: string; start: number; end: number; direction: SelectionDirection } | null>(null);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [contextTarget, setContextTarget] = useState<ContextTarget | null>(null);
   const visual = useRef<VisualEditorHandle>(null);
   const preview = useRef<HTMLDivElement>(null);
   const [activeBlock, setActiveBlock] = useState<number | null>(null);
@@ -387,6 +389,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }, []);
 
   function load(document: AtlasDocument | null) {
+    setContextTarget(null);
     setPreviousSave(null);
     visual.current?.finish();
     setActiveBlock(null);
@@ -733,14 +736,39 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }
 
   /** Direct toolbar actions use the current selection, not a stale Format menu range. */
-  function quickFormat(command: (typeof editorCommands)[EditorCommandId]["action"]) {
+  function quickFormat(command: (typeof editorCommands)[EditorCommandId]["action"], captured?: SourceRange) {
     if (!ready || busy || locked.current || composing.current || mode !== "write") return;
-    const range = sourceSelection(false);
+    const range = captured ?? sourceSelection(false);
     if (!range) return;
     if (command === "underline" || command === "highlight") {
       applyInlineFormat(toggleDecoration(body, range.start, range.end, command), command);
     } else applyFormatting(formatMarkdown(body, range.start, range.end, command));
   }
+  function openSelectionTools(): boolean {
+    const field = editor.current;
+    if (!active || mode !== "write" || !ready || busy || locked.current || composing.current ||
+        !field || field.disabled || field.readOnly || field.value !== body) return false;
+    setFormatOpen(false); setMoveOpen(false); setLinksOpen(false); setParagraphOpen(false);
+    setContextTarget({ body, mode, pageId:saved?.id ?? null, direction:field.selectionDirection,
+      range:{start:field.selectionStart,end:field.selectionEnd} });
+    return true;
+  }
+  function closeSelectionTools(restoreFocus: boolean) {
+    setContextTarget(null);
+    if (restoreFocus) editor.current?.focus({preventScroll:true});
+  }
+  /** Validate the captured range before executing any app-owned context action. */
+  function withContext(action: (range: SourceRange, target: ContextTarget) => void) {
+    const field = editor.current, target = contextTarget;
+    const range = contextRange(target, body, mode, saved?.id ?? null);
+    setContextTarget(null);
+    if (!active || !ready || busy || locked.current || composing.current || !field ||
+        field.disabled || field.readOnly || field.value !== body || !target || !range) {
+      setNotice("Selection changed. Open selection tools again."); return;
+    }
+    action(range,target);
+  }
+
   function captureQuickSize() {
     const range = sourceSelection(false);
     quickSizeTarget.current = range ? { body, mode, range } : null;
@@ -911,6 +939,9 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     if (!active) return;
     function keyboard(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || composing.current) return;
+      if (event.target === editor.current && event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && event.key === "F10") {
+        if (openSelectionTools()) event.preventDefault(); return;
+      }
       if (preferences.keyboardProfile === "Movement" && mode === "write" && event.target === editor.current &&
           event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey && !busy && ready && !locked.current &&
           editor.current && !editor.current.disabled && !editor.current.readOnly &&
@@ -926,7 +957,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         }
       }
       if (event.key === "Escape" && !event.defaultPrevented) {
-        if (moveOpen) { setMoveOpen(false); event.preventDefault(); editor.current?.focus(); }
+        if (contextTarget) { closeSelectionTools(true); event.preventDefault(); }
+        else if (moveOpen) { setMoveOpen(false); event.preventDefault(); editor.current?.focus(); }
         else if (formatOpen) { setFormatOpen(false); event.preventDefault(); }
         else if (paragraphOpen) { setParagraphOpen(false); event.preventDefault(); }
         else if (linksOpen) { setLinksOpen(false); event.preventDefault(); }
@@ -936,9 +968,9 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     }
     document.addEventListener("keydown", keyboard);
     return () => document.removeEventListener("keydown", keyboard);
-  }, [active, dirty, title, body, busy, ready, findOpen, focusMode, formatOpen, paragraphOpen, toolsOpen, notebooksOpen, pickerOpen, linksOpen, routesOpen, moveOpen, mode, preferences.keyboardProfile]);
+  }, [active, dirty, title, body, busy, ready, findOpen, focusMode, formatOpen, paragraphOpen, toolsOpen, notebooksOpen, pickerOpen, linksOpen, routesOpen, moveOpen, mode, preferences.keyboardProfile, contextTarget, saved?.id]);
 
-  useEffect(() => { setMoveOpen(false); movementTarget.current = null; }, [body, mode, active, busy, saved?.id, focusMode]);
+  useEffect(() => { setMoveOpen(false); movementTarget.current = null; setContextTarget(null); }, [body, mode, active, busy, saved?.id, focusMode]);
 
   const canFormat = !busy && ready && mode !== "preview" && (mode === "write" || activeBlock !== null);
   const canFormatText = canFormat && !renderedAlignment;
@@ -1167,6 +1199,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
             <button type="button" ref={symbolsButton} aria-expanded={formatOpen}
               aria-controls={formatOpen ? "format-picker" : undefined}
               onMouseDown={event => { traceMark("format.mouse-down", true); event.preventDefault(); }} onClick={toggleFormat}><AtlasIcon name="format"/>Format ▾</button>
+            {mode === "write" && <button type="button" className="quick-icon" aria-label="Open selection tools" title="Selection tools (Alt+Shift+F10 or Alt+right-click)" aria-expanded={contextTarget!==null} disabled={!ready || busy} onMouseDown={event => event.preventDefault()} onClick={openSelectionTools}><AtlasIcon name="format"/></button>}
             {mode === "write" && <div className="paragraph-menu" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMoveOpen(false); }}>
               <button type="button" aria-expanded={moveOpen} disabled={!ready || busy}
                 onMouseDown={event => event.preventDefault()} onClick={toggleMoveMenu}><AtlasIcon name="tools"/>Move selection ▾</button>
@@ -1301,9 +1334,27 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           <div className="write-surface">
           {marginVisible && <EditorMargin field={editor} body={body} comparison={lineComparison} numbers={preferences.showLineNumbers} layoutKey={[preferences.writingFont, preferences.textSize, preferences.lineSpacing, preferences.pageWidth, focusMode].join(":")}/>}
           <textarea ref={editor} id="document-body" value={body} wrap={preferences.wordWrap ? "soft" : "off"} disabled={busy || !ready}
-            onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
+            onContextMenu={event => { if (event.altKey && !event.ctrlKey && !event.metaKey && openSelectionTools()) event.preventDefault(); }}
+            onCompositionStart={() => { composing.current = true; setContextTarget(null); }} onCompositionEnd={() => { composing.current = false; }}
             onChange={event => { setBody(event.target.value); updateCursor(event.currentTarget); }} onSelect={event => { updateCursor(event.currentTarget); selectionChanged({ start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }); }} onKeyUp={event => updateCursor(event.currentTarget)} onPointerUp={event => updateCursor(event.currentTarget)} spellCheck={preferences.spellcheck}
             placeholder={simple ? "Start writing here. This is your space." : "# Start writing\n\nYour page stays on this device."} />
+          {contextTarget && contextRange(contextTarget,body,mode,saved?.id ?? null) && <SelectionTools
+            selectedText={body.slice(contextTarget.range.start,contextTarget.range.end)}
+            onClose={closeSelectionTools}
+            onCommand={id => withContext(range => quickFormat(editorCommands[id].action,range))}
+            onMove={direction => withContext((range,target) => {
+              movementTarget.current={body,start:range.start,end:range.end,direction:target.direction};
+              moveText(direction,true);
+            })}
+            onFamily={value => withContext(range => applyInlineFormat(formatFontFamily(body,range.start,range.end,value),"Document font"))}
+            onSize={value => withContext(range => applyInlineFormat(formatFontSize(body,range.start,range.end,value),"Font size"))}
+            onHighlight={value => withContext(range => applyInlineFormat(formatHighlight(body,range.start,range.end,value),"Highlight"))}
+            onFind={() => withContext(range => {
+              const selected=body.slice(range.start,range.end);
+              if (!selected.trim() || /[\r\n]/.test(selected) || selected.length>1000) return;
+              setFindQuery(selected); showFind();
+            })}
+          />}
           </div>
         </> : mode === "visual" ? <VisualEditor ref={visual} body={body} onBlockChange={setActiveBlock} onSelectionChange={selectionChanged} pages={items} disabled={busy || !ready}
           preserveLines={preferences.preserveLines} spellcheck={preferences.spellcheck} wordWrap={preferences.wordWrap} onChange={setBody}

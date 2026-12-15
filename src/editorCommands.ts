@@ -44,3 +44,9 @@ export function reorderPin(pins: readonly EditorCommandId[], id: EditorCommandId
   [result[index], result[target]] = [result[target]!, result[index]!];
   return result;
 }
+
+/** Context commands are independent of toolbar pins. Text styling needs a
+ * nonempty selection; block and insertion tools can also use a caret. */
+export function contextCommandIds(hasSelection: boolean): EditorCommandId[] {
+  return commandIds.filter(id => hasSelection || editorCommands[id].category !== "Text");
+}

@@ -57,3 +57,18 @@ export function revealSelection(field: HTMLTextAreaElement, start: number, end: 
     }
   } finally { mirror.remove(); }
 }
+
+export interface ContextTarget extends FormatTarget {
+  pageId: number | null;
+  direction: "forward" | "backward" | "none";
+}
+
+/** Reject stale snapshots even if another document happens to share the text. */
+export function contextRange(target: ContextTarget | null, body: string, mode: FormatTarget["mode"],
+  pageId: number | null): SourceRange | null {
+  if (!target || mode !== "write" || target.pageId !== pageId) return null;
+  const range = formattingRange(target, body, mode);
+  if (!range || !Number.isSafeInteger(range.start) || !Number.isSafeInteger(range.end) ||
+      range.start < 0 || range.end < range.start || range.end > body.length) return null;
+  return range;
+}

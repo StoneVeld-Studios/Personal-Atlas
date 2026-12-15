@@ -919,3 +919,18 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 :root[data-text-size="150"] .document-content > .write-surface,
 :root[data-text-size="200"] .document-content > .write-surface { flex: none; height: 52vh; }
 @media print { .editor-margin { display: none !important; } }
+
+/* Selection tools overlay the editor instead of consuming a permanent row. */
+.selection-tools { position: absolute; z-index: 12; inset-block-start: .4rem; inset-inline-end: .4rem;
+  width: min(26rem, calc(100% - .8rem)); max-height: calc(100% - .8rem); overflow: auto;
+  padding: .6rem; background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; box-shadow: 0 6px 24px #0006; display: grid; gap: .45rem; }
+.selection-tools:focus-visible { outline: 2px solid var(--yellow); outline-offset: -2px; }
+.selection-tools-excerpt { margin: 0; padding: .35rem; white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: 3.5rem; overflow: auto; border-inline-start: 3px solid var(--yellow); }
+.selection-tools-actions { display: flex; flex-wrap: wrap; gap: .25rem; }
+.selection-tools button { font-size: .85rem; padding: .35rem .45rem; }
+.selection-tools-appearance { display: grid; gap: .3rem; }
+.selection-tools-appearance label { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .35rem; }
+.selection-tools-appearance select { font: inherit; max-width: 100%; color: var(--text); background: var(--button); border: 1px solid var(--border); border-radius: 4px; }
+@media print { .selection-tools { display: none !important; } }
