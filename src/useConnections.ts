@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { documents, errorMessage } from "./documents";
 import { pageFacts, type ConnectionSnapshot } from "./connectionsModel";
 
-interface IndexState { snapshot: ConnectionSnapshot | null; loading: boolean; error: string; }
+interface IndexState { snapshot: ConnectionSnapshot | null; loading: boolean; error: string; version?: unknown; }
 
 /** Read saved data only, in small batches; discard old results on close or refresh. */
 export function useConnections(enabled: boolean, version: unknown = 0) {
@@ -20,12 +20,13 @@ export function useConnections(enabled: boolean, version: unknown = 0) {
         if (!active) return;
         for (const page of batch) facts.set(page.id, pageFacts(page.body, pages));
       }
-      if (active) setState({ snapshot: { pages, notebooks, facts }, loading: false, error: "" });
+      if (active) setState({ snapshot: { pages, notebooks, facts }, loading: false, error: "", version });
     }
     void read().catch(failure => {
-      if (active) setState({ snapshot: null, loading: false, error: errorMessage(failure) });
+      if (active) setState({ snapshot: null, loading: false, error: errorMessage(failure), version });
     });
     return () => { active = false; };
   }, [enabled, retry, version]);
-  return { ...state, refresh: () => setRetry(value => value + 1) };
+  const current = enabled && state.version === version ? state : { snapshot:null, loading:enabled, error:"" };
+  return { ...current, refresh: () => setRetry(value => value + 1) };
 }

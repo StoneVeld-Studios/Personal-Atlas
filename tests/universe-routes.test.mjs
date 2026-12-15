@@ -99,3 +99,28 @@ test("return to Jump source resolves stable IDs and respects changed region memb
   assert.equal(result.exploring,false);
   assert.equal(resolveJumpOrigin(origin,worlds.filter(w=>w.id!==1),[1,2]),null);
 });
+
+test("shared saved graph preserves direction and excludes unresolved or self map edges", async()=>{
+  const {directedRoutes,projectRoutes}=await import("../src/universeRoutes.ts");
+  const facts=new Map([[1,{targets:[2,2,1,999],words:0,unresolved:1}],[2,{targets:[1,3],words:0,unresolved:0}],[3,{targets:[4],words:0,unresolved:0}]]);
+  const edges=directedRoutes({pages,notebooks,facts},worlds);
+  assert.deepEqual(edges.map(e=>[e.from.page.id,e.to.page.id]),[[1,2],[2,1],[2,3],[3,4]]);
+  const scope={region:"all",visible:worlds.filter(w=>w.id===1||w.id===15),selected:1,orbit:0};
+  assert.equal(projectRoutes(edges,"off",1,scope).total,0);
+  assert.equal(projectRoutes(edges,"selected",1,scope).total,2);
+  assert.equal(projectRoutes(edges,"scope",1,scope).total,4);
+  assert.equal(projectRoutes(edges,"all",1,{...scope,visible:[worlds[0]]}).outside,4);
+});
+test("wide route projection limits drawing but preserves counts and prioritizes selection",async()=>{
+  const {directedRoutes,projectRoutes,MAX_DRAWN_ROUTES}=await import("../src/universeRoutes.ts");
+  const world=worlds.find(w=>w.id===15);
+  const visible=world.pages.slice(0,MOONS_PER_VIEW);
+  const facts=new Map(visible.map(p=>[p.id,{targets:visible.map(q=>q.id),words:0,unresolved:0}]));
+  const edges=directedRoutes({pages,notebooks,facts},worlds);
+  const selected=visible.at(-1).id;
+  const result=projectRoutes(edges,"all",selected,{region:2,visible:[world],selected:15,orbit:0});
+  assert.equal(result.total,132);
+  assert.equal(result.drawn.length,MAX_DRAWN_ROUTES);
+  assert.equal(result.omitted,132-MAX_DRAWN_ROUTES);
+  assert.ok(result.drawn.slice(0,22).every(e=>e.from.page.id===selected||e.to.page.id===selected));
+});

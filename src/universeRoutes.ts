@@ -103,3 +103,43 @@ export function resolveJumpOrigin(origin: JumpOrigin, worlds: readonly World[], 
   const sameScope=region===origin.region && world.id===origin.world && sector===origin.sector;
   return {region,sector,orbit,world:world.id,page:origin.page,exploring:sameScope&&origin.exploring,pan:origin.pan};
 }
+
+export const routeVisibilityModes = ["off", "selected", "scope", "all"] as const;
+export type RouteVisibility = typeof routeVisibilityModes[number];
+export const MAX_DRAWN_ROUTES = 80;
+export interface DirectedRoute { from: JumpDestination; to: JumpDestination; kind: JumpKind; }
+
+/** Project the shared saved connection index into the existing Universe worlds.
+ * Self links remain inspectable but do not produce degenerate map curves. */
+export function directedRoutes(index: import("./connectionsModel.ts").ConnectionSnapshot, worlds: readonly World[]): DirectedRoute[] {
+  const locations = new Map<number, JumpDestination>();
+  for (const world of worlds) for (const page of world.pages) locations.set(page.id,{world,page});
+  const result: DirectedRoute[] = [];
+  for (const [id,facts] of index.facts) {
+    const from=locations.get(id);
+    if (!from) continue;
+    for (const target of new Set(facts.targets)) {
+      const to=locations.get(target);
+      if (to && id!==target) result.push({from,to,kind:jumpKind(from.world.id,to.world.id)});
+    }
+  }
+  return result;
+}
+
+export function projectRoutes(edges: readonly DirectedRoute[], mode: RouteVisibility,
+  selectedPage: number | null, scope: RouteScope) {
+  const incident=(edge:DirectedRoute)=>edge.from.page.id===selectedPage||edge.to.page.id===selectedPage;
+  const relevant=mode==="off"?[]:mode==="selected"?edges.filter(incident):edges;
+  const visibleIds=new Set(scope.visible.flatMap(world=>{
+    const active=scope.selected===world.id;
+    const start=active?scope.orbit*MOONS_PER_VIEW:0;
+    return world.pages.slice(start,start+(active?MOONS_PER_VIEW:OVERVIEW_MOONS)).map(page=>page.id);
+  }));
+  const visible=relevant.filter(edge=>visibleIds.has(edge.from.page.id)&&visibleIds.has(edge.to.page.id));
+  // Selected-page routes are drawn first; stable index order for remaining edges.
+  const prioritized=[...visible.filter(incident),...visible.filter(edge=>!incident(edge))];
+  return {drawn:prioritized.slice(0,MAX_DRAWN_ROUTES),visible:visible.length,
+    omitted:Math.max(0,visible.length-MAX_DRAWN_ROUTES),
+    outside:mode==="scope"?0:relevant.length-visible.length,
+    total:mode==="scope"?visible.length:relevant.length};
+}
