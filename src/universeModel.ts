@@ -177,3 +177,36 @@ export function cometDust(id: number) {
   });
   return { length, curve, particles };
 }
+
+export interface UniverseCamera extends Point { zoom: number; }
+
+/** A modest deterministic phase on entry. Reduced motion starts at rest.
+ * The scene retains its phase during pauses rather than catching up on resume. */
+export function initialOrbitTime(visit: number, still: boolean): number {
+  return still || !Number.isSafeInteger(visit) || visit < 0 ? 0 : visit * 2.5;
+}
+
+export function advanceOrbitTime(seconds: number, elapsedMs: number, running: boolean): number {
+  if (!running || !Number.isFinite(elapsedMs) || elapsedMs <= 0) return seconds;
+  // Background tabs, suspended laptops and delayed frames must not jump.
+  return seconds + Math.min(elapsedMs, 200) / 1000;
+}
+
+export function moveUniverseCamera(camera: UniverseCamera, dx: number, dy: number, zoomDelta = 0): UniverseCamera {
+  const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
+  return { x: clamp(camera.x + dx, 0, MAP_WIDTH), y: clamp(camera.y + dy, 0, MAP_HEIGHT),
+    zoom: clamp(camera.zoom + zoomDelta, .8, 3) };
+}
+
+/** Frame the participating worlds, including their orbital lanes and labels.
+ * This changes presentation only; it never widens the region or sector. */
+export function fitUniverseWorlds(points: readonly Point[]): UniverseCamera | null {
+  if (!points.length || points.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return null;
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+  for (const point of points) {
+    left = Math.min(left, point.x - 155); right = Math.max(right, point.x + 155);
+    top = Math.min(top, point.y - 110); bottom = Math.max(bottom, point.y + 125);
+  }
+  const zoom = Math.max(.8, Math.min(2.05, (MAP_WIDTH - 40)/(right-left), (MAP_HEIGHT - 55)/(bottom-top)));
+  return { x: (left+right)/2, y: (top+bottom)/2, zoom };
+}

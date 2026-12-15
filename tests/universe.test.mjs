@@ -154,3 +154,43 @@ test("Explore changes only the camera mode, retaining selected page and jump sou
   assert.match(explore, /setExploring\(false\)/);
   assert.doesNotMatch(explore, /\b(?:reset|setSelected|setSelectedPage|setJumpSource)\(/);
 });
+
+test("orbit clock gives both moons and comets a modest entry phase and never catches up after pauses",async()=>{
+  const {initialOrbitTime,advanceOrbitTime,cometPosition}=await vite.ssrLoadModule("/src/universeModel.ts");
+  const first=initialOrbitTime(1,false),next=initialOrbitTime(2,false);
+  assert.equal(initialOrbitTime(25,true),0);
+  assert.equal(initialOrbitTime(-1,false),0);
+  assert.equal(advanceOrbitTime(first,60000,false),first);
+  assert.equal(advanceOrbitTime(first,60000,true),first+.2);
+  assert.equal(advanceOrbitTime(first,-1,true),first);
+  assert.equal(advanceOrbitTime(first,NaN,true),first);
+  assert.equal(advanceOrbitTime(first,100,true),first+.1);
+  for(const locate of [t=>moonPosition(0,6,t),t=>cometPosition(1,0,6,t)]) {
+    const a=locate(first),b=locate(next);
+    const distance=Math.hypot(a.x-b.x,a.y-b.y);
+    assert.ok(distance>0 && distance<10);
+  }
+});
+test("camera controls clamp movement and compose repeated zoom changes",async()=>{
+  const {moveUniverseCamera}=await vite.ssrLoadModule("/src/universeModel.ts");
+  const origin={x:500,y:280,zoom:1};
+  assert.deepEqual(moveUniverseCamera(origin,-1000,1000,10),{x:0,y:560,zoom:3});
+  assert.equal(moveUniverseCamera(moveUniverseCamera(origin,0,0,.25),0,0,.25).zoom,1.5);
+  assert.equal(moveUniverseCamera(origin,0,0,-10).zoom,.8);
+  assert.deepEqual(origin,{x:500,y:280,zoom:1});
+});
+test("fit routes frames participating worlds without mutating their positions",async()=>{
+  const {fitUniverseWorlds}=await vite.ssrLoadModule("/src/universeModel.ts");
+  const points=[{x:250,y:155},{x:750,y:390}];
+  const before=JSON.stringify(points);
+  const fit=fitUniverseWorlds(points);
+  assert.ok(fit.zoom>=.8 && fit.zoom<=2.05);
+  for(const p of points){
+    assert.ok((Math.abs(p.x-fit.x)+155)*fit.zoom<=MAP_WIDTH/2);
+    assert.ok((Math.abs(p.y-fit.y)+125)*fit.zoom<=MAP_HEIGHT/2);
+  }
+  assert.equal(JSON.stringify(points),before);
+  assert.equal(fitUniverseWorlds([]),null);
+  assert.equal(fitUniverseWorlds([{x:NaN,y:0}]),null);
+  assert.ok(fitUniverseWorlds([{x:500,y:280}]).zoom>fit.zoom);
+});

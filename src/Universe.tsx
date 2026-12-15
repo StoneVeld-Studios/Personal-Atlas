@@ -5,7 +5,7 @@ import { useConnections } from "./useConnections";
 import { connectionRoutes } from "./connectionsModel";
 import { jumpKind, jumpPath, OVERVIEW_MOONS, directedRoutes, projectRoutes, routeVisibilityModes, type DirectedRoute, type RouteVisibility, routeLocation, summarizeRouteScope, resolveJumpOrigin, type JumpOrigin, type RouteScope, type JumpKind, type UniverseRoutes } from "./universeRoutes";
 import type { HorizonSnapshot, PageIntent } from "./horizonModel";
-import { buildUniverse, filterWorlds, destinationRegion, type RegionFilter, locateWorld, searchUniverse, groupWorldsForMap, sectorLayout, moonPosition, seededNoise, cometPosition, cometDust,
+import { buildUniverse, filterWorlds, destinationRegion, type RegionFilter, locateWorld, searchUniverse, groupWorldsForMap, sectorLayout, moonPosition, seededNoise, cometPosition, cometDust, initialOrbitTime, advanceOrbitTime, moveUniverseCamera, fitUniverseWorlds,
   MAP_WIDTH, MAP_HEIGHT, WORLDS_PER_SECTOR, MOONS_PER_VIEW, type World, type WorldId, type Point, type RegionBand } from "./universeModel";
 
 const PALETTES = [
@@ -64,28 +64,32 @@ const Comet = memo(function Comet({ id, angle }: { id: number; angle: number }) 
 
 /** No external textures, assets or network calls. The star field is decorative. */
 function Scene({ worlds, positions, bands, regions, onRegion, selected, selectedPage, orbitPage, camera, paused, visit, favourites, jumpTargets, drawnRoutes, onWorld, onPage }: SceneProps) {
-  const [seconds, setSeconds] = useState(0);
+  const [seconds, setSeconds] = useState(() => initialOrbitTime(visit, paused));
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const [systemReduced, setSystemReduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [hidden,setHidden] = useState(() => typeof document !== "undefined" && document.hidden);
   useEffect(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const change = () => setSystemReduced(media.matches);
-    media.addEventListener("change", change);
-    return () => media.removeEventListener("change", change);
+    const change = () => setHidden(document.hidden);
+    document.addEventListener("visibilitychange",change);
+    return () => document.removeEventListener("visibilitychange",change);
   }, []);
   useEffect(() => {
-    if (paused || hovered || focused || systemReduced || !worlds.length) return;
-    const timer = window.setInterval(() => setSeconds(value => value + .1), 100);
-    return () => window.clearInterval(timer);
-  }, [paused, hovered, focused, systemReduced, worlds.length]);
+    if (paused || hovered || focused || hidden || !worlds.length) return;
+    let previous=performance.now();
+    const timer=window.setInterval(()=>{
+      const now=performance.now(), elapsed=now-previous;
+      previous=now;
+      if (!document.hidden) setSeconds(value=>advanceOrbitTime(value,elapsed,true));
+    },100);
+    return ()=>window.clearInterval(timer);
+  },[paused,hovered,focused,hidden,worlds.length]);
   // Shared orbital positions keep the route endpoints attached to the real moons.
   const displayed = worlds.map((world, index) => {
     const active = selected === world.id;
     const offset = active ? orbitPage * MOONS_PER_VIEW : 0;
     const pages = world.pages.slice(offset, offset + (active ? MOONS_PER_VIEW : OVERVIEW_MOONS));
     return { pos: positions[index]!, moons: pages.map((page, i) => ({
-      page, ...(world.id === "loose" ? cometPosition(page.id, i, pages.length, seconds, visit) : { ...moonPosition(i, pages.length, seconds), angle: 0 }),
+      page, ...(world.id === "loose" ? cometPosition(page.id, i, pages.length, seconds) : { ...moonPosition(i, pages.length, seconds), angle: 0 }),
     })).sort((a, b) => a.depth - b.depth) };
   });
   const points = new Map(displayed.flatMap(({ pos, moons }) => moons.map(moon =>
@@ -261,6 +265,16 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
   const [query, setQuery] = useState("");
   const [resultPage, setResultPage] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [systemReduced,setSystemReduced]=useState(()=>typeof window!=="undefined" && typeof window.matchMedia==="function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  useEffect(()=>{
+    if(typeof window.matchMedia!=="function") return;
+    const media=window.matchMedia("(prefers-reduced-motion: reduce)");
+    const change=()=>setSystemReduced(media.matches);
+    change();
+    media.addEventListener("change",change);
+    return ()=>media.removeEventListener("change",change);
+  },[]);
+  const motionStopped=paused||reducedMotion||systemReduced;
   const [exploring, setExploring] = useState(false);
   const [pan, setPan] = useState({ x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2, zoom: 1 });
   const sectorCount = Math.max(1, Math.ceil(regionWorlds.length / WORLDS_PER_SECTOR));
@@ -330,9 +344,13 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
   function enterRegion(next: RegionFilter) {
     setRegionFilter(next); setQuery(""); setResultPage(0); reset(0);
   }
-  function move(dx: number, dy: number, zoom = pan.zoom) {
-    setPan(previous => ({ x: Math.min(MAP_WIDTH, Math.max(0, previous.x + dx)),
-      y: Math.min(MAP_HEIGHT, Math.max(0, previous.y + dy)), zoom: Math.min(3, Math.max(.8, zoom)) }));
+  function move(dx: number, dy: number, zoomDelta = 0) {
+    setPan(previous => moveUniverseCamera(previous,dx,dy,zoomDelta));
+  }
+  function fitRoutes() {
+    const ids=new Set(projection.drawn.flatMap(edge=>[edge.from.world.id,edge.to.world.id]));
+    const fitted=fitUniverseWorlds(visible.flatMap((world,i)=>ids.has(world.id)?[layout.positions[i]!]:[]));
+    if(fitted){setPan(fitted);setExploring(true);}
   }
   return <section className="universe-view" aria-label="Genesis Universe">
     <div className="universe-toolbar">
@@ -367,19 +385,20 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
         if (exploring) setExploring(false);
         else { setPan(camera); setExploring(true); }
       }}><AtlasIcon name="explore"/>Explore</button>
-      <button aria-pressed={paused || reducedMotion} disabled={reducedMotion} onClick={() => setPaused(value => !value)}><AtlasIcon name="pause"/>{paused || reducedMotion ? "Motion paused" : "Pause motion"}</button>
+      {projection.drawn.length>0 && <button onClick={fitRoutes} title="Frame the worlds with drawn routes in this scene"><AtlasIcon name="overview"/>Fit routes</button>}
+      <button aria-pressed={motionStopped} disabled={reducedMotion||systemReduced} onClick={() => setPaused(value => !value)}><AtlasIcon name="pause"/>{reducedMotion||systemReduced?"Reduced motion":paused?"Resume motion":"Pause motion"}</button>
       <button className="primary-action" onClick={() => onNavigate({ kind: "new" })}><AtlasIcon name="newPage"/>New page</button>
     </div>
     <div className="universe-layout">
-      <div className={`universe-scene${paused || reducedMotion ? " universe-paused" : ""}`}>
+      <div className={`universe-scene${motionStopped ? " universe-paused" : ""}`}>
         <Scene worlds={visible} positions={layout.positions} bands={layout.bands} regions={regions} onRegion={enterRegion} selected={selected} selectedPage={selectedPage} orbitPage={currentOrbit} camera={camera}
-          paused={paused || reducedMotion} visit={visit} favourites={favourites} jumpTargets={jumpTargets} drawnRoutes={projection.drawn} onWorld={travel} onPage={(id,pageId)=>jumpTargets.has(pageId)?travelRoute(id,pageId):travel(id,pageId)}/>
+          paused={motionStopped} visit={visit} favourites={favourites} jumpTargets={jumpTargets} drawnRoutes={projection.drawn} onWorld={travel} onPage={(id,pageId)=>jumpTargets.has(pageId)?travelRoute(id,pageId):travel(id,pageId)}/>
         <div className="universe-coordinate">{regionName} / SECTOR {currentSector + 1} OF {sectorCount}</div>
         {outsideCount > 0 && <div className="universe-route-indicator" aria-label={`${outsideCount} saved connections beyond the current scene`}><AtlasIcon name="jump"/>{outsideCount} connections beyond this scene</div>}
         {!visible.length && <div className="universe-empty"><strong>{region === "all" ? "Every universe starts somewhere." : "No destinations in this region yet."}</strong><p>{region === "all" ? "Create a notebook or save your first page." : "Assign a notebook in the notebook manager, or select All regions."}</p><button onClick={() => onNavigate({kind: "notebook", filter: "all"})}><AtlasIcon name="notebook"/>Open notebooks</button></div>}
         {exploring && <div className="universe-flight-controls" aria-label="Free camera controls">
           <button aria-label="Move left" onClick={() => move(-65, 0)}><AtlasIcon name="left"/></button><button aria-label="Move up" onClick={() => move(0, -65)}><AtlasIcon name="up"/></button><button aria-label="Move down" onClick={() => move(0, 65)}><AtlasIcon name="down"/></button><button aria-label="Move right" onClick={() => move(65, 0)}><AtlasIcon name="right"/></button>
-          <button aria-label="Zoom out" onClick={() => move(0, 0, pan.zoom - .25)}><AtlasIcon name="minus"/></button><button aria-label="Zoom in" onClick={() => move(0, 0, pan.zoom + .25)}><AtlasIcon name="plus"/></button>
+          <button aria-label="Zoom out" onClick={() => move(0, 0, -.25)}><AtlasIcon name="minus"/></button><button aria-label="Zoom in" onClick={() => move(0, 0, .25)}><AtlasIcon name="plus"/></button>
         </div>}
         <div className="universe-legend"><span><AtlasIcon name="planet"/>Planet · notebook</span><span><AtlasIcon name="moon"/>Moon · Markdown / orbit bond</span><span><AtlasIcon name="comet"/>Comet · loose page</span>{layout.bands.length > 0 && <span><AtlasIcon name="universe"/>Region · notebook group</span>}{indexEnabled && <><span className="universe-route-key local">Local arc</span><span className="universe-route-key wormhole">Wormhole</span></>}</div>
       </div>
