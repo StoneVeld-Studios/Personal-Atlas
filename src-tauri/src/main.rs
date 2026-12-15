@@ -7,6 +7,11 @@ mod host_bootstrap;
 
 use documents::{Document, DocumentSummary, DraftState, Notebook, Region, RevisionSummary, SaveDocument, Store};
 use tauri::{Manager, State};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+// Only a native close request can arm this one-window handshake.
+#[derive(Default)]
+struct CloseGate(AtomicBool);
 
 // SQLite work runs on a blocking worker, rather than freezing the UI.
 async fn run_db<T: Send + 'static>(
@@ -50,6 +55,24 @@ async fn get_recovery(store: State<'_, Store>) -> Result<DraftState, String> {
 async fn replace_recovery(store: State<'_, Store>, generation: i64, draft: Option<SaveDocument>) -> Result<i64, String> {
     let store = store.inner().clone();
     run_db(move || store.recover(generation, draft)).await
+}
+
+/// Confirm the last durable recovery generation before destroying the window.
+#[tauri::command]
+async fn finish_close(window: tauri::WebviewWindow, gate: State<'_, CloseGate>, store: State<'_, Store>, generation: i64) -> Result<(), String> {
+    if window.label() != "main" || !gate.inner().0.load(Ordering::Acquire) {
+        return Err("No native close request is pending.".into());
+    }
+    let store = store.inner().clone();
+    run_db(move || store.confirm_recovery_generation(generation)).await?;
+    if !gate.inner().0.swap(false, Ordering::AcqRel) {
+        return Err("Close request has already been completed.".into());
+    }
+    if window.destroy().is_err() {
+        gate.inner().0.store(true, Ordering::Release);
+        return Err("The window could not close. Try again.".into());
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -127,9 +150,23 @@ fn main() {
             let store = Store::open(directory.join("atlas.sqlite3"))
                 .map_err(std::io::Error::other)?;
             app.manage(store);
+            app.manage(CloseGate::default());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![list_documents, search_documents, get_document, save_document, get_recovery, replace_recovery, list_revisions, get_revision, create_backup, export_markdown, list_notebooks, create_notebook, move_document, list_regions, create_region, move_notebook, read_mission_ledger])
+        .on_window_event(|window, event| {
+            if window.label() != "main" { return; }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                window.state::<CloseGate>().inner().0.store(true, Ordering::Release);
+                if let Some(view) = window.app_handle().get_webview_window("main") {
+                    // Static event only: no document text or dynamic script interpolation.
+                    if let Err(error) = view.eval("window.dispatchEvent(new Event('atlas:close-requested'))") {
+                        eprintln!("Close handshake delivery failed: {error}");
+                    }
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![finish_close, list_documents, search_documents, get_document, save_document, get_recovery, replace_recovery, list_revisions, get_revision, create_backup, export_markdown, list_notebooks, create_notebook, move_document, list_regions, create_region, move_notebook, read_mission_ledger])
         .run(tauri::generate_context!());
     if let Err(error) = result {
         eprintln!("Atlas runtime failed: {error}");

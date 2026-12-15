@@ -948,3 +948,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 :root[data-theme="High contrast"] #document-body[data-current-line="true"]:focus {
   --caret-tint: color-mix(in srgb, var(--text) 15%, transparent);
 }
+
+.close-status { position: fixed; inset: 0 auto auto 50%; transform: translateX(-50%); z-index: 100;
+  max-width: min(92vw, 48rem); width: max-content; padding: .8rem 1rem; background: var(--surface);
+  color: var(--text); border: 1px solid var(--yellow); border-radius: 0 0 6px 6px; box-shadow: 0 4px 16px #0005; }
+.close-status button { margin-inline-start: .5rem; }

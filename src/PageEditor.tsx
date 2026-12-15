@@ -1,3 +1,4 @@
+import type { CloseCheckpoint } from "./safeClose";
 import { SESSION_KEY, parseEditorSession, resolveEditorSession, restoreViewport, type EditorSession, type SessionViewport } from "./editorSession";
 import { useCurrentLine } from "./useCurrentLine";
 import EditorMargin from "./EditorMargin";
@@ -7,7 +8,7 @@ import ToolbarCustomize from "./ToolbarCustomize";
 import { editorCommands, type EditorCommandId } from "./editorCommands";
 import { traceMark } from "./inputTrace";
 import { AtlasIcon, formatIcons, symbolIcons } from "./AtlasIcon";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import Markdown from "react-markdown";
 import VisualEditor, { type VisualEditorHandle } from "./VisualEditor";
@@ -38,10 +39,11 @@ function sameDraft(a: SaveRequest | null, b: SaveRequest | null): boolean {
 }
 
 /** Explicit document saves and independent, serialized local draft checkpoints. */
-export default function PageEditor({ level, intent, onIntentConsumed, favourites, onToggleFavourite, preferences = defaultPreferences, onPreferences = () => {}, active = true, focusMode = false, onToggleFocus = () => {}, tabHost = null, onShowPage = () => {}, resumeOnMount = false }: {
+export default function PageEditor({ level, intent, onIntentConsumed, favourites, onToggleFavourite, preferences = defaultPreferences, onPreferences = () => {}, active = true, focusMode = false, onToggleFocus = () => {}, tabHost = null, onShowPage = () => {}, resumeOnMount = false, closeCheckpoint }: {
   level: WorkspaceLevel;
   active?: boolean;
   resumeOnMount?: boolean;
+  closeCheckpoint?: RefObject<CloseCheckpoint | null>;
   focusMode?: boolean;
   onToggleFocus?: () => void;
   tabHost?: HTMLElement | null;
@@ -104,7 +106,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   function setBody(value: string) { setEditHistory(previous => recordEdit(previous, value)); }
   function resetBody(value: string) { setEditHistory(newHistory(value)); }
   function undoBody(redo = false) {
-    if (busy || !ready) return;
+    if (busy || !ready || locked.current || composing.current) return;
     setEditHistory(redo ? redoEdit : undoEdit);
     setFormatOpen(false);
     window.requestAnimationFrame(() => editor.current?.focus());
@@ -291,8 +293,32 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     return work;
   }
 
+  // Read the latest committed editor state, including when its page is hidden.
+  useLayoutEffect(() => {
+    if (!closeCheckpoint) return;
+    closeCheckpoint.current = async () => {
+      if (!ready || busy || locked.current || composing.current) throw new Error("Finish the current edit or storage operation, then try closing again.");
+      if (mode === "write" && editor.current && editor.current.value !== body.replace(/\r\n?/g,"\n")) throw new Error("Editor input is still settling. Try closing again.");
+      locked.current=true;
+      cancelTimer();
+      setBusy(true);
+      const release = () => { locked.current=false; setBusy(false); };
+      try {
+        const next = dirty ? request() : null;
+        await checkpoint(next);
+        setRecoveryStatus(next ? "saved" : "idle");
+        setRecoveryError("");
+        return {generation:generation.current,release};
+      } catch (error) {
+        setRecoveryStatus("failed"); setRecoveryError(errorMessage(error));
+        release(); throw error;
+      }
+    };
+    return () => { closeCheckpoint.current=null; };
+  });
+
   useEffect(() => {
-    if (!ready || busy) return;
+    if (!ready || busy || locked.current) return;
     const next = dirty ? request() : null;
     // Always enqueue, even if the current snapshot matches the last confirmed
     // one: an earlier, in-flight write may still change the recovery slot.
@@ -1427,6 +1453,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           </div>
         </> : mode === "visual" ? <VisualEditor ref={visual} body={body} onBlockChange={setActiveBlock} onSelectionChange={selectionChanged} pages={items} disabled={busy || !ready}
           preserveLines={preferences.preserveLines} spellcheck={preferences.spellcheck} wordWrap={preferences.wordWrap} onChange={setBody}
+          onCompositionChange={value => { composing.current=value; }}
           onOpen={id => open(id, true)} onTask={busy || !ready ? undefined : changeTask} onUndo={undoBody} />
           : <div ref={preview} className={`markdown-preview${preferences.preserveLines ? " preserve-lines" : ""}`} aria-label="Rendered Markdown">
           {body.trim() ? <Markdown {...localPreviewOptions(items, id => open(id, true), busy || !ready ? undefined : changeTask, true)}>{body}</Markdown>

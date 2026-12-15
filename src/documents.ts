@@ -61,6 +61,7 @@ export const documents = {
   createNotebook: (name: string) => invoke<Notebook>("create_notebook", { name }),
   moveDocument: (id: number, expectedNotebookId: number | null, notebookId: number | null) =>
     invoke<void>("move_document", { id, expectedNotebookId, notebookId }),
+  finishClose: (generation: number) => invoke<void>("finish_close", { generation }),
   recovery: () => readWithDeadline(invoke<DraftState>("get_recovery")),
   replaceRecovery: (generation: number, draft: SaveRequest | null) =>
     invoke<number>("replace_recovery", { generation, draft }),

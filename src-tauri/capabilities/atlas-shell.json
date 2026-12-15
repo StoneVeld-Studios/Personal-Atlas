@@ -12,6 +12,7 @@
     "allow-save-document",
     "allow-get-recovery",
     "allow-replace-recovery",
+    "allow-finish-close",
     "allow-list-revisions",
     "allow-get-revision",
     "allow-create-backup",

@@ -1,6 +1,9 @@
 import { stopInputTrace } from "./inputTrace";
 import { AtlasIcon, sectionIcons } from "./AtlasIcon";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { documents, errorMessage } from "./documents";
+import { completeSafeClose, type CloseCheckpoint } from "./safeClose";
 import Settings from "./Settings";
 import PageEditor from "./PageEditor";
 import Horizon from "./Horizon";
@@ -41,6 +44,24 @@ export default function App() {
   }, [entered, section, universeOpen]);
   const [tabHost, setTabHost] = useState<HTMLDivElement | null>(null);
   const [visitedPage, setVisitedPage] = useState(false);
+  const closeCheckpoint = useRef<CloseCheckpoint | null>(null);
+  const closing = useRef(false);
+  const [closePending,setClosePending] = useState(false);
+  const [closeError,setCloseError] = useState("");
+  useLayoutEffect(() => {
+    const onClose = () => {
+      if (closing.current) return;
+      closing.current=true;
+      flushSync(() => { setClosePending(true); setCloseError(""); });
+      void completeSafeClose(visitedPage,closeCheckpoint.current,documents.recovery,documents.finishClose).catch(error => {
+        closing.current=false;
+        setClosePending(false);
+        setCloseError("Window kept open: " + errorMessage(error));
+      });
+    };
+    window.addEventListener("atlas:close-requested",onClose);
+    return () => window.removeEventListener("atlas:close-requested",onClose);
+  },[visitedPage]);
   const [resumeOnMount, setResumeOnMount] = useState(false);
   const [preferenceWarning, setPreferenceWarning] = useState("");
   const [pageIntent, setPageIntent] = useState<PageIntent | null>(null);
@@ -132,7 +153,9 @@ export default function App() {
   }
 
   return <>
-    <main className="gateway" hidden={entered}>
+    {closePending && <div className="close-status" role="status">Protecting latest work before closing…</div>}
+    {closeError && <div className="close-status" role="alert">{closeError} <button type="button" onClick={()=>setCloseError("")}><AtlasIcon name="close"/>Dismiss</button></div>}
+    <main className="gateway" hidden={entered} inert={closePending}>
       <header className="gateway-header">
         <div><p className="eyebrow">PERSONAL ATLAS / GENESIS</p><h1 ref={gatewayHeading} tabIndex={-1}>Gateway</h1></div>
         <p className="muted">Your workspace. Your settings.</p>
@@ -146,7 +169,7 @@ export default function App() {
         <button className="primary-action" onClick={() => changeView(true)}><AtlasIcon name="right"/>Enter workspace</button>
       </footer>
     </main>
-    <div className={`workspace${focusMode ? " focus-mode" : ""}`} hidden={!entered}>
+    <div className={`workspace${focusMode ? " focus-mode" : ""}`} hidden={!entered} inert={closePending}>
       <header>
         <strong>Personal Atlas</strong>
         <div className="workspace-header-actions">
@@ -178,7 +201,7 @@ export default function App() {
           <p className="muted">This section is a preview. Document editing is available in Page.</p>
         </div>}
         {visitedPage && <div className="page-editor-host" hidden={section !== "Page"}>
-          <PageEditor resumeOnMount={resumeOnMount} tabHost={tabHost} onShowPage={() => navigate("Page")} active={entered && section === "Page"} focusMode={focusMode} onToggleFocus={() => setFocusMode(value => !value)} preferences={preferences} onPreferences={patchPreferences} favourites={preferences.favourites} onToggleFavourite={toggleFavourite} level={preferences.level} intent={pageIntent} onIntentConsumed={() => setPageIntent(null)} />
+          <PageEditor closeCheckpoint={closeCheckpoint} resumeOnMount={resumeOnMount} tabHost={tabHost} onShowPage={() => navigate("Page")} active={entered && section === "Page"} focusMode={focusMode} onToggleFocus={() => setFocusMode(value => !value)} preferences={preferences} onPreferences={patchPreferences} favourites={preferences.favourites} onToggleFavourite={toggleFavourite} level={preferences.level} intent={pageIntent} onIntentConsumed={() => setPageIntent(null)} />
         </div>}
       </main>
     </div>

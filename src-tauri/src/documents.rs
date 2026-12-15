@@ -435,6 +435,13 @@ impl Store {
         move_document(&mut connect(&self.path)?, id, expected, target)
     }
 
+    pub fn confirm_recovery_generation(&self, expected: i64) -> Result<()> {
+        if self.draft()?.generation != expected {
+            return Err("Recovery changed before close. Try closing again.".into());
+        }
+        Ok(())
+    }
+
     pub fn draft(&self) -> Result<DraftState> {
         read_draft(&connect(&self.path)?)
     }
@@ -556,6 +563,17 @@ mod tests {
         let recovered = Store::open(path).unwrap().draft().unwrap();
         assert_eq!(recovered.generation, 1);
         assert_eq!(recovered.draft.unwrap().body, "# Unsaved");
+    }
+
+    #[test]
+    fn close_confirmation_requires_latest_durable_generation() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::open(directory.path().join("atlas.sqlite3")).unwrap();
+        assert!(store.confirm_recovery_generation(0).is_ok());
+        assert_eq!(store.recover(0, Some(draft("Page", "latest edit"))).unwrap(), 1);
+        assert!(store.confirm_recovery_generation(0).is_err());
+        assert!(store.confirm_recovery_generation(1).is_ok());
+        assert_eq!(store.draft().unwrap().draft.unwrap().body, "latest edit");
     }
 
     #[test]

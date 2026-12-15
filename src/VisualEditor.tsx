@@ -26,6 +26,7 @@ interface Props {
   spellcheck: boolean;
   wordWrap: boolean;
   onChange: (value: string) => void;
+  onCompositionChange?: (value: boolean) => void;
   onOpen: (id: number) => void;
   onTask?: (offset: number, checked: boolean) => void;
   onUndo: (redo?: boolean) => void;
@@ -34,7 +35,7 @@ interface Props {
 }
 
 /** Edit one exact source range; the rest of the document stays untouched. */
-export default function VisualEditor({ ref, body, pages, disabled, preserveLines, spellcheck, wordWrap, onChange, onOpen, onTask, onUndo, onBlockChange, onSelectionChange }: Props) {
+export default function VisualEditor({ ref, body, pages, disabled, preserveLines, spellcheck, wordWrap, onChange, onCompositionChange, onOpen, onTask, onUndo, onBlockChange, onSelectionChange }: Props) {
   const blocks = useMemo(() => visualBlocks(body), [body]);
   const [range, setRange] = useState<SourceRange | null>(null);
   const [message, setMessage] = useState("");
@@ -177,6 +178,7 @@ export default function VisualEditor({ ref, body, pages, disabled, preserveLines
         </div>
         <textarea ref={field} aria-label="Selected block text" disabled={disabled} spellCheck={spellcheck} wrap={wordWrap ? "soft" : "off"}
           value={body.slice(current.start, current.end)} onChange={event => replace(event.target.value)}
+          onCompositionStart={() => onCompositionChange?.(true)} onCompositionEnd={() => onCompositionChange?.(false)}
           onSelect={() => { const selected = selection(); if (selected) onSelectionChange(selected); }}
           onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && ["z", "y"].includes(event.key.toLowerCase())) { event.preventDefault(); onUndo(event.shiftKey || event.key.toLowerCase() === "y"); } }} />
         <small className="muted">Live preview · select text and use Format above.</small>
