@@ -1,6 +1,6 @@
 import { pageFacts } from "./connectionsModel.ts";
 import type { DocumentSummary } from "./documents";
-import type { Point, World, WorldId } from "./universeModel";
+import { MOONS_PER_VIEW, destinationRegion, locateWorld, groupWorldsForMap, filterWorlds, type RegionFilter, type Point, type World, type WorldId } from "./universeModel.ts";
 
 export const OVERVIEW_MOONS = 6;
 export type JumpKind = "local" | "wormhole";
@@ -56,4 +56,50 @@ export function universeRoutes(body: string, pages: readonly DocumentSummary[], 
     destinations: worlds.flatMap(world => world.pages.filter(page => targets.has(page.id)).map(page => ({ world, page }))),
     unresolved: facts.unresolved,
   };
+}
+
+/** Classify actual rendered endpoints without moving the user's camera or scope. */
+export type RouteLocation = "visible" | "other-region" | "other-sector" | "other-orbit";
+export interface RouteScope {
+  region: RegionFilter;
+  visible: readonly World[];
+  selected: WorldId | null;
+  orbit: number;
+}
+export function routeLocation(destination: JumpDestination, scope: RouteScope): RouteLocation {
+  const {world,page} = destination;
+  if (scope.region !== "all" && world.regionId !== (scope.region === "unassigned" ? null : scope.region)) return "other-region";
+  const visibleWorld=scope.visible.find(item=>item.id===world.id);
+  if (!visibleWorld) return "other-sector";
+  const selected=scope.selected===world.id;
+  const start=selected ? scope.orbit*MOONS_PER_VIEW : 0;
+  return visibleWorld.pages.slice(start,start+(selected?MOONS_PER_VIEW:OVERVIEW_MOONS)).some(item=>item.id===page.id)
+    ? "visible" : "other-orbit";
+}
+
+export function summarizeRouteScope(destinations: readonly JumpDestination[], source: number, scope: RouteScope) {
+  const counts: Record<RouteLocation,number> = {visible:0,"other-region":0,"other-sector":0,"other-orbit":0};
+  for(const destination of destinations) if(destination.page.id!==source) counts[routeLocation(destination,scope)]++;
+  return counts;
+}
+
+/** Restore the source by stable identity, not by stale array offsets.
+ * If the original region has changed, retain the page rather than invent a location. */
+export interface JumpOrigin {
+  region: RegionFilter;
+  world: WorldId;
+  page: number;
+  sector: number;
+  exploring: boolean;
+  pan: Point & {zoom:number};
+}
+export function resolveJumpOrigin(origin: JumpOrigin, worlds: readonly World[], regionIds: readonly number[]) {
+  const world=worlds.find(item=>item.pages.some(page=>page.id===origin.page));
+  if(!world) return null;
+  const originalRegion=typeof origin.region==="number"&&!regionIds.includes(origin.region)?"all":origin.region;
+  const region=destinationRegion(originalRegion,world);
+  const sector=locateWorld(groupWorldsForMap(filterWorlds(worlds,region)),world.id);
+  const orbit=Math.floor(world.pages.findIndex(page=>page.id===origin.page)/MOONS_PER_VIEW);
+  const sameScope=region===origin.region && world.id===origin.world && sector===origin.sector;
+  return {region,sector,orbit,world:world.id,page:origin.page,exploring:sameScope&&origin.exploring,pan:origin.pan};
 }

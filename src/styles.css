@@ -953,3 +953,10 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   max-width: min(92vw, 48rem); width: max-content; padding: .8rem 1rem; background: var(--surface);
   color: var(--text); border: 1px solid var(--yellow); border-radius: 0 0 6px 6px; box-shadow: 0 4px 16px #0005; }
 .close-status button { margin-inline-start: .5rem; }
+
+/* Off-scene routes remain discoverable without fabricating map endpoints. */
+.universe-route-indicator { position:absolute; top:2rem; left:.7rem; max-width:80%; padding:.3rem .5rem;
+  border:1px solid #6b9a79; border-radius:5px; background:#111e19ed; color:#c9e8d0; font-size:.78rem; pointer-events:none; }
+.universe-scope-counts { display:flex; flex-wrap:wrap; gap:.25rem .45rem; padding:.3rem 0; }
+.universe-scope-counts small { border:1px solid var(--border); border-radius:4px; padding:.15rem .3rem; color:var(--muted); }
+.universe-jump-list .route-location { margin-top:.15rem; color:var(--text); }

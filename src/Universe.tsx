@@ -2,7 +2,7 @@ import { traceMark } from "./inputTrace";
 import { AtlasIcon } from "./AtlasIcon";
 import { memo, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useUniverseRoutes } from "./useUniverseRoutes";
-import { jumpKind, jumpPath, hasVisibleCrossWorldRoute, OVERVIEW_MOONS, type JumpKind, type UniverseRoutes } from "./universeRoutes";
+import { jumpKind, jumpPath, hasVisibleCrossWorldRoute, OVERVIEW_MOONS, routeLocation, summarizeRouteScope, resolveJumpOrigin, type JumpOrigin, type RouteScope, type JumpKind, type UniverseRoutes } from "./universeRoutes";
 import type { HorizonSnapshot, PageIntent } from "./horizonModel";
 import { buildUniverse, filterWorlds, destinationRegion, type RegionFilter, locateWorld, searchUniverse, groupWorldsForMap, sectorLayout, moonPosition, seededNoise, cometPosition, cometDust,
   MAP_WIDTH, MAP_HEIGHT, WORLDS_PER_SECTOR, MOONS_PER_VIEW, type World, type WorldId, type Point, type RegionBand } from "./universeModel";
@@ -209,7 +209,14 @@ function Scene({ worlds, positions, bands, regions, onRegion, selected, selected
   </svg>;
 }
 
-function JumpLinks({ routes, source, sourceWorld, onTravel }: { routes: UniverseRoutes; source: number; sourceWorld: WorldId; onTravel: (world: WorldId, page: number) => void }) {
+const routeLocationLabels = {
+  visible: "In current scene", "other-region": "Other region",
+  "other-sector": "Other sector", "other-orbit": "Other orbit page",
+} as const;
+function JumpLinks({ routes, source, sourceWorld, scope, regions, onTravel }: {
+  routes: UniverseRoutes; source: number; sourceWorld: WorldId; scope: RouteScope;
+  regions: HorizonSnapshot["regions"]; onTravel: (world: WorldId, page: number) => void;
+}) {
   const [listPage, setListPage] = useState(0);
   const count = Math.max(1, Math.ceil(routes.destinations.length / MOONS_PER_VIEW));
   const current = Math.min(listPage, count - 1);
@@ -220,6 +227,7 @@ function JumpLinks({ routes, source, sourceWorld, onTravel }: { routes: Universe
     {routes.destinations.slice(current * MOONS_PER_VIEW, (current + 1) * MOONS_PER_VIEW).map(({ world, page }) =>
       <button key={page.id} disabled={source === page.id} onClick={() => { traceMark("universe.route.inspector", true); onTravel(world.id, page.id); }}>
         <span><AtlasIcon name="jump"/>{page.title}</span><small>{source === page.id ? "This page" : `${jumpKind(sourceWorld, world.id) === "local" ? "Local arc" : "Wormhole"} · ${world.name}`}</small>
+        {source !== page.id && <small className="route-location">{routeLocationLabels[routeLocation({world,page},scope)]} · {regions.find(region=>region.id===world.regionId)?.name ?? (world.regionId===null?"Unassigned":"Region "+world.regionId)}</small>}
       </button>)}
     {count > 1 && <div className="universe-pagination"><button aria-label="Previous jump destinations" disabled={!current} onClick={() => setListPage(current - 1)}><AtlasIcon name="left"/></button><span>{current + 1}/{count}</span><button aria-label="Next jump destinations" disabled={current + 1 >= count} onClick={() => setListPage(current + 1)}><AtlasIcon name="right"/></button></div>}
   </div>;
@@ -245,6 +253,7 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
   const [selectedPage, setSelectedPage] = useState<number | null>(null);
   const [orbitPage, setOrbitPage] = useState(0);
   const [jumpSource, setJumpSource] = useState<number | null>(null);
+  const [jumpOrigin, setJumpOrigin] = useState<JumpOrigin | null>(null);
   const [query, setQuery] = useState("");
   const [resultPage, setResultPage] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -263,15 +272,20 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
   const matches = useMemo(() => searchUniverse(worlds, query), [worlds, query]);
   const orbitCount = Math.max(1, Math.ceil((world?.pages.length ?? 0) / MOONS_PER_VIEW));
   const currentOrbit = Math.min(orbitPage, orbitCount - 1);
+  const routeScope: RouteScope = {region,visible,selected,orbit:currentOrbit};
+  const routeCounts = inspectingJumps && jumps.routes && page ? summarizeRouteScope(jumps.routes.destinations,page.id,routeScope) : null;
+  const outsideCount = routeCounts ? routeCounts["other-region"] + routeCounts["other-sector"] + routeCounts["other-orbit"] : 0;
+  const returnOrigin = jumpOrigin ? resolveJumpOrigin(jumpOrigin,worlds,regions.map(item=>item.id)) : null;
   const showCrossWorld = inspectingJumps && world !== undefined && hasVisibleCrossWorldRoute(world.id, visible, jumpTargets);
   const camera = exploring ? pan : world && !showCrossWorld ? { ...layout.positions[index]!, zoom: 2.05 } : { x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2, zoom: 1 };
   useEffect(() => {
     traceMark("universe.selection.committed", true);
   }, [selected, selectedPage, region, currentSector]);
-  function travel(id: WorldId, pageId?: number) {
+  function travel(id: WorldId, pageId?: number, preserveOrigin = false) {
     traceMark("universe.travel.enter", true);
     const destination = worlds.find(item => item.id === id);
-    if (!destination) return;
+    if (!destination || (pageId !== undefined && !destination.pages.some(item=>item.id===pageId))) return;
+    if (!preserveOrigin) setJumpOrigin(null);
     const nextRegion = destinationRegion(region, destination);
     setRegionFilter(nextRegion);
     setSector(locateWorld(groupWorldsForMap(filterWorlds(worlds, nextRegion)), id));
@@ -282,7 +296,20 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
     setExploring(false);
     traceMark("universe.travel.queued", true);
   }
+  function travelRoute(id: WorldId, pageId: number) {
+    if (!page || !world || page.id===pageId || !jumpTargets.has(pageId)) return;
+    setJumpOrigin({region,sector:currentSector,world:world.id,page:page.id,exploring,pan});
+    travel(id,pageId,true);
+  }
+  function returnToSource() {
+    if (!returnOrigin) { setJumpOrigin(null); return; }
+    setRegionFilter(returnOrigin.region); setSector(returnOrigin.sector);
+    setSelected(returnOrigin.world); setSelectedPage(returnOrigin.page); setOrbitPage(returnOrigin.orbit);
+    setJumpSource(returnOrigin.page); setPan(returnOrigin.pan); setExploring(returnOrigin.exploring);
+    setJumpOrigin(null);
+  }
   function reset(nextSector = currentSector) {
+    setJumpOrigin(null);
     setSector(nextSector); setSelected(null); setSelectedPage(null); setJumpSource(null); setOrbitPage(0); setExploring(false);
   }
   function enterRegion(next: RegionFilter) {
@@ -330,8 +357,9 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
     <div className="universe-layout">
       <div className={`universe-scene${paused || reducedMotion ? " universe-paused" : ""}`}>
         <Scene worlds={visible} positions={layout.positions} bands={layout.bands} regions={regions} onRegion={enterRegion} selected={selected} selectedPage={selectedPage} orbitPage={currentOrbit} camera={camera}
-          paused={paused || reducedMotion} visit={visit} favourites={favourites} jumpTargets={jumpTargets} onWorld={travel} onPage={travel}/>
+          paused={paused || reducedMotion} visit={visit} favourites={favourites} jumpTargets={jumpTargets} onWorld={travel} onPage={(id,pageId)=>jumpTargets.has(pageId)?travelRoute(id,pageId):travel(id,pageId)}/>
         <div className="universe-coordinate">{regionName} / SECTOR {currentSector + 1} OF {sectorCount}</div>
+        {outsideCount > 0 && <div className="universe-route-indicator" aria-label={`${outsideCount} linked pages outside the current scene`}><AtlasIcon name="jump"/>{outsideCount} beyond this scene</div>}
         {!visible.length && <div className="universe-empty"><strong>{region === "all" ? "Every universe starts somewhere." : "No destinations in this region yet."}</strong><p>{region === "all" ? "Create a notebook or save your first page." : "Assign a notebook in the notebook manager, or select All regions."}</p><button onClick={() => onNavigate({kind: "notebook", filter: "all"})}><AtlasIcon name="notebook"/>Open notebooks</button></div>}
         {exploring && <div className="universe-flight-controls" aria-label="Free camera controls">
           <button aria-label="Move left" onClick={() => move(-65, 0)}><AtlasIcon name="left"/></button><button aria-label="Move up" onClick={() => move(0, -65)}><AtlasIcon name="up"/></button><button aria-label="Move down" onClick={() => move(0, 65)}><AtlasIcon name="down"/></button><button aria-label="Move right" onClick={() => move(65, 0)}><AtlasIcon name="right"/></button>
@@ -342,6 +370,7 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
       <aside className="universe-inspector" aria-label="Universe navigator">
         <p className="eyebrow">{world ? "DESTINATION" : "NAVIGATOR"}</p>
         <h2>{world?.name ?? "Your universe"}</h2>
+        {jumpOrigin && <button disabled={!returnOrigin} onClick={returnToSource}><AtlasIcon name="left"/>{returnOrigin?"Return to Jump source":"Jump source unavailable"}</button>}
         {sectorCount > 1 && <div className="universe-pagination"><button aria-label="Previous sector" disabled={!currentSector} onClick={() => reset(currentSector - 1)}><AtlasIcon name="left"/>Sector</button><span>{currentSector + 1}/{sectorCount}</span><button aria-label="Next sector" disabled={currentSector + 1 >= sectorCount} onClick={() => reset(currentSector + 1)}><AtlasIcon name="right"/>Sector</button></div>}
         {world ? <>
           <p className="muted">{world.pages.length} saved {world.pages.length === 1 ? "page" : "pages"}</p>
@@ -354,11 +383,14 @@ export default function Universe({ snapshot, favourites, reducedMotion, visit, o
               <p className="eyebrow">JUMP ROUTES · SAVED LINKS</p>
               {jumps.loading && <p role="status">Reading saved page…</p>}
               {jumps.error && <><p role="alert">{jumps.error}</p><button onClick={jumps.refresh}><AtlasIcon name="refresh"/>Retry</button></>}
-              {jumps.routes && <JumpLinks key={page.id} routes={jumps.routes} source={page.id} sourceWorld={world.id} onTravel={travel}/>}
+              {routeCounts && <div className="universe-scope-counts" aria-label="Jump destinations by scope">
+                {(Object.keys(routeLocationLabels) as (keyof typeof routeLocationLabels)[]).filter(key=>key==="visible"||routeCounts[key]>0).map(key=><small key={key}>{routeLocationLabels[key]}: <strong>{routeCounts[key]}</strong></small>)}
+              </div>}
+              {jumps.routes && <JumpLinks key={page.id} routes={jumps.routes} source={page.id} sourceWorld={world.id} scope={routeScope} regions={regions} onTravel={travelRoute}/>}
             </div>}
           </div>}
           <button onClick={() => onNavigate({kind: "notebook", filter: world.id})}><AtlasIcon name={world.id === "loose" ? "comet" : "notebook"}/>Inspect {world.id === "loose" ? "loose pages" : "notebook"} →</button>
-          {orbitCount > 1 && <div className="universe-pagination"><button aria-label="Previous orbit page" disabled={!currentOrbit} onClick={() => {setOrbitPage(currentOrbit - 1); setSelectedPage(null); setJumpSource(null);}}><AtlasIcon name="left"/></button><span>{currentOrbit + 1} / {orbitCount}</span><button aria-label="Next orbit page" disabled={currentOrbit + 1 >= orbitCount} onClick={() => {setOrbitPage(currentOrbit + 1); setSelectedPage(null); setJumpSource(null);}}><AtlasIcon name="right"/></button></div>}
+          {orbitCount > 1 && <div className="universe-pagination"><button aria-label="Previous orbit page" disabled={!currentOrbit} onClick={() => {setOrbitPage(currentOrbit - 1); setSelectedPage(null); setJumpSource(null); setJumpOrigin(null);}}><AtlasIcon name="left"/></button><span>{currentOrbit + 1} / {orbitCount}</span><button aria-label="Next orbit page" disabled={currentOrbit + 1 >= orbitCount} onClick={() => {setOrbitPage(currentOrbit + 1); setSelectedPage(null); setJumpSource(null); setJumpOrigin(null);}}><AtlasIcon name="right"/></button></div>}
           <div className="universe-list">{world.pages.slice(currentOrbit * MOONS_PER_VIEW, (currentOrbit + 1) * MOONS_PER_VIEW).map(item =>
             <button key={item.id} aria-pressed={selectedPage === item.id} onClick={() => travel(world.id, item.id)}><AtlasIcon name={favourites.includes(item.id) ? "favourite" : world.id === "loose" ? "comet" : "moon"}/>{item.title}</button>)}</div>
           {!world.pages.length && <p className="muted">No moons yet.</p>}

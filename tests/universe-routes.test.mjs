@@ -71,3 +71,31 @@ test("local route bends outside the planet and preserves exact moving endpoints"
   assert.equal(jumpPath({ x: 10, y: 0 }, { x: 110, y: 0 }), "M 10 0 Q 60 18 110 0");
   assert.ok(!jumpPath({ x: 0, y: 0 }, { x: 77, y: 0 }, { x: 0, y: 0 }).includes("NaN"));
 });
+
+test("route scope distinguishes region, sector and orbit without changing selection", async () => {
+  const {routeLocation,summarizeRouteScope}=await import("../src/universeRoutes.ts");
+  const first=worlds.find(w=>w.id===1);
+  const distant=worlds.find(w=>w.id===15);
+  const local={world:first,page:first.pages.find(p=>p.id===29)};
+  const target={world:distant,page:distant.pages.find(p=>p.id===26)};
+  const scope={region:1,visible:[first],selected:1,orbit:0};
+  assert.equal(routeLocation(local,scope),"visible");
+  assert.equal(routeLocation(target,scope),"other-region");
+  assert.equal(routeLocation(target,{...scope,region:"all"}),"other-sector");
+  assert.equal(routeLocation(target,{...scope,region:"all",visible:[first,distant]}),"other-orbit");
+  assert.equal(routeLocation(target,{...scope,region:2,visible:[distant],selected:15,orbit:2}),"visible");
+  assert.deepEqual(summarizeRouteScope([local,target,{world:first,page:first.pages[0]}],1,scope),
+    {visible:1,"other-region":1,"other-sector":0,"other-orbit":0});
+});
+test("return to Jump source resolves stable IDs and respects changed region membership", async () => {
+  const {resolveJumpOrigin}=await import("../src/universeRoutes.ts");
+  const origin={region:1,sector:0,world:1,page:1,exploring:true,pan:{x:120,y:150,zoom:1.5}};
+  assert.deepEqual(resolveJumpOrigin(origin,worlds,[1,2]),{...origin,orbit:0});
+  const moved=buildUniverse({...snapshot,pages:pages.map(p=>p.id===1?{...p,notebookId:15}:p)});
+  const result=resolveJumpOrigin(origin,moved,[1,2]);
+  assert.equal(result.region,2);
+  assert.equal(result.world,15);
+  assert.equal(result.page,1);
+  assert.equal(result.exploring,false);
+  assert.equal(resolveJumpOrigin(origin,worlds.filter(w=>w.id!==1),[1,2]),null);
+});
