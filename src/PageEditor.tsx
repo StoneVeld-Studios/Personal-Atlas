@@ -1,3 +1,4 @@
+import { SESSION_KEY, parseEditorSession, resolveEditorSession, restoreViewport, type EditorSession, type SessionViewport } from "./editorSession";
 import { useCurrentLine } from "./useCurrentLine";
 import EditorMargin from "./EditorMargin";
 import { cursorPosition, revisionLineStates } from "./editorMargin";
@@ -37,9 +38,10 @@ function sameDraft(a: SaveRequest | null, b: SaveRequest | null): boolean {
 }
 
 /** Explicit document saves and independent, serialized local draft checkpoints. */
-export default function PageEditor({ level, intent, onIntentConsumed, favourites, onToggleFavourite, preferences = defaultPreferences, onPreferences = () => {}, active = true, focusMode = false, onToggleFocus = () => {}, tabHost = null, onShowPage = () => {} }: {
+export default function PageEditor({ level, intent, onIntentConsumed, favourites, onToggleFavourite, preferences = defaultPreferences, onPreferences = () => {}, active = true, focusMode = false, onToggleFocus = () => {}, tabHost = null, onShowPage = () => {}, resumeOnMount = false }: {
   level: WorkspaceLevel;
   active?: boolean;
+  resumeOnMount?: boolean;
   focusMode?: boolean;
   onToggleFocus?: () => void;
   tabHost?: HTMLElement | null;
@@ -131,6 +133,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const preferredMode = preferences.editorView === "Preview" ? "preview" : preferences.editorView === "Visual" ? "visual" : "write";
   const [mode, setMode] = useState<"write" | "preview" | "visual">(preferredMode);
   const [openTabs, setOpenTabs] = useState<number[]>([]);
+  const [sessionWarning, setSessionWarning] = useState("");
+  const pendingViewport = useRef<{id:number;revision:number;viewport:SessionViewport} | null>(null);
   const [focusToolsVisible, setFocusToolsVisible] = useState(false);
   const [recoveryStatus, setRecoveryStatus] = useState<"idle" | "pending" | "saved" | "failed">("idle");
   const [recoveryError, setRecoveryError] = useState("");
@@ -314,6 +318,44 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     };
   }, [ready, busy, dirty, saved, title, body, recoveryRetry]);
 
+  // Session metadata is best-effort only; native recovery remains authoritative.
+  useEffect(() => {
+    if (!active || !ready || busy) return;
+    const field = mode === "write" ? editor.current : null;
+    const pending = pendingViewport.current;
+    if (pending && field && !dirty && saved?.id === pending.id && saved.revision === pending.revision) {
+      const v = pending.viewport;
+      field.setSelectionRange(v.start,v.end,v.direction);
+      field.scrollTop = v.top; field.scrollLeft = v.left;
+      updateCursor(field);
+    }
+    pendingViewport.current = null;
+    let timer: number | undefined;
+    const persist = () => {
+      const snapshot: EditorSession = {version:1,tabs:openTabs,activeId:saved?.id ?? null,
+        revision:saved?.revision ?? null,mode,
+        viewport:field && !dirty && saved && field.value === body ? {
+          start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,
+          top:field.scrollTop,left:field.scrollLeft} : null};
+      try {
+        const encoded = JSON.stringify(parseEditorSession(JSON.stringify(snapshot)));
+        if (window.localStorage.getItem(SESSION_KEY) !== encoded) window.localStorage.setItem(SESSION_KEY,encoded);
+      } catch { setSessionWarning("Editing session could not be saved. Document recovery is separate."); }
+    };
+    const schedule = () => { window.clearTimeout(timer); timer = window.setTimeout(persist,150); };
+    persist();
+    const events = ["select","scroll","keyup","pointerup"] as const;
+    for (const event of events) field?.addEventListener(event,schedule,{passive:true});
+    field?.addEventListener("blur",persist);
+    window.addEventListener("pagehide",persist);
+    return () => {
+      window.clearTimeout(timer);
+      for (const event of events) field?.removeEventListener(event,schedule);
+      field?.removeEventListener("blur",persist);
+      window.removeEventListener("pagehide",persist);
+    };
+  },[active,ready,busy,openTabs,saved?.id,saved?.revision,body,dirty,mode]);
+
   useEffect(() => {
     if (!dirty || recoveryStatus === "saved") return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -349,14 +391,23 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }
 
   async function refresh() {
-    setItems(await documents.list());
+    const listed = await documents.list();
+    setItems(listed);
+    return listed;
   }
 
   async function initialize() {
-    await refresh();
+    const listed = await refresh();
     const state = await documents.recovery();
     generation.current = state.generation;
     persisted.current = state.draft;
+    let session: EditorSession | null = null;
+    if (resumeOnMount) {
+      try { session = parseEditorSession(window.localStorage.getItem(SESSION_KEY)); }
+      catch { setSessionWarning("Previous editing session could not be read."); }
+    }
+    const resolved = resolveEditorSession(session, resumeOnMount ? preferences.lastPageId : null, listed.map(page => page.id));
+    if (resumeOnMount) setOpenTabs(resolved.tabs);
     if (state.draft) {
       const recovered = state.draft;
       // Reopen against the original revision only. Changed/missing originals
@@ -383,6 +434,19 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
       setMode("write");
       setTitle(recovered.title);
       resetBody(recovered.body);
+    } else if (resumeOnMount && resolved.activeId !== null) {
+      try {
+        const restored = await documents.get(resolved.activeId);
+        load(restored);
+        if (session?.activeId === restored.id) {
+          setMode(session.mode);
+          const viewport = restoreViewport(session, restored.id, restored.revision, restored.body.length);
+          if (viewport) pendingViewport.current = {id:restored.id,revision:restored.revision,viewport};
+        }
+        setNotice("Previous editing session restored.");
+      } catch {
+        setSessionWarning("The previous page could not be opened. Other saved pages remain available.");
+      }
     }
     setReady(true);
   }
@@ -392,6 +456,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }, []);
 
   function load(document: AtlasDocument | null) {
+    pendingViewport.current = null;
     setContextTarget(null);
     setPreviousSave(null);
     visual.current?.finish();
@@ -1393,6 +1458,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           {notice && <span className="page-notice saved-indicator" role="status" title={notice}>{notice}</span>}
         </div>
         <div className="editor-status" aria-live="polite">
+        {sessionWarning && <p role="alert" className="muted">{sessionWarning}</p>}
         {simple && dirty && !title.trim() && <p className="muted">Give your page a title before saving.</p>}
         {recoveryStatus === "failed" && <div role="alert" className="editor-error">
           <p>Recovery not confirmed: {recoveryError}</p>

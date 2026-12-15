@@ -41,6 +41,8 @@ export default function App() {
   }, [entered, section, universeOpen]);
   const [tabHost, setTabHost] = useState<HTMLDivElement | null>(null);
   const [visitedPage, setVisitedPage] = useState(false);
+  const [resumeOnMount, setResumeOnMount] = useState(false);
+  const [preferenceWarning, setPreferenceWarning] = useState("");
   const [pageIntent, setPageIntent] = useState<PageIntent | null>(null);
   const [discoveryOpen, setDiscoveryOpen] = useState(false);
   const discoveryButton = useRef<HTMLButtonElement>(null);
@@ -87,8 +89,8 @@ export default function App() {
     document.documentElement.dataset.pageWidth = preferences.pageWidth;
     document.documentElement.dataset.reducedMotion = String(preferences.reducedMotion);
     document.documentElement.dataset.largeControls = String(preferences.largeControls);
-    try { window.localStorage.setItem(PREF_KEY, JSON.stringify(preferences)); }
-    catch { /* The current session remains usable if local preferences cannot persist. */ }
+    try { window.localStorage.setItem(PREF_KEY, JSON.stringify(preferences)); setPreferenceWarning(""); }
+    catch { setPreferenceWarning("Workspace preferences could not be saved. Current settings still work for this session."); }
   }, [preferences]);
 
   useEffect(() => { if (preferences.level !== "Advanced") stopInputTrace(); }, [preferences.level]);
@@ -119,9 +121,7 @@ export default function App() {
       if (preferences.startupView !== "Horizon") {
         setSection("Page");
         setVisitedPage(true);
-        if (preferences.startupView === "Resume" && preferences.lastPageId !== null) {
-          setPageIntent({ kind: "page", id: preferences.lastPageId });
-        }
+        setResumeOnMount(preferences.startupView === "Resume");
       }
     }
     // Move focus into the newly visible view after React updates the DOM.
@@ -142,7 +142,7 @@ export default function App() {
         setSection("Horizon");
       }} />
       <footer className="gateway-footer">
-        <p className="muted gateway-note">Preferences apply automatically. Pages stay on this device.</p>
+        <p className="muted gateway-note">Preferences apply automatically. Pages stay on this device.{preferenceWarning && <span role="alert"> {preferenceWarning}</span>}</p>
         <button className="primary-action" onClick={() => changeView(true)}><AtlasIcon name="right"/>Enter workspace</button>
       </footer>
     </main>
@@ -156,6 +156,7 @@ export default function App() {
               onOpen={id => { setDiscoveryOpen(false); openFromHorizon({ kind: "page", id }); }}
               onNew={() => { setDiscoveryOpen(false); openFromHorizon({ kind: "new" }); }} />}
           </div>
+          {preferenceWarning && <span role="alert" className="muted">{preferenceWarning}</span>}
           <span className="workspace-level">{preferences.level}</span>
           <button onClick={() => changeView(false)}><AtlasIcon name="settings"/>Gateway / Settings</button>
         </div>
@@ -177,7 +178,7 @@ export default function App() {
           <p className="muted">This section is a preview. Document editing is available in Page.</p>
         </div>}
         {visitedPage && <div className="page-editor-host" hidden={section !== "Page"}>
-          <PageEditor tabHost={tabHost} onShowPage={() => navigate("Page")} active={entered && section === "Page"} focusMode={focusMode} onToggleFocus={() => setFocusMode(value => !value)} preferences={preferences} onPreferences={patchPreferences} favourites={preferences.favourites} onToggleFavourite={toggleFavourite} level={preferences.level} intent={pageIntent} onIntentConsumed={() => setPageIntent(null)} />
+          <PageEditor resumeOnMount={resumeOnMount} tabHost={tabHost} onShowPage={() => navigate("Page")} active={entered && section === "Page"} focusMode={focusMode} onToggleFocus={() => setFocusMode(value => !value)} preferences={preferences} onPreferences={patchPreferences} favourites={preferences.favourites} onToggleFavourite={toggleFavourite} level={preferences.level} intent={pageIntent} onIntentConsumed={() => setPageIntent(null)} />
         </div>}
       </main>
     </div>
