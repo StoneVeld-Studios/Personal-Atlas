@@ -127,3 +127,47 @@ test("partial decorated text is not wrapped again or silently expanded", async (
   const start = body.indexOf("world");
   assert.equal(toggleDecoration(body, start, start + 5, "underline").ok, false);
 });
+
+test("persistent document fonts and highlight colours replace rather than stack", async () => {
+  const { formatFontFamily, formatHighlight, toggleDecoration, documentFonts, highlightColours } = await import("../src/fontSize.ts");
+  const original = "A **styled** phrase";
+  let selection = {body:original,start:0,end:original.length};
+  function apply(fn,value) {
+    const result = fn(selection.body,selection.start,selection.end,value);
+    assert.equal(result.ok,true,result.message);
+    selection = result.selection;
+    assert.match(render(selection.body), /<strong>styled<\/strong>/);
+  }
+  for (const font of Object.keys(documentFonts)) {
+    apply(formatFontFamily,font);
+    assert.equal((selection.body.match(/font-family:/g)||[]).length,1);
+    assert.ok(render(selection.body).includes("font-family:"+documentFonts[font]));
+  }
+  for (const colour of Object.keys(highlightColours)) {
+    apply(formatHighlight,colour);
+    assert.equal((selection.body.match(/background-color:/g)||[]).length,1);
+    assert.ok(render(selection.body).includes("background-color:"+highlightColours[colour]));
+  }
+  apply(formatFontFamily,"Georgia");
+  assert.equal((selection.body.match(/font-family:/g)||[]).length,1);
+  apply(formatHighlight,"default");
+  assert.doesNotMatch(selection.body,/background-color:/);
+  apply(formatFontFamily,"default");
+  assert.equal(selection.body,original);
+  const gold = toggleDecoration(original,0,original.length,"highlight");
+  assert.equal(gold.ok,true);
+  assert.match(gold.selection.body,/background-color: #efc451/);
+  const recolour = formatHighlight(gold.selection.body,gold.selection.start,gold.selection.end,"Green");
+  assert.equal(recolour.ok,true);
+  assert.doesNotMatch(recolour.selection.body,/#efc451/);
+});
+
+test("document appearance rejects arbitrary CSS and partial existing marks", async () => {
+  const { formatFontFamily, formatHighlight } = await import("../src/fontSize.ts");
+  assert.equal(formatFontFamily("word",0,4,"Arial; background:url(https://example.com)").ok,false);
+  assert.equal(formatHighlight("word",0,4,"#ffffff").ok,false);
+  assert.doesNotMatch(render('<span style="font-family: Arial, sans-serif" onclick="alert(1)">word</span>'),/font-family:|onclick=/);
+  const body = '<span style="background-color: #9ac88e">hello world</span>';
+  const start = body.indexOf("world");
+  assert.equal(formatHighlight(body,start,start+5,"Red").ok,false);
+});

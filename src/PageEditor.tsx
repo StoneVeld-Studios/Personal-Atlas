@@ -15,7 +15,7 @@ import { decidePageIntent, type PageIntent } from "./horizonModel";
 import { formatMarkdown, type Format, type FormattedSelection } from "./formatMarkdown";
 import { newHistory, recordEdit, undoEdit, redoEdit } from "./editHistory";
 import { findText, replaceText, matchPosition } from "./textSearch";
-import { fontSizes, fontColours, formatFontSize, formatFontColour, selectedFontSize, toggleDecoration, formatAlignment, type Alignment, type FontSize, type FontColour, type FontSizeResult } from "./fontSize";
+import { fontSizes, fontColours, documentFonts, highlightColours, formatFontFamily, formatHighlight, type DocumentFont, type HighlightColour, formatFontSize, formatFontColour, selectedFontSize, toggleDecoration, formatAlignment, type Alignment, type FontSize, type FontColour, type FontSizeResult } from "./fontSize";
 import { filterPages, notebookCards, type NotebookFilter } from "./notebooks";
 import { insertSymbol, searchSymbols, symbolCategories, type SymbolCategory } from "./symbols";
 import { defaultPreferences, textTones, writingFonts, type Preferences, type WorkspaceLevel } from "./workspace";
@@ -732,6 +732,16 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     const range = sourceSelection(false);
     quickSizeTarget.current = range ? { body, mode, range } : null;
   }
+  function quickAppearance(kind: "family" | "highlight", value: DocumentFont | HighlightColour | "default") {
+    if (mode !== "write" || busy || !ready || locked.current || composing.current) return;
+    const range = formattingRange(quickSizeTarget.current, body, mode);
+    quickSizeTarget.current = null;
+    if (!range) { setNotice("Select text before changing its appearance."); return; }
+    applyInlineFormat(kind === "family"
+      ? formatFontFamily(body, range.start, range.end, value as DocumentFont | "default")
+      : formatHighlight(body, range.start, range.end, value as HighlightColour | "default"),
+      kind === "family" ? "Document font" : "Highlight");
+  }
   function quickSize(value: FontSize | "default") {
     if (mode !== "write" || busy || !ready || locked.current || composing.current) return;
     const range = formattingRange(quickSizeTarget.current, body, mode);
@@ -771,6 +781,14 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     const result = formatFontSize(body, range.start, range.end, size);
     applyInlineFormat(result, "Font size");
     if (result.ok) setCurrentFontSize(size === "default" ? undefined : size);
+  }
+  function applyDocumentAppearance(kind: "family" | "highlight", value: DocumentFont | HighlightColour | "default") {
+    const range = sourceSelection();
+    if (!range || busy || !ready) return;
+    applyInlineFormat(kind === "family"
+      ? formatFontFamily(body, range.start, range.end, value as DocumentFont | "default")
+      : formatHighlight(body, range.start, range.end, value as HighlightColour | "default"),
+      kind === "family" ? "Document font" : "Highlight");
   }
   function applyColour(colour: FontColour | "default") {
     const range = sourceSelection();
@@ -1092,8 +1110,14 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
               <select aria-label="Writing font (workspace)" title="Writing font — workspace display only" value={preferences.writingFont} onChange={event => onPreferences({writingFont: event.target.value as Preferences["writingFont"]})}>
                 {writingFonts.map(font => <option key={font} value={font}>{font}</option>)}
               </select>
+              <select aria-label="Document font for selected text" title="Document font — selected text, saved with page" value="" disabled={!ready || busy} onPointerDown={captureQuickSize} onFocus={() => { if (!quickSizeTarget.current) captureQuickSize(); }} onBlur={() => { quickSizeTarget.current = null; }} onChange={event => { if (event.target.value) quickAppearance("family", event.target.value as DocumentFont | "default"); }}>
+                <option value="" disabled>Text font</option><option value="default">Default font</option>{Object.keys(documentFonts).map(font => <option key={font}>{font}</option>)}
+              </select>
               <select aria-label="Quick font size for selected text" title="Font size — selected text" value="" disabled={!ready || busy} onPointerDown={captureQuickSize} onFocus={() => { if (!quickSizeTarget.current) captureQuickSize(); }} onBlur={() => { quickSizeTarget.current = null; }} onChange={event => { const value = event.target.value; if (value) quickSize(value === "default" ? "default" : Number(value) as FontSize); }}>
                 <option value="" disabled>Size</option><option value="default">Default size</option>{fontSizes.map(size => <option key={size} value={size}>{size} pt</option>)}
+              </select>
+              <select aria-label="Highlight colour for selected text" title="Persistent highlight colour" value="" disabled={!ready || busy} onPointerDown={captureQuickSize} onFocus={() => { if (!quickSizeTarget.current) captureQuickSize(); }} onBlur={() => { quickSizeTarget.current = null; }} onChange={event => { if (event.target.value) quickAppearance("highlight", event.target.value as HighlightColour | "default"); }}>
+                <option value="" disabled>Highlight colour</option><option value="default">Remove highlight</option>{Object.keys(highlightColours).map(colour => <option key={colour}>{colour}</option>)}
               </select>
               {preferences.toolbarPins.map(id => {
                 const command = editorCommands[id];
@@ -1187,6 +1211,16 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
                       onChange={event => { if (event.target.value) applyFontSize(event.target.value === "default" ? "default" : Number(event.target.value) as FontSize); }}>
                       <option value="" disabled>Choose size</option><option value="default">Default size</option>
                       {fontSizes.map(size => <option key={size} value={size}>{size} pt</option>)}
+                    </select></label>
+                    <label>Document font <select aria-label="Document font" value="" disabled={!canFormatText}
+                      onChange={event => { if (event.target.value) applyDocumentAppearance("family", event.target.value as DocumentFont | "default"); }}>
+                      <option value="" disabled>Choose font</option><option value="default">Default font</option>
+                      {Object.keys(documentFonts).map(font => <option key={font}>{font}</option>)}
+                    </select></label>
+                    <label>Highlight colour <select aria-label="Document highlight colour" value="" disabled={!canFormatText}
+                      onChange={event => { if (event.target.value) applyDocumentAppearance("highlight", event.target.value as HighlightColour | "default"); }}>
+                      <option value="" disabled>Choose highlight</option><option value="default">Remove highlight</option>
+                      {Object.keys(highlightColours).map(colour => <option key={colour}>{colour}</option>)}
                     </select></label>
                     <label>Selected colour <select aria-label="Colour for selected text" value="" disabled={!canFormatText}
                       onChange={event => { if (event.target.value) applyColour(event.target.value as FontColour | "default"); }}>

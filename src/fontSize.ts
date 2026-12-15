@@ -8,10 +8,18 @@ export type FontSize = typeof fontSizes[number];
 type Size = FontSize | "default";
 export const fontColours = { Gold: "#efc451", Rose: "#f4a7ad", Mint: "#c8e8bd", Sky: "#a9caff", Violet: "#d6b7ff" } as const;
 export type FontColour = keyof typeof fontColours;
+/** Document styles are fixed, portable CSS values, not arbitrary user CSS. */
+export const documentFonts = { Sans: "sans-serif", Serif: "serif", Mono: "monospace",
+  Arial: "Arial, sans-serif", Georgia: "Georgia, serif", Verdana: "Verdana, sans-serif",
+  "Courier New": "Courier New, monospace" } as const;
+export type DocumentFont = keyof typeof documentFonts;
+export const highlightColours = { Gold: "#efc451", Green: "#9ac88e", Red: "#df8b83",
+  Purple: "#ba9ad2", Orange: "#e9ac73", Teal: "#a6c8cd" } as const;
+export type HighlightColour = keyof typeof highlightColours;
 export type Alignment = "left" | "center" | "right" | "justify";
 const alignments: readonly Alignment[] = ["left", "center", "right", "justify"];
 type Mark = { kind: "size"; value: FontSize } | { kind: "colour"; value: FontColour } |
-  { kind: "underline"; value: true } | { kind: "highlight"; value: true } | { kind: "alignment"; value: Alignment };
+  { kind: "underline"; value: true } | { kind: "highlight"; value: HighlightColour } | { kind: "family"; value: DocumentFont } | { kind: "alignment"; value: Alignment };
 type MarkKind = Mark["kind"];
 const closing = "</span>";
 const opening = (mark: Mark) => {
@@ -19,7 +27,8 @@ const opening = (mark: Mark) => {
     case "size": return `<span style="font-size: ${mark.value}pt">`;
     case "colour": return `<span style="color: ${fontColours[mark.value]}">`;
     case "underline": return '<span style="text-decoration: underline">';
-    case "highlight": return '<span style="background-color: #efc451">';
+    case "highlight": return `<span style="background-color: ${highlightColours[mark.value]}">`;
+    case "family": return `<span style="font-family: ${documentFonts[mark.value]}">`;
     case "alignment": return `<span style="text-align: ${mark.value}">`;
   }
 };
@@ -28,7 +37,8 @@ function safeStyle(mark: Mark): string {
     case "size": return `font-size: ${mark.value / 12}rem`;
     case "colour": return `color: var(--ink-${mark.value.toLowerCase()}, ${fontColours[mark.value]})`;
     case "underline": return "text-decoration: underline";
-    case "highlight": return "background-color: #efc451; color: #16120b";
+    case "highlight": return `background-color: ${highlightColours[mark.value]}; color: #16120b`;
+    case "family": return `font-family: ${documentFonts[mark.value]}`;
     case "alignment": return `display: block; text-align: ${mark.value}`;
   }
 }
@@ -55,7 +65,9 @@ function readMark(node: Node): Mark | undefined {
     const mark: Mark = { kind: "colour", value: colour };
     if (node.value === opening(mark)) return mark;
   }
-  const additional: Mark[] = [{ kind: "underline", value: true }, { kind: "highlight", value: true },
+  const additional: Mark[] = [{ kind: "underline", value: true },
+    ...(Object.keys(highlightColours) as HighlightColour[]).map(value => ({ kind: "highlight" as const, value })),
+    ...(Object.keys(documentFonts) as DocumentFont[]).map(value => ({ kind: "family" as const, value })),
     ...alignments.map(value => ({ kind: "alignment" as const, value }))];
   return additional.find(mark => node.value === opening(mark));
 }
@@ -142,6 +154,16 @@ export function formatFontColour(body: string, from: number, to: number, colour:
   if (colour !== "default" && !Object.hasOwn(fontColours, colour)) return { ok: false, message: "Choose a supported text colour." };
   return formatMark(body, from, to, "colour", colour === "default" ? null : { kind: "colour", value: colour });
 }
+/** Set or remove a persistent document font or highlight using the same source validator. */
+export function formatFontFamily(body: string, from: number, to: number, value: DocumentFont | "default"): FontSizeResult {
+  if (value !== "default" && !Object.hasOwn(documentFonts, value)) return { ok: false, message: "Choose a supported font." };
+  return formatMark(body, from, to, "family", value === "default" ? null : { kind: "family", value });
+}
+export function formatHighlight(body: string, from: number, to: number, value: HighlightColour | "default"): FontSizeResult {
+  if (value !== "default" && !Object.hasOwn(highlightColours, value)) return { ok: false, message: "Choose a supported highlight colour." };
+  return formatMark(body, from, to, "highlight", value === "default" ? null : { kind: "highlight", value });
+}
+
 export function toggleDecoration(body: string, from: number, to: number, kind: "underline" | "highlight"): FontSizeResult {
   const start = Math.max(0, Math.min(body.length, from, to));
   const end = Math.max(start, Math.min(body.length, Math.max(from, to)));
@@ -189,7 +211,7 @@ export function toggleDecoration(body: string, from: number, to: number, kind: "
   if (spans.some(span => span.mark.kind === kind && span.start < end && span.end > start)) {
     return { ok: false, message: "Select a complete decorated phrase or unformatted text." };
   }
-  return formatMark(body, start, end, kind, { kind, value: true });
+  return formatMark(body, start, end, kind, kind === "highlight" ? { kind, value: "Gold" } : { kind, value: true });
 }
 
 /** Align one complete paragraph or heading, preserving its Markdown structure. */
@@ -257,6 +279,44 @@ function formatSingleMark(body: string, from: number, to: number, kind: MarkKind
   const end = Math.max(start, Math.min(body.length, Math.max(from, to)));
   if (!body.slice(start, end).trim()) return { ok: false, message: "Highlight the words you want to format first." };
   const { root, spans } = analyze(body);
+  // New document appearance commands replace an existing complete style,
+  // even when another allowlisted style wraps the same selected phrase.
+  let left = start, right = end;
+  if (kind === "family" || kind === "highlight") {
+    let expanded = true;
+    while (expanded) {
+      expanded = false;
+      for (const span of spans) {
+        if ((left === span.start || left === span.contentStart) &&
+            (right === span.end || right === span.contentEnd) &&
+            (left !== span.start || right !== span.end)) {
+          left = span.start; right = span.end; expanded = true;
+        }
+      }
+    }
+    const matches = spans.filter(span => span.mark.kind === kind && span.start < right && span.end > left);
+    if (matches.length) {
+      // Only a coextensive chain is safe to replace; reject mixed or partial
+      // ranges rather than recolouring unselected text or nesting duplicates.
+      let innerLeft = left, innerRight = right;
+      const chain: FontSpan[] = [];
+      for (;;) {
+        const span = spans.find(s => s.start === innerLeft && s.end === innerRight);
+        if (!span) break;
+        chain.push(span); innerLeft = span.contentStart; innerRight = span.contentEnd;
+      }
+      if (matches.some(span => !chain.includes(span))) return { ok: false, message: "Select a complete styled phrase to change its appearance." };
+      const edits = matches.flatMap((span, i) => [
+        { start: span.start, end: span.contentStart, text: i === 0 && mark ? opening(mark) : "" },
+        { start: span.contentEnd, end: span.end, text: i === 0 && mark ? closing : "" },
+      ]).sort((a,b) => b.start - a.start);
+      let next = body;
+      for (const edit of edits) next = next.slice(0, edit.start) + edit.text + next.slice(edit.end);
+      const parsed = analyze(next);
+      if (JSON.stringify(canonical(root)) !== JSON.stringify(canonical(parsed.root))) return { ok: false, message: "This selection crosses Markdown syntax." };
+      return { ok: true, selection: { body: next, start: left, end: right + next.length - body.length } };
+    }
+  }
   const existing = spans.find(span => span.mark.kind === kind && ((start === span.contentStart && end === span.contentEnd) || (start === span.start && end === span.end)));
   const content = existing ? body.slice(existing.contentStart, existing.contentEnd) : body.slice(start, end);
   if (!mark && !existing) return { ok: false, message: "Select the whole formatted phrase to restore its default appearance." };
