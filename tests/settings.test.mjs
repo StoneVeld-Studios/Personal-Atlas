@@ -21,7 +21,7 @@ test("settings search matches labels, categories, synonyms and option values", (
   assert.ok(ids("appearance colour").includes("theme"));
   assert.ok(ids("focus").includes("shortcuts"));
   assert.ok(ids("réset defaults").includes("reset"));
-  assert.deepEqual(ids("writing & editing"), ["toolbarPins", "writingFont", "lineSpacing", "pageWidth", "editorView", "spellcheck", "preserveLines"]);
+  assert.deepEqual(ids("writing & editing"), ["showLineNumbers", "showLineChanges", "toolbarPins", "writingFont", "lineSpacing", "pageWidth", "editorView", "spellcheck", "preserveLines"]);
   assert.deepEqual(ids("customize toolbar"), ["toolbarPins"]);
   assert.deepEqual(ids("not a setting"), []);
   assert.deepEqual(ids(".*"), []);

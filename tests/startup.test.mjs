@@ -34,6 +34,13 @@ test("Gateway and Page editor module graph imports and renders", async () => {
       assert.match(editor, /Find \/ replace/); assert.match(editor, /Focus/);
       assert.match(editor, /Visual/); assert.match(editor, /Print \/ PDF/);
       assert.match(editor, /aria-label="Heading outline"/);
+      assert.doesNotMatch(editor, /aria-label="Logical line margin"/);
+      const marginPreferences = { ...((await vite.ssrLoadModule("/src/workspace.ts")).defaultPreferences), showLineNumbers: true, showLineChanges: true, wordWrap: false };
+      const marginEditor = renderToStaticMarkup(React.createElement(PageEditor, { level, preferences: marginPreferences }));
+      assert.match(marginEditor, /aria-label="Logical line margin"/);
+      const wrappedEditor = renderToStaticMarkup(React.createElement(PageEditor, { level, preferences: {...marginPreferences, wordWrap:true} }));
+      assert.doesNotMatch(wrappedEditor, /aria-label="Logical line margin"/);
+      assert.match(wrappedEditor, /Margin paused/);
       for (const label of ["Undo last text edit", "Redo text edit", "Writing font (workspace)", "Quick font size for selected text", "Document font for selected text", "Highlight colour for selected text", "Bold", "Italic", "Underline", "Strikethrough", "Highlight"]) {
         assert.ok(editor.includes(`aria-label="${label}"`), label);
       }

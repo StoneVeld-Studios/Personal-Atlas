@@ -22,7 +22,7 @@ function fixture(scale, mode) {
   const long = "<p>Long document text with headings and paragraphs.</p>".repeat(100);
   const preview = '<div class="markdown-preview visual-render">' + long + "</div>";
   const editor = '<section class="visual-block-editor"><div class="visual-block-header"><strong>Selected block</strong><button>Done</button></div><div class="visual-block-actions"><button>Move up</button><button>Move down</button><button>Duplicate</button></div><textarea>Sample text</textarea><small>Live preview</small></section>';
-  const surface = mode === "write" ? '<textarea>' + "Long document line\n".repeat(100) + "</textarea>"
+  const surface = mode === "write" ? '<div class="write-surface"><div class="editor-margin" style="width:4ch"></div><textarea id="document-body" wrap="off">' + "Long document line\n".repeat(100) + "</textarea></div>"
     : mode === "preview" ? '<div class="markdown-preview">' + long + "</div>"
     : '<div class="visual-writing"><div class="visual-columns' + (mode === "editing" ? " editing" : "") + '">' + preview
       + (mode === "editing" ? editor : "") + "</div></div>";
@@ -59,9 +59,9 @@ async function checkLayouts(samples) {
     document.body.append(frame);
     await ready;
     const d = frame.contentDocument;
-    const surface = d.querySelector(".document-content > textarea, .document-content > .markdown-preview, .visual-writing");
+    const surface = d.querySelector(".document-content > .write-surface, .document-content > textarea, .document-content > .markdown-preview, .visual-writing");
     const metrics = d.querySelector(".page-metrics");
-    const live = d.querySelector(".visual-render") || surface;
+    const live = d.querySelector(".visual-render, .write-surface > textarea") || surface;
     const panel = d.querySelector(".page-panel");
     const a = surface.getBoundingClientRect(), b = metrics.getBoundingClientRect(), r = live.getBoundingClientRect();
     const label = `${width}x${height} ${scale}% ${mode}`;

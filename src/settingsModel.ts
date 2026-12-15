@@ -23,6 +23,8 @@ export const settingGroups = [
     { id: "textTone", label: "Page text colour", keywords: [...textTones, "color", "ink"] },
   ] },
   { id: "writing", name: "Writing & editing", items: [
+    { id: "showLineNumbers", label: "Show line numbers", keywords: ["margin", "gutter", "logical lines"] },
+    { id: "showLineChanges", label: "Show line changes", keywords: ["margin", "revision", "saved", "unsaved", "gutter"] },
     { id: "toolbarPins", label: "Customize toolbar", keywords: ["pin", "command", "workflow", "preset", "icons", "reorder"] },
     { id: "writingFont", label: "Writing font", keywords: [...writingFonts, "font family", "typeface"] },
     { id: "lineSpacing", label: "Line spacing", keywords: lineSpacings },
