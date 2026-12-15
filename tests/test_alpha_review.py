@@ -30,3 +30,28 @@ class AlphaReviewTests(unittest.TestCase):
             (data / IDENTIFIER).mkdir()
             with self.assertRaisesRegex(RuntimeError, "fresh"):
                 smoke(data / "nonexistent", data, {})
+
+    def test_build04_uses_locked_dependencies_and_windows_only_packaging(self) -> None:
+        import tomllib
+
+        root = SCHEMAS.parents[1]
+        manifest = tomllib.loads((root / "src-tauri" / "Cargo.toml").read_text(encoding="utf-8"))
+        lock = tomllib.loads((root / "src-tauri" / "Cargo.lock").read_text(encoding="utf-8"))
+        package = next(item for item in lock["package"] if item["name"] == manifest["package"]["name"])
+        self.assertEqual(package["version"], manifest["package"]["version"])
+        names = {item.split()[0] for item in package["dependencies"]}
+        for group in ("dependencies", "build-dependencies", "dev-dependencies"):
+            self.assertTrue(set(manifest[group]).issubset(names))
+        workflow = (root / ".github" / "workflows" / "foundation.yml").read_text(encoding="utf-8")
+        self.assertIn("os: [ubuntu-latest, windows-latest]", workflow)
+        self.assertIn("cargo +stable test --locked", workflow)
+        self.assertIn("--config src-tauri/tauri.alpha.conf.json -- --locked", workflow)
+        self.assertIn("npm audit --package-lock-only --ignore-scripts --audit-level=high", workflow)
+        for step in (
+            "Build isolated Inkveld Alpha review candidate",
+            "Smoke-test Windows Alpha startup and fresh storage",
+            "Upload development review candidate (not a release)",
+        ):
+            block = workflow.split(f"      - name: {step}\n", 1)[1].split("      - name:", 1)[0]
+            self.assertIn("runner.os == 'Windows'", block)
+        self.assertNotIn("Smoke-test Linux Alpha startup", workflow)

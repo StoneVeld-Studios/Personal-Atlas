@@ -52,10 +52,13 @@ running as the same desktop user is not isolated by this application.
 - npm audit --package-lock-only --ignore-scripts completed 2026-12-15:
   0 reported known vulnerabilities (all severities); not a complete audit.
   No dependency upgrades performed. Recheck candidate lockfile in CI.
-- Rust lockfile absent in isolated worktree; offline resolution previously
-  lacked generic-array, and isolated online lock resolution timed out.
-  Resolve and review Cargo.lock, use locked native test/build, check advisories
-  (RustSec/cargo audit) before release; record exact dependency versions.
+- Rust lockfile resolved on 2026-12-15 in an isolated Cargo home after fetching
+  generic-array. Prior development lock versions retained; six additional
+  package/version entries for existing sha2 0.10.9. Locked Tauri 2.13.0,
+  tauri-build 2.8.0, rusqlite 0.42.0, serde 1.0.229, tempfile 3.27.0.
+  Cargo.lock SHA-256: 4d0e34d8feecf255b4be35f1ecadff096c35a5bcc9eb151295e933dc07942afb.
+  Native compilation still pending: linux-raw-sys 0.12.1 download timed out.
+  RustSec advisory scan remains pending (cargo-audit unavailable).
 - No encryption at rest is claimed. SQLite, revisions, recovery, exports
   and backups contain readable private content. Recommend ordinary-user
   OS permissions and full-disk encryption, separate protected backup.
@@ -70,10 +73,12 @@ running as the same desktop user is not isolated by this application.
 ## Build04 gates (not yet passed)
 
 1. Reconcile pending changes and review the entire Phase 2 diff. Confirm
-   exact baseline and remote branch. Existing CI packages both platforms on
-   branch pushes; restrict review candidate packaging to Windows before push,
-   while retaining cross-platform test coverage.
-2. Resolve native lockfile/dependencies; cargo test including storage,
+   exact baseline and remote branch. CI now restricts Alpha review candidate
+   packaging to Windows while retaining both platforms' native tests. Existing
+   worker test artifacts are unchanged. Native test and Tauri build use --locked.
+   npm audit gates high/critical findings. Candidate includes review register and
+   dependency lockfile SHA-256 digests.
+2. Lockfile resolved; finish dependency downloads and cargo test including storage,
    generation mismatch, rename, backup and migration tests. Verify the
    close handshake compiles and no runtime IPC/CSP regression occurs.
 3. Complete frontend suite and browser layout check; browser unavailable

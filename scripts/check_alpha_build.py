@@ -103,6 +103,15 @@ def main() -> None:
     candidate = output / binary.name
     shutil.copy2(binary, candidate)
     shutil.copy2(root / "docs" / "alpha-review.md", output / "ALPHA-REVIEW.md")
+    shutil.copy2(root / "docs" / "phase2-build04-review.md", output / "PHASE2-REVIEW.md")
+    # Record the exact dependency manifests used by this candidate without
+    # adding private workspace data to the staged artifact.
+    locks = [root / "package-lock.json", root / "src-tauri" / "Cargo.lock"]
+    lock_digests = []
+    for lock in locks:
+        with lock.open("rb") as stream:
+            lock_digests.append(f"{hashlib.file_digest(stream, 'sha256').hexdigest()}  {lock.relative_to(root).as_posix()}")
+    (output / "DEPENDENCY-SHA256.txt").write_text("\n".join(lock_digests) + "\n", encoding="ascii")
     with candidate.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     (output / "SHA256SUMS.txt").write_text(f"{digest}  {candidate.name}\n", encoding="ascii")
