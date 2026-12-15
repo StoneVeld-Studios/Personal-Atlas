@@ -1,7 +1,7 @@
 import type { CloseCheckpoint } from "./safeClose";
 import { SESSION_KEY, parseEditorSession, resolveEditorSession, restoreViewport, type EditorSession, type SessionViewport } from "./editorSession";
 import { useCurrentLine } from "./useCurrentLine";
-import EditorMargin from "./EditorMargin";
+import EditorMargin from "./LineMargin";
 import { cursorPosition, revisionLineStates } from "./editorMargin";
 import SelectionTools from "./SelectionTools";
 import ToolbarCustomize from "./ToolbarCustomize";

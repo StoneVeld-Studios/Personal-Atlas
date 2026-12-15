@@ -139,3 +139,23 @@ running as the same desktop user is not isolated by this application.
 - Native title/package identifiers unchanged; visible INKVELD branding only.
 - Remaining B03 register criteria, live Windows testing, GitHub synchronization,
   Rust audit and verified artifact packaging remain pending.
+
+## CI verification — 2026-12-15, run 49565837602 (#140)
+
+Source commit: 8451ae9519fb0eb5c5b8b7937e54619e2c0d6d53.
+Linux frontend audit, compilation and regression tests passed. Native Rust
+tests passed: 36 passed, 0 failed. Includes exact protected save payload,
+close-generation confirmation, region rename validation and restoration
+of history, notebook/region membership and recovery into separate test
+databases. This establishes native storage behaviour on Linux, not the
+live WebView shutdown handshake or Windows runtime behaviour.
+
+Windows worker, desktop host, NTFS permission, authenticated Python
+runtime and npm audit steps passed. Frontend typecheck failed (TS1192,
+TS1149): extensionless imports of EditorMargin.tsx and editorMargin.ts
+are ambiguous on a case-insensitive filesystem. Rename the component file
+to LineMargin.tsx, preserve its implementation and update the import.
+Add a case-folded TypeScript module-stem uniqueness regression test.
+Local TypeScript check and frontend regression passed after the fix
+(169 passed, one browser test skipped). Windows CI must rerun against the
+new commit; no Build04 executable was produced by run #140.
