@@ -54,7 +54,7 @@ pub struct Region {
     notebook_count: i64,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SaveDocument {
     id: Option<i64>,
@@ -351,6 +351,15 @@ fn save_document(connection: &mut Connection, request: SaveDocument, generation:
     // The revision check and write occur in the same transaction. A stale editor
     // can never overwrite a document saved by another window or process.
     let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
+    // A generation alone is not proof that this save represents the protected
+    // draft. Compare the full request under the same write transaction before
+    // modifying any document or revision, then clear only that recovery slot.
+    if let Some(expected) = generation {
+        let recovery = read_draft(&tx)?;
+        if recovery.generation != expected || recovery.draft.as_ref() != Some(&request) {
+            return Err("Save does not match the protected draft. Your recovery copy is unchanged. Retry saving.".into());
+        }
+    }
     let id = match (request.id, request.expected_revision) {
         (None, None) => {
             tx.execute(
@@ -613,6 +622,25 @@ mod tests {
         let recovered = read_draft(&db).unwrap();
         assert_eq!(recovered.generation, 2);
         assert!(recovered.draft.is_none());
+    }
+
+    #[test]
+    fn save_rejects_mismatched_payload_even_with_current_generation() {
+        let mut db = memory();
+        let protected = draft("Page", "protected body");
+        replace_draft(&db, 0, Some(&protected)).unwrap();
+        let different_body = draft("Page", "different body");
+        let different_title = draft("Other page", "protected body");
+        assert!(save_document(&mut db, different_body, Some(1)).is_err());
+        assert!(save_document(&mut db, different_title, Some(1)).is_err());
+        assert!(list_documents(&db).unwrap().is_empty());
+        assert!(list_revisions(&db, 1).unwrap().is_empty());
+        let recovery = read_draft(&db).unwrap();
+        assert_eq!(recovery.generation, 1);
+        assert_eq!(recovery.draft.as_ref(), Some(&protected));
+        assert!(save_document(&mut db, protected.clone(), Some(1)).is_ok());
+        assert!(save_document(&mut db, protected, Some(2)).is_err());
+        assert_eq!(list_documents(&db).unwrap().len(), 1);
     }
 
     #[test]
