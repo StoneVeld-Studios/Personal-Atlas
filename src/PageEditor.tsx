@@ -16,7 +16,7 @@ import { findText, replaceText, matchPosition } from "./textSearch";
 import { fontSizes, fontColours, formatFontSize, formatFontColour, selectedFontSize, toggleDecoration, formatAlignment, type Alignment, type FontSize, type FontColour, type FontSizeResult } from "./fontSize";
 import { filterPages, notebookCards, type NotebookFilter } from "./notebooks";
 import { insertSymbol, searchSymbols, symbolCategories, type SymbolCategory } from "./symbols";
-import { defaultPreferences, textTones, type Preferences, type WorkspaceLevel } from "./workspace";
+import { defaultPreferences, textTones, writingFonts, type Preferences, type WorkspaceLevel } from "./workspace";
 import { pageFacts, connectionRoutes } from "./connectionsModel";
 import { useConnections } from "./useConnections";
 import { ConnectionRoutes } from "./Connections";
@@ -63,6 +63,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const [formatSection, setFormatSection] = useState<"Text" | "Paragraph" | "Insert" | "Symbols" | "History" | "Appearance">("Text");
   const [selectionPreview, setSelectionPreview] = useState("");
   const formatTarget = useRef<FormatTarget | null>(null);
+  const quickSizeTarget = useRef<FormatTarget | null>(null);
   const [renderedAlignment, setRenderedAlignment] = useState(false);
 
   const [discardPrompt, setDiscardPrompt] = useState(false);
@@ -685,7 +686,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
 
   function applyFormatting(result: FormattedSelection, label?: string, alignmentBlock?: SourceRange) {
     if (busy || !ready) return;
-    if (result.message) { setFontFeedback(result.message); return; }
+    if (result.message) { setFontFeedback(result.message); if (!formatOpen) setNotice(result.message); return; }
     if (mode === "visual") {
       if (!(alignmentBlock ? visual.current?.applyAlignment(result, alignmentBlock) : visual.current?.apply(result))) {
         setFontFeedback("Select a complete editable block first, or use Write."); return;
@@ -716,6 +717,27 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     applyFormatting(formatMarkdown(body, range.start, range.end, command));
   }
 
+  /** Direct toolbar actions use the current selection, not a stale Format menu range. */
+  function quickFormat(command: "bold" | "italic" | "strike" | "underline" | "highlight") {
+    if (!ready || busy || locked.current || composing.current || mode !== "write") return;
+    const range = sourceSelection(false);
+    if (!range) return;
+    if (command === "underline" || command === "highlight") {
+      applyInlineFormat(toggleDecoration(body, range.start, range.end, command), command);
+    } else applyFormatting(formatMarkdown(body, range.start, range.end, command));
+  }
+  function captureQuickSize() {
+    const range = sourceSelection(false);
+    quickSizeTarget.current = range ? { body, mode, range } : null;
+  }
+  function quickSize(value: FontSize | "default") {
+    if (mode !== "write" || busy || !ready || locked.current || composing.current) return;
+    const range = formattingRange(quickSizeTarget.current, body, mode);
+    quickSizeTarget.current = null;
+    if (!range) { setNotice("Select text before changing its size."); return; }
+    applyInlineFormat(formatFontSize(body, range.start, range.end, value), "Font size");
+  }
+
   function toggleFormat() {
     traceMark("format.enter", true);
     if (formatOpen) { setFormatOpen(false); return; }
@@ -738,7 +760,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }, [active, formatOpen]);
 
   function applyInlineFormat(result: FontSizeResult, label: string) {
-    if (!result.ok) { setFontFeedback(result.message); return; }
+    if (!result.ok) { setFontFeedback(result.message); if (!formatOpen) setNotice(result.message); return; }
     applyFormatting(result.selection, label);
   }
   function applyFontSize(size: FontSize | "default") {
@@ -1051,6 +1073,10 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
             disabled={busy || !ready} onChange={event => setTitle(event.target.value)}
             placeholder="Give your page a title" />
         </div>
+          {mode !== "preview" && <div className="quick-history" role="group" aria-label="Editing history">
+            <button type="button" className="quick-icon" aria-label="Undo last text edit" title="Undo (Ctrl+Z)" disabled={busy || !ready || !editHistory.past.length} onMouseDown={event => event.preventDefault()} onClick={() => undoBody()}><AtlasIcon name="undo"/></button>
+            <button type="button" className="quick-icon" aria-label="Redo text edit" title="Redo (Ctrl+Shift+Z)" disabled={busy || !ready || !editHistory.future.length} onMouseDown={event => event.preventDefault()} onClick={() => undoBody(true)}><AtlasIcon name="redo"/></button>
+          </div>}
           {compactFocus && <button type="button" className="primary-action focus-toggle" disabled={busy || !ready || !dirty || !title.trim()} onClick={save}><AtlasIcon name="save"/>Save page</button>}
           {focusMode && <button type="button" className="focus-toggle" aria-expanded={focusToolsVisible} onMouseDown={event => event.preventDefault()} onClick={toggleFocusTools}><AtlasIcon name="tools"/>{focusToolsVisible ? "Hide tools" : "Show tools"}</button>}
           <button className="focus-toggle" type="button" aria-pressed={focusMode} onClick={onToggleFocus}><AtlasIcon name={focusMode ? "unfocus" : "focus"}/>{focusMode ? "Exit Focus" : "Focus"}</button>
@@ -1060,6 +1086,15 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           <button type="button" aria-pressed={mode === "visual"} onClick={() => changeMode("visual")}><AtlasIcon name="visual"/>Visual</button>
           <button type="button" aria-pressed={mode === "preview"} onClick={() => changeMode("preview")}><AtlasIcon name="preview"/>Preview</button>
           <div className="writing-tools" hidden={compactFocus} role="group" aria-label="Writing tools">
+            {mode === "write" && <div className="quick-format" role="group" aria-label="Quick formatting">
+              <select aria-label="Writing font (workspace)" title="Writing font — workspace display only" value={preferences.writingFont} onChange={event => onPreferences({writingFont: event.target.value as Preferences["writingFont"]})}>
+                {writingFonts.map(font => <option key={font} value={font}>{font}</option>)}
+              </select>
+              <select aria-label="Quick font size for selected text" title="Font size — selected text" value="" disabled={!ready || busy} onPointerDown={captureQuickSize} onFocus={() => { if (!quickSizeTarget.current) captureQuickSize(); }} onBlur={() => { quickSizeTarget.current = null; }} onChange={event => { const value = event.target.value; if (value) quickSize(value === "default" ? "default" : Number(value) as FontSize); }}>
+                <option value="" disabled>Size</option><option value="default">Default size</option>{fontSizes.map(size => <option key={size} value={size}>{size} pt</option>)}
+              </select>
+              {([["bold","Bold"],["italic","Italic"],["underline","Underline"],["strike","Strikethrough"],["highlight","Highlight"]] as const).map(([command,label]) => <button key={command} type="button" className="quick-icon" aria-label={label} title={label} disabled={!ready || busy} onMouseDown={event => event.preventDefault()} onClick={() => quickFormat(command)}><AtlasIcon name={command}/></button>)}
+            </div>}
             <select className="outline-select" aria-label="Heading outline" title="Jump to a heading" value="" disabled={!headings.length}
               onChange={event => { if (event.target.value) jumpHeading(Number(event.target.value)); }}>
               <option value="">Outline · {headings.length}</option>
@@ -1079,8 +1114,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
               </section>}
             </div>}
 
-            <button type="button" disabled={!ready || busy || !body.trim()} onClick={() => window.print()}><AtlasIcon name="print"/>Print / PDF</button>
-            <button type="button" onClick={showFind} disabled={!ready || busy}><AtlasIcon name="search"/>Find / replace</button>
+            <button type="button" className="quick-icon" aria-label="Print / PDF" title="Print / PDF" disabled={!ready || busy || !body.trim()} onClick={() => window.print()}><AtlasIcon name="print"/></button>
+            <button type="button" className="quick-icon" aria-label="Find / replace" title="Find / replace (Ctrl+F)" onClick={showFind} disabled={!ready || busy}><AtlasIcon name="search"/></button>
             <button type="button" ref={symbolsButton} aria-expanded={formatOpen}
               aria-controls={formatOpen ? "format-picker" : undefined}
               onMouseDown={event => { traceMark("format.mouse-down", true); event.preventDefault(); }} onClick={toggleFormat}><AtlasIcon name="format"/>Format ▾</button>
@@ -1097,9 +1132,9 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
               </section>}
             </div>}
             {mode !== "preview" && <>
-              <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => format("heading")}><AtlasIcon name="heading"/>Heading</button>
-              <button type="button" ref={linkButton} aria-expanded={linksOpen}
-                disabled={!canFormat || !items.length} onMouseDown={event => event.preventDefault()} onClick={toggleLinks}><AtlasIcon name="jump"/>Jump link</button>
+              <button type="button" className="quick-icon" aria-label="Heading" title="Heading" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => format("heading")}><AtlasIcon name="heading"/></button>
+              <button type="button" className="quick-icon" aria-label="Jump link" title="Jump link" ref={linkButton} aria-expanded={linksOpen}
+                disabled={!canFormat || !items.length} onMouseDown={event => event.preventDefault()} onClick={toggleLinks}><AtlasIcon name="jump"/></button>
             </>}
           </div>
           {mode !== "preview" && linksOpen && <section ref={linkPanel} className="symbol-picker page-link-panel" aria-label="Insert a page link"

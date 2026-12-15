@@ -866,3 +866,28 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .mission-pending { color: var(--yellow); }
 .mission-denied, .mission-failed { color: var(--red); }
 .mission-privacy { border-top: 1px solid var(--edge); padding-top: .7rem; font-size: .85rem; margin-bottom: 0; }
+
+/* Phase 2: compact, labelled-by-accessible-name toolbar commands.
+   Preserve wrapping and the existing large-controls accessibility preference. */
+.quick-history, .quick-format { display: flex; align-items: center; gap: .2rem; flex-wrap: wrap; min-width: 0; }
+.quick-format { padding-inline-end: .35rem; border-inline-end: 1px solid var(--border); }
+.quick-format select { min-width: 0; max-width: 8rem; min-height: 32px; padding: .22rem .35rem; color: var(--text); background: var(--button); border: 1px solid var(--border); border-radius: 4px; font: inherit; font-size: .82rem; }
+.document-identity .quick-icon, .editor-mode .writing-tools .quick-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 32px; min-height: 32px; padding: .28rem; border-radius: 4px; background: var(--button);
+}
+.quick-icon .atlas-icon { margin-inline-end: 0; width: 1.2em; height: 1.2em; }
+.quick-icon:focus-visible, .quick-format select:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+.editor-mode .writing-tools { flex: 1 1 auto; justify-content: flex-end; }
+.editor-mode .writing-tools > button, .editor-mode .writing-tools > .paragraph-menu > button { min-height: 32px; }
+:root[data-large-controls="true"] .document-identity .quick-icon,
+:root[data-large-controls="true"] .editor-mode .writing-tools .quick-icon,
+:root[data-large-controls="true"] .quick-format select,
+:root[data-large-controls="true"] .editor-mode .writing-tools > button,
+:root[data-large-controls="true"] .editor-mode .writing-tools > .paragraph-menu > button { min-height: 44px; min-width: 44px; }
+
+/* Local font families with platform-neutral fallbacks; no network font loading. */
+:root[data-writing-font="Arial"] .document-content textarea, :root[data-writing-font="Arial"] .markdown-preview { font-family: Arial, sans-serif; }
+:root[data-writing-font="Georgia"] .document-content textarea, :root[data-writing-font="Georgia"] .markdown-preview { font-family: Georgia, serif; }
+:root[data-writing-font="Verdana"] .document-content textarea, :root[data-writing-font="Verdana"] .markdown-preview { font-family: Verdana, sans-serif; }
+:root[data-writing-font="Courier New"] .document-content textarea, :root[data-writing-font="Courier New"] .markdown-preview { font-family: "Courier New", monospace; }

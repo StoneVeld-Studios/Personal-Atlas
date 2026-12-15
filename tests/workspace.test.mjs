@@ -46,3 +46,10 @@ test("compact workspace scales persist without changing the default or document 
     assert.equal(parsePreferences(JSON.stringify({ textSize })).textSize, "100");
   }
 });
+
+test("local standard font families persist and unknown fonts fall back", () => {
+  for (const writingFont of ["Original", "Sans", "Serif", "Mono", "Arial", "Georgia", "Verdana", "Courier New"]) {
+    assert.equal(parsePreferences(JSON.stringify({writingFont})).writingFont, writingFont);
+  }
+  assert.equal(parsePreferences('{"writingFont":"unknown"}').writingFont, "Original");
+});
