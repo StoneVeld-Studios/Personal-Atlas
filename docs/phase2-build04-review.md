@@ -56,9 +56,21 @@ running as the same desktop user is not isolated by this application.
   generic-array. Prior development lock versions retained; six additional
   package/version entries for existing sha2 0.10.9. Locked Tauri 2.13.0,
   tauri-build 2.8.0, rusqlite 0.42.0, serde 1.0.229, tempfile 3.27.0.
-  Cargo.lock SHA-256: 4d0e34d8feecf255b4be35f1ecadff096c35a5bcc9eb151295e933dc07942afb.
-  Native compilation still pending: linux-raw-sys 0.12.1 download timed out.
-  RustSec advisory scan remains pending (cargo-audit unavailable).
+  Remaining Linux archives retrieved and verified against Cargo.lock.
+  OSV querybatch scan on 2026-12-15 queried all 423 registry package/version
+  entries (https://api.osv.dev/v1/querybatch). Initial results: serde_json
+  1.0.154 (RUSTSEC-2026-0649, -0650, -0659) and chrono 0.4.45
+  (RUSTSEC-2026-0543). Cargo updated serde_json to 1.0.157; no other package
+  versions changed. Resolver also changed cssparser-macros 0.7.1's syn
+  dependency from 3.0.10 to 2.0.119; both syn versions remain locked.
+  Updated lock SHA-256: 30994ba0c5edf0e02591a42a6f9e9aa0bf3ec8d2814559ddf466362c0c5f7a5d.
+  Rescan: only chrono's unmaintained warning remains. No patched chrono
+  version identified; Linux metadata shows indirect use via serde_with
+  3.25.0. Track upstream replacement; do not treat warning as cleared.
+  Locked offline Linux metadata resolution passed (294 package entries).
+  This is dependency resolution and an advisory scan, not compilation,
+  a full cargo-audit report or proof of runtime safety. Native tests and
+  Windows dependency/build verification remain mandatory in CI.
 - No encryption at rest is claimed. SQLite, revisions, recovery, exports
   and backups contain readable private content. Recommend ordinary-user
   OS permissions and full-disk encryption, separate protected backup.
