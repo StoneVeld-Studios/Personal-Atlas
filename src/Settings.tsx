@@ -1,7 +1,7 @@
 import InputTraceControls from "./InputTraceControls";
 import { AtlasIcon, settingsIcons } from "./AtlasIcon";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { levels, levelInfo, textSizes, themes, writingFonts, lineSpacings, pageWidths, startupViews, editorViews, textTones, type Preferences } from "./workspace";
+import { levels, levelInfo, textSizes, themes, writingFonts, lineSpacings, pageWidths, startupViews, editorViews, textTones, keyboardProfiles, type Preferences } from "./workspace";
 import { settingGroups, searchSettings, type SettingGroupId, type SettingItemId } from "./settingsModel";
 
 /** Uses the actual active CSS palette, so the preview cannot drift from the workspace. */
@@ -72,12 +72,14 @@ export default function Settings({ preferences, patch, reset, active = true }: {
     reducedMotion: toggle("reducedMotion", "Reduce motion"),
     largeControls: toggle("largeControls", "Larger controls"),
     contrastHelp: <div className="settings-option"><span>High contrast theme</span><button type="button" onClick={() => chooseCategory("appearance")}><AtlasIcon name="appearance"/>Appearance →</button></div>,
+    keyboardProfile: <>{choice("keyboardProfile", "Keyboard profile", keyboardProfiles)}<p className="muted">Standard keeps native selection shortcuts. Movement enables Ctrl+Shift+Arrow in Write. The Move selection menu works in either profile.</p></>,
     shortcuts: <dl className="shortcut-list">
       <dt>Save page</dt><dd>Ctrl+S</dd>
       <dt>Find pages</dt><dd>Ctrl+P</dd>
       <dt>Find / replace in page</dt><dd>Ctrl+F</dd>
       <dt>Leave Focus mode</dt><dd>Escape</dd>
       <dt>Undo / redo document text</dt><dd>Ctrl+Z / Ctrl+Shift+Z</dd>
+      {preferences.keyboardProfile === "Movement" && <><dt>Move selected text in Write</dt><dd>Ctrl+Shift+Arrow</dd></>}
     </dl>,
     storage: <><p>Pages stay on this device. Draft recovery is automatic; Save page creates a revision.</p><p>Page → Tools offers backups, previous versions and Markdown files.</p><p className="muted">Recovery is not a substitute for an independent backup.</p></>,
     privacy: <><p>Page storage and search are local. No account is needed. Preview does not execute raw HTML or open external page links.</p>{preferences.level === "Advanced" && <InputTraceControls active={active}/>}</>,

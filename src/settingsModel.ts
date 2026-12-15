@@ -37,6 +37,7 @@ export const settingGroups = [
     { id: "contrastHelp", label: "High contrast", keywords: ["theme", "visibility"] },
   ] },
   { id: "shortcuts", name: "Keyboard shortcuts", items: [
+    { id: "keyboardProfile", label: "Keyboard profile", keywords: ["standard", "movement", "move selection", "ctrl+shift+arrow"] },
     { id: "shortcuts", label: "Keyboard controls", keywords: ["save", "find", "replace", "undo", "redo", "focus", "ctrl+s", "ctrl+p", "ctrl+f", "escape"] },
   ] },
   { id: "storage", name: "Storage & recovery", items: [

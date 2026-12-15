@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Markdown from "react-markdown";
 import VisualEditor, { type VisualEditorHandle } from "./VisualEditor";
 import { revealSelection, formattingRange, type FormatTarget } from "./editorSelection";
+import { moveSelection, type MoveDirection, type SelectionDirection } from "./selectionMovement";
 import { toggleTask, documentHeadings, visualBlocks, type SourceRange } from "./markdownModel";
 import { RegionAssignment, RegionCreator } from "./RegionControls";
 import PageTools, { type ToolSection } from "./PageTools";
@@ -51,6 +52,9 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const linkButton = useRef<HTMLButtonElement>(null);
   const linkRange = useRef({ start: 0, end: 0 });
   const editor = useRef<HTMLTextAreaElement>(null);
+  const composing = useRef(false);
+  const movementTarget = useRef<{ body: string; start: number; end: number; direction: SelectionDirection } | null>(null);
+  const [moveOpen, setMoveOpen] = useState(false);
   const visual = useRef<VisualEditorHandle>(null);
   const preview = useRef<HTMLDivElement>(null);
   const [activeBlock, setActiveBlock] = useState<number | null>(null);
@@ -636,6 +640,34 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     });
   }
 
+  /** Both menu and keyboard use the same validated, single-history edit. */
+  function moveText(direction: MoveDirection, useMenu = false) {
+    const field = editor.current;
+    if (!active || mode !== "write" || !ready || busy || locked.current || composing.current || !field || field.disabled || field.readOnly) return;
+    const target = useMenu ? movementTarget.current : { body, start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection };
+    if (!target || target.body !== body || field.value !== body) { setMoveOpen(false); return; }
+    const result = moveSelection(body, target.start, target.end, direction, target.direction);
+    setMoveOpen(false);
+    movementTarget.current = null;
+    if (!result.ok) { setNotice(result.message); field.focus(); return; }
+    setFormatOpen(false);
+    setBody(result.body);
+    setNotice("Selection moved.");
+    window.requestAnimationFrame(() => {
+      if (editor.current !== field || field.value !== result.body) return;
+      revealSelection(field, result.start, result.end);
+      field.setSelectionRange(result.start, result.end, result.direction);
+    });
+  }
+
+  function toggleMoveMenu() {
+    if (moveOpen) { setMoveOpen(false); return; }
+    const field = editor.current;
+    if (mode !== "write" || !ready || busy || !field || composing.current) return;
+    movementTarget.current = { body, start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection };
+    setFormatOpen(false); setLinksOpen(false); setMoveOpen(true);
+  }
+
   function sourceSelection(useRemembered = true): SourceRange | null {
     // GTK/WebKit native dropdowns may move focus or collapse the textarea
     // selection. The range captured when opening Format is authoritative.
@@ -823,6 +855,14 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   useEffect(() => {
     if (!active) return;
     function keyboard(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || composing.current) return;
+      if (preferences.keyboardProfile === "Movement" && mode === "write" && event.target === editor.current &&
+          event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey && !busy && ready && !locked.current &&
+          editor.current && !editor.current.disabled && !editor.current.readOnly &&
+          editor.current.selectionStart !== editor.current.selectionEnd) {
+        const direction = ({ ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" } as const)[event.key as "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown"];
+        if (direction) { event.preventDefault(); if (!event.repeat) moveText(direction); return; }
+      }
       if ((event.ctrlKey || event.metaKey) && !event.altKey) {
         if (event.key.toLowerCase() === "s") { event.preventDefault(); save(); }
         if (event.key.toLowerCase() === "f") { event.preventDefault(); showFind(); }
@@ -831,7 +871,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         }
       }
       if (event.key === "Escape" && !event.defaultPrevented) {
-        if (formatOpen) { setFormatOpen(false); event.preventDefault(); }
+        if (moveOpen) { setMoveOpen(false); event.preventDefault(); editor.current?.focus(); }
+        else if (formatOpen) { setFormatOpen(false); event.preventDefault(); }
         else if (paragraphOpen) { setParagraphOpen(false); event.preventDefault(); }
         else if (linksOpen) { setLinksOpen(false); event.preventDefault(); }
         else if (findOpen) setFindOpen(false);
@@ -840,7 +881,9 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     }
     document.addEventListener("keydown", keyboard);
     return () => document.removeEventListener("keydown", keyboard);
-  }, [active, dirty, title, body, busy, ready, findOpen, focusMode, formatOpen, paragraphOpen, toolsOpen, notebooksOpen, pickerOpen, linksOpen, routesOpen]);
+  }, [active, dirty, title, body, busy, ready, findOpen, focusMode, formatOpen, paragraphOpen, toolsOpen, notebooksOpen, pickerOpen, linksOpen, routesOpen, moveOpen, mode, preferences.keyboardProfile]);
+
+  useEffect(() => { setMoveOpen(false); movementTarget.current = null; }, [body, mode, active, busy, saved?.id, focusMode]);
 
   const canFormat = !busy && ready && mode !== "preview" && (mode === "write" || activeBlock !== null);
   const canFormatText = canFormat && !renderedAlignment;
@@ -1041,6 +1084,18 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
             <button type="button" ref={symbolsButton} aria-expanded={formatOpen}
               aria-controls={formatOpen ? "format-picker" : undefined}
               onMouseDown={event => { traceMark("format.mouse-down", true); event.preventDefault(); }} onClick={toggleFormat}><AtlasIcon name="format"/>Format ▾</button>
+            {mode === "write" && <div className="paragraph-menu" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMoveOpen(false); }}>
+              <button type="button" aria-expanded={moveOpen} disabled={!ready || busy}
+                onMouseDown={event => event.preventDefault()} onClick={toggleMoveMenu}><AtlasIcon name="tools"/>Move selection ▾</button>
+              {moveOpen && <section className="symbol-picker paragraph-picker" aria-label="Move selection">
+                <div className="notebook-heading"><strong>Move selection</strong><button type="button" onClick={() => { setMoveOpen(false); editor.current?.focus(); }}><AtlasIcon name="close"/>Close</button></div>
+                {([["up", "↑", "Move up"], ["down", "↓", "Move down"], ["left", "←", "Move left"], ["right", "→", "Move right"]] as const).map(([direction, arrow, label]) =>
+                  <button key={direction} type="button" onMouseDown={event => event.preventDefault()} onClick={() => moveText(direction, true)}>
+                    <AtlasIcon name={direction}/>{label}{preferences.keyboardProfile === "Movement" ? ` · Ctrl+Shift+${arrow}` : ""}</button>)}
+                <label><input type="checkbox" checked={preferences.keyboardProfile === "Movement"} onChange={event => onPreferences({keyboardProfile: event.target.checked ? "Movement" : "Standard"})}/> Enable movement shortcuts</label>
+                <p className="muted">Left/right moves whole words or phrases. Up/down moves complete lines.</p>
+              </section>}
+            </div>}
             {mode !== "preview" && <>
               <button type="button" disabled={!canFormat} onMouseDown={event => event.preventDefault()} onClick={() => format("heading")}><AtlasIcon name="heading"/>Heading</button>
               <button type="button" ref={linkButton} aria-expanded={linksOpen}
@@ -1149,6 +1204,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         {mode === "write" ? <>
           <label className="visually-hidden" htmlFor="document-body">{simple ? "Write your page" : "Markdown source"}</label>
           <textarea ref={editor} id="document-body" value={body} wrap={preferences.wordWrap ? "soft" : "off"} disabled={busy || !ready}
+            onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
             onChange={event => setBody(event.target.value)} onSelect={event => selectionChanged({ start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd })} spellCheck={preferences.spellcheck}
             placeholder={simple ? "Start writing here. This is your space." : "# Start writing\n\nYour page stays on this device."} />
         </> : mode === "visual" ? <VisualEditor ref={visual} body={body} onBlockChange={setActiveBlock} onSelectionChange={selectionChanged} pages={items} disabled={busy || !ready}
