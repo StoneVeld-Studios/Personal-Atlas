@@ -10,6 +10,7 @@ import Horizon from "./Horizon";
 import Discovery from "./Discovery";
 import Connections from "./Connections";
 import CommandCentre from "./CommandCentre";
+import Workshop from "./Workshop";
 import type { PageIntent } from "./horizonModel";
 import {
   allowedSection, availableSections, defaultPreferences, resetPreferences,
@@ -17,14 +18,6 @@ import {
 } from "./workspace";
 
 const PREF_KEY = "atlas.workspace.preferences.v1";
-const descriptions: Record<Section, string> = {
-  Horizon: "A place for your ideas, stories and plans.",
-  Page: "Write and organise your pages.",
-  Connections: "See how ideas relate to each other.",
-  Workshop: "A place for trusted scripts and document tools. Integration is pending.",
-  "Command Centre": "Jobs, Missions and Ledger. Execution is not exposed in this shell.",
-};
-
 function readPreferences(): Preferences {
   try { return parsePreferences(window.localStorage.getItem(PREF_KEY)); }
   catch { return { ...defaultPreferences }; }
@@ -157,8 +150,8 @@ export default function App() {
     {closeError && <div className="close-status" role="alert">{closeError} <button type="button" onClick={()=>setCloseError("")}><AtlasIcon name="close"/>Dismiss</button></div>}
     <main className="gateway" hidden={entered} inert={closePending}>
       <header className="gateway-header">
-        <div><p className="eyebrow">PERSONAL ATLAS / GENESIS</p><h1 ref={gatewayHeading} tabIndex={-1}>Gateway</h1></div>
-        <p className="muted">Your workspace. Your settings.</p>
+        <div><p className="eyebrow">INKVELD / GENESIS</p><h1 ref={gatewayHeading} tabIndex={-1}>Gateway</h1></div>
+        <p className="muted">Simplicity for everyone.</p>
       </header>
       <Settings active={!entered} preferences={preferences} patch={patchPreferences} reset={() => {
         setPreferences(resetPreferences);
@@ -171,7 +164,7 @@ export default function App() {
     </main>
     <div className={`workspace${focusMode ? " focus-mode" : ""}`} hidden={!entered} inert={closePending}>
       <header>
-        <strong>Personal Atlas</strong>
+        <strong>INKVELD</strong>
         <div className="workspace-header-actions">
           <div className="discovery-host" ref={discoveryHost}>
             <button type="button" ref={discoveryButton} aria-expanded={discoveryOpen} title="Find pages (Ctrl+P)" onClick={() => setDiscoveryOpen(value => !value)}><AtlasIcon name="search"/>Find</button>
@@ -194,12 +187,7 @@ export default function App() {
           onWrite={() => navigate("Page")} onNavigate={openFromHorizon} />}
         {entered && section === "Connections" && <Connections headingRef={workspaceHeading} onOpen={id => openFromHorizon({ kind: "page", id })} />}
         {entered && section === "Command Centre" && preferences.level === "Advanced" && <CommandCentre headingRef={workspaceHeading} />}
-        {section === "Workshop" && <div>
-          <p className="eyebrow">{preferences.level === "Advanced" ? "FOUNDATION / PREVIEW" : "YOUR WORKSPACE"}</p>
-          <h1 ref={workspaceHeading} tabIndex={-1}>{section}</h1>
-          <p>{descriptions[section]}</p>
-          <p className="muted">This section is a preview. Document editing is available in Page.</p>
-        </div>}
+        {entered && section === "Workshop" && <Workshop headingRef={workspaceHeading}/> }
         {visitedPage && <div className="page-editor-host" hidden={section !== "Page"}>
           <PageEditor closeCheckpoint={closeCheckpoint} resumeOnMount={resumeOnMount} tabHost={tabHost} onShowPage={() => navigate("Page")} active={entered && section === "Page"} focusMode={focusMode} onToggleFocus={() => setFocusMode(value => !value)} preferences={preferences} onPreferences={patchPreferences} favourites={preferences.favourites} onToggleFavourite={toggleFavourite} level={preferences.level} intent={pageIntent} onIntentConsumed={() => setPageIntent(null)} />
         </div>}

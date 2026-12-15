@@ -87,7 +87,7 @@ export default function Discovery({ favourites, onOpen, onNew, onClose }: Props)
   return <section className="discovery-panel notebook-panel" aria-label="Find pages" onKeyDown={event=>{
     if(event.key==="Escape"){event.stopPropagation();onClose();}
   }}>
-    <div className="notebook-heading"><strong>Atlas Discovery</strong><button type="button" onClick={onClose}><AtlasIcon name="close"/>Close</button></div>
+    <div className="notebook-heading"><strong>INKVELD Discovery</strong><button type="button" onClick={onClose}><AtlasIcon name="close"/>Close</button></div>
     <label className="visually-hidden" htmlFor="atlas-search">Search saved page titles and text</label>
     <input id="atlas-search" ref={field} value={query} maxLength={200} placeholder="Find a title or words inside a page…" onChange={event=>{resetPosition();setQuery(event.target.value);}}
       onKeyDown={event=>{

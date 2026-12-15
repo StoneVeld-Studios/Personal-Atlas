@@ -19,7 +19,7 @@ export function ConnectionRoutes({ snapshot, id, onOpen, onFocus }: RouteProps) 
   const notebook = (item: DocumentSummary) => snapshot.notebooks.find(n => n.id === item.notebookId)?.name ?? "Loose pages";
   const list = (items: DocumentSummary[], empty: string) => items.length ? items.map(item =>
     <button className="route-card" type="button" key={item.id} onClick={() => (onFocus ?? onOpen)(item.id)}>
-      <span><AtlasIcon name={item.notebookId === null ? "comet" : "moon"}/>{item.title}</span><small>{notebook(item)}</small>
+      <span><AtlasIcon name={item.notebookId === null ? "comet" : "moon"}/>{item.title}</span><small>{notebook(item)} · Page #{item.id}{item.id===id?" · Self-link":""}</small>
     </button>) : <p className="muted">{empty}</p>;
   return <div className="route-map" data-incoming={routes.incoming.length > 0} data-outgoing={routes.outgoing.length > 0}>
     <section className="route-lane" aria-label="Incoming backlinks">
@@ -27,10 +27,10 @@ export function ConnectionRoutes({ snapshot, id, onOpen, onFocus }: RouteProps) 
       {list(routes.incoming, "No saved pages link here yet.")}
     </section>
     <section className="route-centre" aria-label="Selected page">
-      <div className="route-orbit" aria-hidden="true"><span /></div>
-      <span className="eyebrow">CURRENT WORLD · {notebook(page)}</span>
+      <div className="route-orbit" aria-hidden="true"><div className="nexus-ring nexus-ring-back"/><span className="nexus-core"/><div className="nexus-ring nexus-ring-front"/></div>
+      <span className="eyebrow">SELECTED PAGE · {notebook(page)}</span>
       <h2>{page.title}</h2>
-      <span className="muted">{snapshot.facts.get(id)?.words ?? 0} words</span>
+      <span className="muted">{snapshot.facts.get(id)?.words ?? 0} words · Page #{id}</span>
       <button type="button" onClick={() => onOpen(id)}><AtlasIcon name="page"/>Open page →</button>
       {routes.unresolved > 0 && <p className="muted">{routes.unresolved} unresolved jump link(s)</p>}
     </section>
@@ -52,7 +52,7 @@ export default function Connections({ headingRef, onOpen }: { headingRef?: Ref<H
   const total = snapshot ? [...snapshot.facts.values()].reduce((sum, facts) => sum + facts.targets.length, 0) : null;
   return <section className="connections-view">
     <div className="page-editor-heading"><h1 ref={headingRef} tabIndex={-1}>Connections</h1><button type="button" onClick={refresh} disabled={loading}><AtlasIcon name="refresh"/>Refresh</button></div>
-    <p className="muted">Explore the routes between your saved pages. Select a related page to make it the centre of your map.</p>
+    <p className="muted">Connection Nexus · Explore the real saved links between pages. Select a related page to make it the centre.</p>
     {loading && <p role="status">Mapping saved pages…</p>}
     {error && <p role="alert" className="editor-error">{error}</p>}
     {snapshot && <><div className="connections-controls">
@@ -65,7 +65,7 @@ export default function Connections({ headingRef, onOpen }: { headingRef?: Ref<H
     </div>
     {snapshot.pages.length === 0 ? <p>No saved pages yet. Create a page and add a Jump link.</p> : <>
       <div className="connections-page-catalogue" aria-label="Choose the centre page">
-        {visible.map(page => <button type="button" key={page.id} aria-pressed={id === page.id} onClick={() => setSelected(page.id)}><AtlasIcon name="page"/>{page.title}</button>)}
+        {visible.map(page => <button type="button" key={page.id} aria-pressed={id === page.id} onClick={() => setSelected(page.id)}><AtlasIcon name="page"/>{page.title}<small className="jump-identity">{snapshot.notebooks.find(n=>n.id===page.notebookId)?.name ?? (page.notebookId===null?"Loose pages":`Notebook #${page.notebookId}`)} · Page #{page.id}</small></button>)}
         {!visible.length && <p className="muted">No matching pages.</p>}
       </div>
       {id !== null && <ConnectionRoutes snapshot={snapshot} id={id} onFocus={setSelected} onOpen={onOpen}/>}
