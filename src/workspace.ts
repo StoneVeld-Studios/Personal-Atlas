@@ -1,3 +1,5 @@
+import { parseToolbar, type EditorCommandId } from "./editorCommands.ts";
+
 /** Workspace levels control presentation only, never authorization. */
 export const sections = ["Horizon", "Page", "Connections", "Workshop", "Command Centre"] as const;
 export type Section = typeof sections[number];
@@ -19,11 +21,12 @@ export interface Preferences { level: WorkspaceLevel; textSize: TextSize; nickna
   theme: Theme; writingFont: typeof writingFonts[number]; lineSpacing: typeof lineSpacings[number];
   pageWidth: typeof pageWidths[number]; startupView: typeof startupViews[number]; editorView: typeof editorViews[number];
   keyboardProfile: typeof keyboardProfiles[number];
+  toolbarPins: EditorCommandId[];
   spellcheck: boolean; wordWrap: boolean; reducedMotion: boolean; largeControls: boolean; lastPageId: number | null;
 }
 export const defaultPreferences: Preferences = { level: "Essential", textSize: "100", nickname: "", favourites: [], textTone: "Classic", preserveLines: false,
   theme: "Atlas", writingFont: "Original", lineSpacing: "Comfortable", pageWidth: "Full",
-  startupView: "Horizon", editorView: "Write", keyboardProfile: "Standard", spellcheck: true, wordWrap: true, reducedMotion: false, largeControls: false, lastPageId: null,
+  startupView: "Horizon", editorView: "Write", keyboardProfile: "Standard", toolbarPins: parseToolbar(undefined), spellcheck: true, wordWrap: true, reducedMotion: false, largeControls: false, lastPageId: null,
 };
 
 export const levelInfo: Record<WorkspaceLevel, string> = {
@@ -62,6 +65,7 @@ export function parsePreferences(raw: string | null): Preferences {
       startupView: choice(startupViews, settings.startupView, defaultPreferences.startupView),
       editorView: choice(editorViews, settings.editorView, defaultPreferences.editorView),
       keyboardProfile: choice(keyboardProfiles, settings.keyboardProfile, defaultPreferences.keyboardProfile),
+      toolbarPins: parseToolbar(settings.toolbarPins),
       spellcheck: settings.spellcheck !== false,
       wordWrap: settings.wordWrap !== false,
       reducedMotion: settings.reducedMotion === true,

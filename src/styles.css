@@ -891,3 +891,16 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 :root[data-writing-font="Georgia"] .document-content textarea, :root[data-writing-font="Georgia"] .markdown-preview { font-family: Georgia, serif; }
 :root[data-writing-font="Verdana"] .document-content textarea, :root[data-writing-font="Verdana"] .markdown-preview { font-family: Verdana, sans-serif; }
 :root[data-writing-font="Courier New"] .document-content textarea, :root[data-writing-font="Courier New"] .markdown-preview { font-family: "Courier New", monospace; }
+
+/* Command pins are local preferences, independent of document contents. */
+.toolbar-customize-disclosure > summary { cursor: pointer; padding: .3rem .45rem; border: 1px solid var(--border); border-radius: 4px; font-size: .82rem; }
+.toolbar-customize-disclosure > summary:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+.toolbar-customize-panel { width: min(100%, 27rem); max-height: min(60vh, 28rem); overflow: auto; }
+.toolbar-customize { display: grid; gap: .45rem; min-width: 0; }
+.toolbar-customize > label { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.toolbar-customize p { margin: 0; }
+.toolbar-command-list { display: grid; gap: .2rem; max-height: 13rem; overflow: auto; }
+.toolbar-command-row { display: flex; gap: .25rem; align-items: center; }
+.toolbar-command-row label { flex: 1; min-width: 0; display: flex; align-items: center; gap: .35rem; }
+.toolbar-command-row button { flex: none; padding: .25rem; }
+:root[data-large-controls="true"] .toolbar-customize-disclosure > summary { min-height: 44px; }

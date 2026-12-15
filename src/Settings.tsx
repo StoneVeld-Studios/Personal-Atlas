@@ -1,3 +1,4 @@
+import ToolbarCustomize from "./ToolbarCustomize";
 import InputTraceControls from "./InputTraceControls";
 import { AtlasIcon, settingsIcons } from "./AtlasIcon";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -62,6 +63,7 @@ export default function Settings({ preferences, patch, reset, active = true }: {
     startupView: <>{choice("startupView", "Open after Gateway", startupViews)}{preferences.startupView === "Resume" && <small className="settings-hint">Resume prioritizes unsaved draft recovery.</small>}</>,
     theme: choice("theme", "Theme", themes),
     textTone: choice("textTone", "Page text colour", textTones),
+    toolbarPins: <ToolbarCustomize pins={preferences.toolbarPins} onChange={toolbarPins => patch({toolbarPins})}/>,
     writingFont: choice("writingFont", "Writing font", writingFonts),
     lineSpacing: choice("lineSpacing", "Line spacing", lineSpacings),
     pageWidth: choice("pageWidth", "Page width", pageWidths),

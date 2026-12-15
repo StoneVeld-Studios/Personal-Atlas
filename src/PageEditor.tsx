@@ -1,3 +1,5 @@
+import ToolbarCustomize from "./ToolbarCustomize";
+import { editorCommands, type EditorCommandId } from "./editorCommands";
 import { traceMark } from "./inputTrace";
 import { AtlasIcon, formatIcons, symbolIcons } from "./AtlasIcon";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -718,7 +720,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }
 
   /** Direct toolbar actions use the current selection, not a stale Format menu range. */
-  function quickFormat(command: "bold" | "italic" | "strike" | "underline" | "highlight") {
+  function quickFormat(command: (typeof editorCommands)[EditorCommandId]["action"]) {
     if (!ready || busy || locked.current || composing.current || mode !== "write") return;
     const range = sourceSelection(false);
     if (!range) return;
@@ -1093,7 +1095,16 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
               <select aria-label="Quick font size for selected text" title="Font size — selected text" value="" disabled={!ready || busy} onPointerDown={captureQuickSize} onFocus={() => { if (!quickSizeTarget.current) captureQuickSize(); }} onBlur={() => { quickSizeTarget.current = null; }} onChange={event => { const value = event.target.value; if (value) quickSize(value === "default" ? "default" : Number(value) as FontSize); }}>
                 <option value="" disabled>Size</option><option value="default">Default size</option>{fontSizes.map(size => <option key={size} value={size}>{size} pt</option>)}
               </select>
-              {([["bold","Bold"],["italic","Italic"],["underline","Underline"],["strike","Strikethrough"],["highlight","Highlight"]] as const).map(([command,label]) => <button key={command} type="button" className="quick-icon" aria-label={label} title={label} disabled={!ready || busy} onMouseDown={event => event.preventDefault()} onClick={() => quickFormat(command)}><AtlasIcon name={command}/></button>)}
+              {preferences.toolbarPins.map(id => {
+                const command = editorCommands[id];
+                return <button key={id} type="button" className="quick-icon" aria-label={command.label} title={command.label} disabled={!ready || busy} onMouseDown={event => event.preventDefault()} onClick={() => quickFormat(command.action)}><AtlasIcon name={command.icon}/></button>;
+              })}
+              <details className="toolbar-customize-disclosure">
+                <summary title="Customize toolbar"><AtlasIcon name="settings"/>Customize</summary>
+                <section className="symbol-picker toolbar-customize-panel" aria-label="Customize toolbar">
+                  <ToolbarCustomize pins={preferences.toolbarPins} onChange={toolbarPins => onPreferences({toolbarPins})}/>
+                </section>
+              </details>
             </div>}
             <select className="outline-select" aria-label="Heading outline" title="Jump to a heading" value="" disabled={!headings.length}
               onChange={event => { if (event.target.value) jumpHeading(Number(event.target.value)); }}>
