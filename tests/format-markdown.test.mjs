@@ -80,3 +80,41 @@ test("a selected heading toggles without moving its heading marker", () => {
   assert.equal(bold.body, "#### **Another Test Block**");
   assert.equal(formatMarkdown(bold.body, bold.start, bold.end, "bold").body, body);
 });
+
+test("paragraph commands convert rather than accumulate incompatible markers", () => {
+  const original = "Example **paragraph** 🌍";
+  let result = {body: original, start: 0, end: original.length};
+  for (const [format, prefix] of [["heading", "## "], ["list", "- "], ["checklist", "- [ ] "], ["numbered", "1. "], ["quote", "> "], ["heading", "## "], ["heading", ""]]) {
+    result = formatMarkdown(result.body, result.start, result.end, format);
+    assert.equal(result.message, undefined);
+    assert.equal(result.body, prefix + original);
+    assert.equal(result.body.slice(result.start, result.end), original);
+  }
+});
+
+test("each simple paragraph type converts to every other type and toggles off", () => {
+  const types = [["heading", "## "], ["list", "- "], ["checklist", "- [ ] "], ["numbered", "1. "], ["quote", "> "]];
+  for (const [source, before] of types) for (const [target, after] of types) {
+    const input = before + "Text";
+    const result = formatMarkdown(input, before.length, input.length, target);
+    assert.equal(result.message, undefined, source + " to " + target);
+    assert.equal(result.body, (source === target ? "" : after) + "Text");
+  }
+});
+
+test("block conversions preserve surrounding source, line endings and inline styling", () => {
+  const input = "Before\r\n\r\n- **One**\r\n- Two\r\n\r\nAfter";
+  const a = formatMarkdown(input, input.indexOf("- **One**"), input.indexOf("- Two") + 5, "checklist");
+  assert.equal(a.message, undefined);
+  assert.equal(a.body, "Before\r\n\r\n- [ ] **One**\r\n- [ ] Two\r\n\r\nAfter");
+  const b = formatMarkdown(a.body, a.start, a.end, "checklist");
+  assert.equal(b.body, "Before\r\n\r\n**One**\r\nTwo\r\n\r\nAfter");
+});
+
+test("complex existing structures are not silently flattened", () => {
+  for (const body of ["- Parent\n  - Child", "> - Nested", "    code", "```js\nconst a = 1;\n```", "| A | B |\n| --- | --- |\n| C | D |", "Title\n=====", "[ref]: https://example.com"]) {
+    const result = formatMarkdown(body, 0, body.length, "heading");
+    assert.equal(result.body, body);
+    assert.ok(result.message, body);
+  }
+});

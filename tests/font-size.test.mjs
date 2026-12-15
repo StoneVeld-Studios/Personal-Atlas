@@ -92,3 +92,38 @@ test("size and colour apply to multiple selected list items without altering mar
   assert.equal(reset.ok, true, reset.message);
   assert.equal(reset.selection.body, body);
 });
+
+test("nested underline and highlight toggle independently without duplicate wrappers", async () => {
+  const { toggleDecoration } = await import("../src/fontSize.ts");
+  const original = "A **styled** phrase 🌍";
+  let selection = { body: original, start: 0, end: original.length };
+  for (const [kind, underlines, highlights] of [
+    ["underline",1,0], ["highlight",1,1], ["underline",0,1],
+    ["underline",1,1], ["highlight",1,0], ["underline",0,0],
+  ]) {
+    const result = toggleDecoration(selection.body, selection.start, selection.end, kind);
+    assert.equal(result.ok, true, result.message);
+    selection = result.selection;
+    assert.equal((selection.body.match(/text-decoration: underline/g) || []).length, underlines);
+    assert.equal((selection.body.match(/background-color: #efc451/g) || []).length, highlights);
+    assert.match(render(selection.body), /<strong>styled<\/strong>/);
+  }
+  assert.equal(selection.body, original);
+});
+
+test("duplicate coextensive decorations can be removed without stripping other styles", async () => {
+  const { toggleDecoration } = await import("../src/fontSize.ts");
+  const u = '<span style="text-decoration: underline">';
+  const h = '<span style="background-color: #efc451">';
+  const body = u + h + u + "word</span></span></span>";
+  const result = toggleDecoration(body, body.indexOf("word"), body.indexOf("word") + 4, "underline");
+  assert.equal(result.ok, true, result.message);
+  assert.equal(result.selection.body, h + "word</span>");
+});
+
+test("partial decorated text is not wrapped again or silently expanded", async () => {
+  const { toggleDecoration } = await import("../src/fontSize.ts");
+  const body = '<span style="text-decoration: underline">hello world</span>';
+  const start = body.indexOf("world");
+  assert.equal(toggleDecoration(body, start, start + 5, "underline").ok, false);
+});

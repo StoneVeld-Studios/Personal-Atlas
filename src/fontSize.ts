@@ -143,9 +143,53 @@ export function formatFontColour(body: string, from: number, to: number, colour:
   return formatMark(body, from, to, "colour", colour === "default" ? null : { kind: "colour", value: colour });
 }
 export function toggleDecoration(body: string, from: number, to: number, kind: "underline" | "highlight"): FontSizeResult {
-  const existing = analyze(body).spans.some(span => span.mark.kind === kind &&
-    ((from === span.contentStart && to === span.contentEnd) || (from === span.start && to === span.end)));
-  return formatMark(body, from, to, kind, existing ? null : { kind, value: true });
+  const start = Math.max(0, Math.min(body.length, from, to));
+  const end = Math.max(start, Math.min(body.length, Math.max(from, to)));
+  const { root, spans } = analyze(body);
+  // Follow coextensive allowlisted wrappers, irrespective of their nesting order.
+  // A selection inside a wrapper is not necessarily the whole styled phrase.
+  let left = start, right = end;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const span of spans) {
+      if ((left === span.start || left === span.contentStart) &&
+          (right === span.end || right === span.contentEnd) &&
+          (left !== span.start || right !== span.end)) {
+        left = span.start; right = span.end; changed = true;
+      }
+    }
+  }
+  const contained = spans.filter(span => span.mark.kind === kind && span.start >= left && span.end <= right);
+  // Remove every coextensive duplicate, preserving all other style tags.
+  const boundaries = new Set([left, start]);
+  const ends = new Set([right, end]);
+  changed = true;
+  while (changed) {
+    changed = false;
+    for (const span of spans) {
+      if (boundaries.has(span.start) && ends.has(span.end)) {
+        if (!boundaries.has(span.contentStart) || !ends.has(span.contentEnd)) changed = true;
+        boundaries.add(span.contentStart); ends.add(span.contentEnd);
+      }
+    }
+  }
+  const uniform = contained.some(span => boundaries.has(span.start) && ends.has(span.end));
+  if (uniform) {
+    const cuts = contained.flatMap(span => [{ start: span.start, end: span.contentStart },
+      { start: span.contentEnd, end: span.end }]).sort((a,b) => b.start - a.start);
+    let next = body;
+    for (const cut of cuts) next = next.slice(0, cut.start) + next.slice(cut.end);
+    if (JSON.stringify(canonical(root)) !== JSON.stringify(canonical(analyze(next).root))) {
+      return { ok: false, message: "This selection crosses Markdown syntax." };
+    }
+    return { ok: true, selection: { body: next, start: left, end: right + next.length - body.length } };
+  }
+  // Do not nest another mark around an already decorated partial selection.
+  if (spans.some(span => span.mark.kind === kind && span.start < end && span.end > start)) {
+    return { ok: false, message: "Select a complete decorated phrase or unformatted text." };
+  }
+  return formatMark(body, start, end, kind, { kind, value: true });
 }
 
 /** Align one complete paragraph or heading, preserving its Markdown structure. */
