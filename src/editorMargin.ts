@@ -56,3 +56,15 @@ export function revisionLineStates(body: string, saved: string, previousSave: st
     index===null ? "unsaved" : committed?.matches[index]===null ? "saved" : "unchanged") : null;
   return { states, removed: draft?.deleted ?? null, savedComparisonAvailable: previousSave===null || committed!==null };
 }
+
+/** Visible portion of a logical row in the textarea's padding box.
+ * A wrapped row needs a different layout measurement and is not guessed. */
+export function currentLineBand(line: number, lineHeight: number, paddingTop: number,
+  scrollTop: number, viewportHeight: number): { top: number; height: number } {
+  if (![line,lineHeight,paddingTop,scrollTop,viewportHeight].every(Number.isFinite) ||
+      line < 1 || lineHeight <= 0 || viewportHeight <= 0) return {top:0,height:0};
+  const start = paddingTop + (line-1)*lineHeight - scrollTop;
+  const top = Math.max(0, Math.min(viewportHeight,start));
+  const end = Math.max(top, Math.min(viewportHeight,start+lineHeight));
+  return {top,height:end-top};
+}

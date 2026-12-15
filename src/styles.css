@@ -934,3 +934,17 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .selection-tools-appearance label { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .35rem; }
 .selection-tools-appearance select { font: inherit; max-width: 100%; color: var(--text); background: var(--button); border: 1px solid var(--border); border-radius: 4px; }
 @media print { .selection-tools { display: none !important; } }
+
+/* A non-persistent caret-row tint, distinct from document highlighting. */
+#document-body[data-current-line="true"][wrap="off"]:focus {
+  --caret-tint: color-mix(in srgb, var(--text) 7%, transparent);
+  background-image: linear-gradient(var(--caret-tint), var(--caret-tint));
+  background-origin: padding-box;
+  background-clip: padding-box;
+  background-repeat: no-repeat;
+  background-size: 100% var(--current-line-height, 0px);
+  background-position: 0 var(--current-line-top, 0px);
+}
+:root[data-theme="High contrast"] #document-body[data-current-line="true"]:focus {
+  --caret-tint: color-mix(in srgb, var(--text) 15%, transparent);
+}

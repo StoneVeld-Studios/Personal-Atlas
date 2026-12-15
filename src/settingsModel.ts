@@ -24,6 +24,7 @@ export const settingGroups = [
   ] },
   { id: "writing", name: "Writing & editing", items: [
     { id: "showLineNumbers", label: "Show line numbers", keywords: ["margin", "gutter", "logical lines"] },
+    { id: "highlightCurrentLine", label: "Highlight current line", keywords: ["caret", "cursor", "active line", "background"] },
     { id: "showLineChanges", label: "Show line changes", keywords: ["margin", "revision", "saved", "unsaved", "gutter"] },
     { id: "toolbarPins", label: "Customize toolbar", keywords: ["pin", "command", "workflow", "preset", "icons", "reorder"] },
     { id: "writingFont", label: "Writing font", keywords: [...writingFonts, "font family", "typeface"] },

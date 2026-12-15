@@ -1,3 +1,4 @@
+import { useCurrentLine } from "./useCurrentLine";
 import EditorMargin from "./EditorMargin";
 import { cursorPosition, revisionLineStates } from "./editorMargin";
 import SelectionTools from "./SelectionTools";
@@ -139,6 +140,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const generation = useRef(0);
   const persisted = useRef<SaveRequest | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
+  const currentLineEnabled = active && mode === "write" && preferences.highlightCurrentLine && !preferences.wordWrap;
+  useCurrentLine(editor, currentLineEnabled, [preferences.writingFont, preferences.textSize, preferences.lineSpacing, preferences.pageWidth, focusMode].join(":"), body);
   const marginVisible = mode === "write" && !preferences.wordWrap && (preferences.showLineNumbers || preferences.showLineChanges);
   const lineComparison = useMemo(() => marginVisible && preferences.showLineChanges ? revisionLineStates(body, saved?.body ?? "", previousSave) : null, [marginVisible, preferences.showLineChanges, body, saved?.body, previousSave]);
   function updateCursor(field: HTMLTextAreaElement) {
@@ -1310,6 +1313,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
                   <label>Page text colour <select value={preferences.textTone} onChange={event => onPreferences({ textTone: event.target.value as Preferences["textTone"] })}>
                     {textTones.map(tone => <option key={tone} value={tone}>{tone}</option>)}
                   </select></label>
+                  <label><input type="checkbox" checked={preferences.highlightCurrentLine} onChange={event => onPreferences({ highlightCurrentLine: event.target.checked })}/> Highlight current line (no wrap)</label>
                   <label><input type="checkbox" checked={preferences.showLineNumbers} onChange={event => onPreferences({ showLineNumbers: event.target.checked })}/> Show line numbers (no wrap)</label>
                   <label><input type="checkbox" checked={preferences.showLineChanges} onChange={event => onPreferences({ showLineChanges: event.target.checked })}/> Show line changes (no wrap)</label>
                   <label><input type="checkbox" checked={preferences.wordWrap} onChange={event => onPreferences({ wordWrap: event.target.checked })} /> Word wrap while writing</label>
@@ -1333,7 +1337,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           <label className="visually-hidden" htmlFor="document-body">{simple ? "Write your page" : "Markdown source"}</label>
           <div className="write-surface">
           {marginVisible && <EditorMargin field={editor} body={body} comparison={lineComparison} numbers={preferences.showLineNumbers} layoutKey={[preferences.writingFont, preferences.textSize, preferences.lineSpacing, preferences.pageWidth, focusMode].join(":")}/>}
-          <textarea ref={editor} id="document-body" value={body} wrap={preferences.wordWrap ? "soft" : "off"} disabled={busy || !ready}
+          <textarea ref={editor} id="document-body" data-current-line={currentLineEnabled || undefined} value={body} wrap={preferences.wordWrap ? "soft" : "off"} disabled={busy || !ready}
             onContextMenu={event => { if (event.altKey && !event.ctrlKey && !event.metaKey && openSelectionTools()) event.preventDefault(); }}
             onCompositionStart={() => { composing.current = true; setContextTarget(null); }} onCompositionEnd={() => { composing.current = false; }}
             onChange={event => { setBody(event.target.value); updateCursor(event.currentTarget); }} onSelect={event => { updateCursor(event.currentTarget); selectionChanged({ start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }); }} onKeyUp={event => updateCursor(event.currentTarget)} onPointerUp={event => updateCursor(event.currentTarget)} spellCheck={preferences.spellcheck}
@@ -1366,7 +1370,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         <div className="page-metrics">
           <span>{facts.words} {facts.words === 1 ? "word" : "words"}</span>
           {mode === "write" && <span title="Logical line and Unicode code-point column">Ln {cursor.line} · Col {cursor.column}</span>}
-          {mode === "write" && preferences.wordWrap && (preferences.showLineNumbers || preferences.showLineChanges) && <span title="Disable word wrap in Format → Appearance to show the margin">Margin paused (wrap)</span>}
+          {mode === "write" && preferences.wordWrap && (preferences.showLineNumbers || preferences.showLineChanges || preferences.highlightCurrentLine) && <span title="Disable word wrap in Format → Appearance to use line display tools">Line display paused (wrap)</span>}
           {lineComparison && (!lineComparison.states || !lineComparison.savedComparisonAvailable) && <span title="Comparison exceeds the safe processing limit">Line comparison limited</span>}
           {lineComparison?.removed ? <span title="Unmatched lines in saved revision, including replacements">Previous lines replaced/removed: {lineComparison.removed}</span> : null}
           <span>{facts.targets.length} jump {facts.targets.length === 1 ? "link" : "links"}</span>

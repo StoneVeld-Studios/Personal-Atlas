@@ -36,3 +36,15 @@ test("line margin preferences are independent and opt-in",()=>{
   assert.equal(p.showLineChanges,true);
   assert.equal(p.wordWrap,true);
 });
+
+test("current line tint follows the caret and clips at viewport boundaries", async()=>{
+  const {currentLineBand}=await import("../src/editorMargin.ts");
+  assert.deepEqual(currentLineBand(1,20,8,0,100),{top:8,height:20});
+  assert.deepEqual(currentLineBand(4,20,8,70,100),{top:0,height:18});
+  assert.deepEqual(currentLineBand(5,20,8,0,100),{top:88,height:12});
+  assert.deepEqual(currentLineBand(7,20,8,0,100),{top:100,height:0});
+  assert.deepEqual(currentLineBand(1,20,8,50,100),{top:0,height:0});
+  assert.deepEqual(currentLineBand(1,NaN,8,0,100),{top:0,height:0});
+  assert.equal(parsePreferences(null).highlightCurrentLine,false);
+  assert.equal(parsePreferences('{"highlightCurrentLine":true}').highlightCurrentLine,true);
+});

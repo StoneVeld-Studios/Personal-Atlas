@@ -50,7 +50,7 @@ test("Gateway and Page editor module graph imports and renders", async () => {
       assert.match(marginEditor, /aria-label="Logical line margin"/);
       const wrappedEditor = renderToStaticMarkup(React.createElement(PageEditor, { level, preferences: {...marginPreferences, wordWrap:true} }));
       assert.doesNotMatch(wrappedEditor, /aria-label="Logical line margin"/);
-      assert.match(wrappedEditor, /Margin paused/);
+      assert.match(wrappedEditor, /Line display paused/);
       for (const label of ["Undo last text edit", "Redo text edit", "Writing font (workspace)", "Quick font size for selected text", "Document font for selected text", "Highlight colour for selected text", "Bold", "Italic", "Underline", "Strikethrough", "Highlight"]) {
         assert.ok(editor.includes(`aria-label="${label}"`), label);
       }

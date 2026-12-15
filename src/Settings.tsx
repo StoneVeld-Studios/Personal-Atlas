@@ -54,7 +54,7 @@ export default function Settings({ preferences, patch, reset, active = true }: {
       {values.map(value => <option key={value} value={value}>{value}{key === "textSize" ? "%" : ""}</option>)}
     </select></label>;
   }
-  function toggle(key: "spellcheck" | "preserveLines" | "reducedMotion" | "largeControls" | "showLineNumbers" | "showLineChanges", label: string) {
+  function toggle(key: "spellcheck" | "preserveLines" | "reducedMotion" | "largeControls" | "showLineNumbers" | "showLineChanges" | "highlightCurrentLine", label: string) {
     return <label className="settings-option settings-toggle"><input type="checkbox" checked={preferences[key]} onChange={event => patch({ [key]: event.target.checked })}/><span>{label}</span></label>;
   }
   const controls: Record<SettingItemId, ReactNode> = {
@@ -63,6 +63,7 @@ export default function Settings({ preferences, patch, reset, active = true }: {
     startupView: <>{choice("startupView", "Open after Gateway", startupViews)}{preferences.startupView === "Resume" && <small className="settings-hint">Resume prioritizes unsaved draft recovery.</small>}</>,
     theme: choice("theme", "Theme", themes),
     textTone: choice("textTone", "Page text colour", textTones),
+    highlightCurrentLine: <>{toggle("highlightCurrentLine", "Highlight current line")}<small className="settings-hint">Subtle background for the caret line in Write with word wrap off.</small></>,
     showLineNumbers: <>{toggle("showLineNumbers", "Show line numbers")}<small className="settings-hint">Available in Write when word wrap is off.</small></>,
     showLineChanges: <>{toggle("showLineChanges", "Show saved and unsaved line differences")}<small className="settings-hint">Available in Write when word wrap is off. Saved markers compare the most recent successful save in this editing session.</small></>,
     toolbarPins: <ToolbarCustomize pins={preferences.toolbarPins} onChange={toolbarPins => patch({toolbarPins})}/>,

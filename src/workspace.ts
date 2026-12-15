@@ -22,12 +22,12 @@ export interface Preferences { level: WorkspaceLevel; textSize: TextSize; nickna
   pageWidth: typeof pageWidths[number]; startupView: typeof startupViews[number]; editorView: typeof editorViews[number];
   keyboardProfile: typeof keyboardProfiles[number];
   toolbarPins: EditorCommandId[];
-  showLineNumbers: boolean; showLineChanges: boolean;
+  showLineNumbers: boolean; showLineChanges: boolean; highlightCurrentLine: boolean;
   spellcheck: boolean; wordWrap: boolean; reducedMotion: boolean; largeControls: boolean; lastPageId: number | null;
 }
 export const defaultPreferences: Preferences = { level: "Essential", textSize: "100", nickname: "", favourites: [], textTone: "Classic", preserveLines: false,
   theme: "Atlas", writingFont: "Original", lineSpacing: "Comfortable", pageWidth: "Full",
-  startupView: "Horizon", editorView: "Write", keyboardProfile: "Standard", toolbarPins: parseToolbar(undefined), showLineNumbers: false, showLineChanges: false, spellcheck: true, wordWrap: true, reducedMotion: false, largeControls: false, lastPageId: null,
+  startupView: "Horizon", editorView: "Write", keyboardProfile: "Standard", toolbarPins: parseToolbar(undefined), showLineNumbers: false, showLineChanges: false, highlightCurrentLine: false, spellcheck: true, wordWrap: true, reducedMotion: false, largeControls: false, lastPageId: null,
 };
 
 export const levelInfo: Record<WorkspaceLevel, string> = {
@@ -69,6 +69,7 @@ export function parsePreferences(raw: string | null): Preferences {
       toolbarPins: parseToolbar(settings.toolbarPins),
       showLineNumbers: settings.showLineNumbers === true,
       showLineChanges: settings.showLineChanges === true,
+      highlightCurrentLine: settings.highlightCurrentLine === true,
       spellcheck: settings.spellcheck !== false,
       wordWrap: settings.wordWrap !== false,
       reducedMotion: settings.reducedMotion === true,
