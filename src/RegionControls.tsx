@@ -24,11 +24,14 @@ export function RegionAssignment({ notebook, regions, disabled, onMove }: {
   </form>;
 }
 
-export function RegionCreator({ regions, disabled, onCreate }: {
+export function RegionCreator({ regions, disabled, onCreate, onRename }: {
   regions: Region[]; disabled: boolean; onCreate: (name: string) => Promise<boolean>;
+  onRename: (region: Region, name: string) => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
+  const [renaming,setRenaming]=useState<Region|null>(null);
+  const [renameName,setRenameName]=useState("");
   return <div className="region-creator">
     <div className="notebook-inspect-heading">
       <strong><AtlasIcon name="universe"/>Regions <span className="muted">{regions.length}</span></strong>
@@ -42,6 +45,18 @@ export function RegionCreator({ regions, disabled, onCreate }: {
         disabled={disabled} onChange={event => setName(event.target.value)}/>
       <button type="submit" disabled={disabled || !name.trim()}><AtlasIcon name="check"/>Create region</button>
     </form>}
+    {regions.length>0 && <details className="region-manage"><summary>Manage region names</summary>
+      {regions.map(region=><div key={region.id} className="region-name-row"><span>{region.name} · {region.notebookCount} notebooks</span>
+        <button type="button" disabled={disabled} aria-label={`Rename region ${region.name}`} onClick={()=>{setRenaming(region);setRenameName(region.name);}}><AtlasIcon name="write"/>Rename</button></div>)}
+      {renaming && <form className="notebook-create" onSubmit={async event=>{
+        event.preventDefault();
+        if(!disabled && renameName.trim() && renameName.trim()!==renaming.name && await onRename(renaming,renameName))setRenaming(null);
+      }}>
+        <input aria-label="New region name" maxLength={80} value={renameName} disabled={disabled} onChange={event=>setRenameName(event.target.value)}/>
+        <button type="submit" disabled={disabled||!renameName.trim()||renameName.trim()===renaming.name}><AtlasIcon name="check"/>Apply name</button>
+        <button type="button" disabled={disabled} onClick={()=>setRenaming(null)}><AtlasIcon name="close"/>Cancel</button>
+      </form>}
+    </details>}
     <p className="muted">Select a notebook below to assign it to a region.</p>
   </div>;
 }

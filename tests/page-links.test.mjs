@@ -14,3 +14,20 @@ test("relative title links resolve only to a unique local page", () => {
     assert.equal(resolvePageLink(url, [page]), undefined);
   }
 });
+
+test("duplicate-title warnings are scoped by notebook, exclude the current page and normalize Unicode", async()=>{
+  const {duplicateTitles,duplicateTitleKey,jumpCandidates}=await import("../src/pageLinks.ts");
+  const pages=[
+    {id:1,title:"Café",notebookId:2,updatedAt:""},
+    {id:2,title:"CAFE\u0301",notebookId:2,updatedAt:""},
+    {id:3,title:"Café",notebookId:3,updatedAt:""},
+    {id:4,title:"Café",notebookId:null,updatedAt:""},
+  ];
+  assert.deepEqual(duplicateTitles(pages," café ",2,1).map(p=>p.id),[2]);
+  assert.deepEqual(duplicateTitles(pages,"Café",2,null).map(p=>p.id),[1,2]);
+  assert.deepEqual(duplicateTitles(pages,"Café",null,null).map(p=>p.id),[4]);
+  assert.deepEqual(duplicateTitles(pages,"Café",99,null),[]);
+  assert.notEqual(duplicateTitleKey("Café",2,1,[pages[1]]),duplicateTitleKey("Café",2,1,[pages[1],pages[0]]));
+  assert.deepEqual(jumpCandidates(pages,"café",1).map(p=>p.id),[3,4]);
+  assert.deepEqual(jumpCandidates(pages,"",1).map(p=>p.id),[2,3,4]);
+});

@@ -130,6 +130,12 @@ async fn create_region(store: State<'_, Store>, name: String) -> Result<Region, 
 }
 
 #[tauri::command]
+async fn rename_region(store: State<'_, Store>, id: i64, expected_name: String, name: String) -> Result<Region, String> {
+    let store = store.inner().clone();
+    run_db(move || store.rename_region(id, &expected_name, &name)).await
+}
+
+#[tauri::command]
 async fn move_notebook(store: State<'_, Store>, id: i64, expected_region_id: Option<i64>, region_id: Option<i64>) -> Result<(), String> {
     let store = store.inner().clone();
     run_db(move || store.move_notebook(id, expected_region_id, region_id)).await
@@ -166,7 +172,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![finish_close, list_documents, search_documents, get_document, save_document, get_recovery, replace_recovery, list_revisions, get_revision, create_backup, export_markdown, list_notebooks, create_notebook, move_document, list_regions, create_region, move_notebook, read_mission_ledger])
+        .invoke_handler(tauri::generate_handler![finish_close, list_documents, search_documents, get_document, save_document, get_recovery, replace_recovery, list_revisions, get_revision, create_backup, export_markdown, list_notebooks, create_notebook, move_document, list_regions, create_region, rename_region, move_notebook, read_mission_ledger])
         .run(tauri::generate_context!());
     if let Err(error) = result {
         eprintln!("Atlas runtime failed: {error}");

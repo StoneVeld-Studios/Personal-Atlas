@@ -55,6 +55,7 @@ export const documents = {
   exportMarkdown: (id: number, revision: number) => invoke<string>("export_markdown", { id, revision }),
   notebooks: () => readWithDeadline(invoke<Notebook[]>("list_notebooks")),
   regions: () => readWithDeadline(invoke<Region[]>("list_regions")),
+  renameRegion: (id: number, expectedName: string, name: string) => invoke<Region>("rename_region", {id, expectedName, name}),
   createRegion: (name: string) => invoke<Region>("create_region", { name }),
   moveNotebook: (id: number, expectedRegionId: number | null, regionId: number | null) =>
     invoke<void>("move_notebook", { id, expectedRegionId, regionId }),

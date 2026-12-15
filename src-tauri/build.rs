@@ -6,7 +6,7 @@ fn main() {
                 "get_recovery", "replace_recovery", "finish_close",
                 "list_revisions", "get_revision", "create_backup", "export_markdown",
                 "list_notebooks", "create_notebook", "move_document",
-                "list_regions", "create_region", "move_notebook",
+                "list_regions", "create_region", "rename_region", "move_notebook",
                 "read_mission_ledger",
             ]),
         ),

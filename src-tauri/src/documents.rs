@@ -231,6 +231,25 @@ fn create_region(connection: &Connection, name: &str) -> Result<Region> {
     Ok(Region { id: connection.last_insert_rowid(), name: name.to_owned(), notebook_count: 0 })
 }
 
+/// Rename in place, preserving all memberships and document revisions.
+fn rename_region(connection: &mut Connection, id: i64, expected: &str, name: &str) -> Result<Region> {
+    let name = name.trim();
+    if id <= 0 || name.is_empty() || name.chars().count() > 80 || name.chars().any(char::is_control) {
+        return Err("Enter a valid region identifier and name of 1–80 characters.".into());
+    }
+    let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
+    let current: String = tx.query_row("SELECT name FROM regions WHERE id = ?1", [id], |r| r.get(0))
+        .optional().map_err(db_error)?.ok_or("Region no longer exists.")?;
+    if current != expected { return Err("Region name changed. Refresh and try again.".into()); }
+    let conflict: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM regions WHERE name = ?1 COLLATE NOCASE AND id != ?2)",
+        params![name,id], |r| r.get(0)).map_err(db_error)?;
+    if conflict { return Err("A region with that name already exists.".into()); }
+    tx.execute("UPDATE regions SET name = ?1 WHERE id = ?2", params![name,id]).map_err(db_error)?;
+    let notebook_count = tx.query_row("SELECT COUNT(*) FROM notebook_regions WHERE region_id = ?1", [id], |r| r.get(0)).map_err(db_error)?;
+    tx.commit().map_err(db_error)?;
+    Ok(Region {id, name: name.to_owned(), notebook_count})
+}
+
 /// Reassign only the notebook-region relationship; reject stale or unknown IDs.
 fn move_notebook(connection: &mut Connection, id: i64, expected: Option<i64>, target: Option<i64>) -> Result<()> {
     if id <= 0 || expected.is_some_and(|n| n <= 0) || target.is_some_and(|n| n <= 0) {
@@ -421,6 +440,10 @@ impl Store {
 
     pub fn regions(&self) -> Result<Vec<Region>> {
         list_regions(&connect(&self.path)?)
+    }
+
+    pub fn rename_region(&self, id: i64, expected: &str, name: &str) -> Result<Region> {
+        rename_region(&mut connect(&self.path)?, id, expected, name)
     }
 
     pub fn create_region(&self, name: &str) -> Result<Region> {
@@ -770,6 +793,27 @@ mod tests {
         assert_eq!(read_revision(&db, 9, 1).unwrap().body, "earlier");
         assert_eq!(read_draft(&db).unwrap().draft.unwrap().body, "draft");
         assert_eq!(db.query_row("PRAGMA user_version", [], |r| r.get::<_,i64>(0)).unwrap(), SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn region_rename_preserves_membership_and_rejects_stale_or_duplicate_names() {
+        let mut db = memory();
+        let page = save_document(&mut db, draft("Page", "body"), None).unwrap();
+        let notebook = create_notebook(&db, "Notebook").unwrap();
+        move_document(&mut db, page.id, None, Some(notebook.id)).unwrap();
+        let home = create_region(&db, "Home").unwrap();
+        create_region(&db, "Work").unwrap();
+        move_notebook(&mut db, notebook.id, None, Some(home.id)).unwrap();
+        assert!(rename_region(&mut db, home.id, "Old", "New").is_err());
+        assert!(rename_region(&mut db, home.id, "Home", "work").is_err());
+        assert!(rename_region(&mut db, home.id, "Home", " ").is_err());
+        let renamed = rename_region(&mut db, home.id, "Home", " Research ").unwrap();
+        assert_eq!(renamed.id, home.id);
+        assert_eq!(renamed.name, "Research");
+        assert_eq!(renamed.notebook_count, 1);
+        assert_eq!(list_notebooks(&db).unwrap()[0].region_id, Some(home.id));
+        assert_eq!(read_revision(&db, page.id, 1).unwrap().body, "body");
+        assert_eq!(read_document(&db, page.id).unwrap().notebook_id, Some(notebook.id));
     }
 
     #[test]

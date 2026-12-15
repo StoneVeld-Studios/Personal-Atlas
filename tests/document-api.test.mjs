@@ -55,3 +55,12 @@ test("region changes carry explicit expected membership and only notebook IDs", 
     ]);
   } finally { delete globalThis.window.__TAURI__; }
 });
+
+test("rename region forwards stable identity and expected name",async()=>{
+  const calls=[];
+  globalThis.window.__TAURI__={core:{invoke:async(command,args)=>{calls.push([command,args]);return {id:4,name:"Research",notebookCount:2};}}};
+  try {
+    assert.deepEqual(await documents.renameRegion(4,"Home","Research"),{id:4,name:"Research",notebookCount:2});
+    assert.deepEqual(calls,[["rename_region",{id:4,expectedName:"Home",name:"Research"}]]);
+  } finally {delete globalThis.window.__TAURI__;}
+});

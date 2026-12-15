@@ -30,7 +30,7 @@ import { useConnections } from "./useConnections";
 import { ConnectionRoutes } from "./Connections";
 import { importMarkdown } from "./markdownImport";
 import { localPreviewOptions } from "./markdownPreview";
-import { pageLink } from "./pageLinks";
+import { pageLink, duplicateTitles, duplicateTitleKey, jumpCandidates } from "./pageLinks";
 import { documents, errorMessage, type AtlasDocument, type DocumentSummary, type Notebook, type Region, type RevisionSummary, type SaveRequest } from "./documents";
 
 function sameDraft(a: SaveRequest | null, b: SaveRequest | null): boolean {
@@ -60,7 +60,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const [linkQuery, setLinkQuery] = useState("");
   const linkPanel = useRef<HTMLElement>(null);
   const linkButton = useRef<HTMLButtonElement>(null);
-  const linkRange = useRef({ start: 0, end: 0 });
+  const linkRange = useRef<(FormatTarget & {pageId:number|null}) | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
   const movementTarget = useRef<{ body: string; start: number; end: number; direction: SelectionDirection } | null>(null);
@@ -101,6 +101,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const [previousSave, setPreviousSave] = useState<string | null>(null);
   const [cursor, setCursor] = useState({line:1,column:1});
   const [title, setTitle] = useState("");
+  const [duplicatePrompt,setDuplicatePrompt]=useState<{key:string;count:number}|null>(null);
   const [editHistory, setEditHistory] = useState(() => newHistory(""));
   const body = editHistory.present;
   function setBody(value: string) { setEditHistory(previous => recordEdit(previous, value)); }
@@ -482,6 +483,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }, []);
 
   function load(document: AtlasDocument | null) {
+    setDuplicatePrompt(null);
     pendingViewport.current = null;
     setContextTarget(null);
     setPreviousSave(null);
@@ -543,10 +545,21 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     });
   }
 
-  function save() {
-    if (!dirty || !title.trim() || busy || !ready) return;
+  function save() { savePage(); }
+  function savePage(confirmedKey?:string) {
+    if (!dirty || !title.trim() || busy || !ready || locked.current) return;
+    setDuplicatePrompt(null);
     void perform(async () => {
       const next = request();
+      if (!saved || next.title.trim() !== saved.title) {
+        const listed=await refresh();
+        const conflicts=duplicateTitles(listed,next.title,saved?.notebookId??null,saved?.id??null);
+        const key=duplicateTitleKey(next.title,saved?.notebookId??null,saved?.id??null,conflicts);
+        if(conflicts.length && confirmedKey!==key) {
+          setDuplicatePrompt({key,count:conflicts.length});
+          return;
+        }
+      }
       // Recover the latest text before saving; the native transaction saves the
       // document and clears exactly this generation of the recovery slot.
       await checkpoint(next);
@@ -648,6 +661,18 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
       created = true;
     });
     return created;
+  }
+
+  async function renameRegion(region: Region,name:string): Promise<boolean> {
+    if(!ready||busy||dirty||locked.current||!notebooksLoaded||!name.trim())return false;
+    let renamed=false;
+    await perform(async()=>{
+      const updated=await documents.renameRegion(region.id,region.name,name);
+      setRegions(previous=>previous.map(item=>item.id===updated.id?updated:item).sort((a,b)=>a.name.localeCompare(b.name)));
+      setNotice("Region renamed. Membership and page history are unchanged.");
+      renamed=true;
+    });
+    return renamed;
   }
 
   function moveNotebook(notebook: Notebook, regionId: number | null) {
@@ -948,7 +973,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     if (linksOpen) { setLinksOpen(false); return; }
     const range = sourceSelection();
     if (!range) return;
-    linkRange.current = range;
+    linkRange.current = {body,mode,range,pageId:saved?.id??null};
     setFormatOpen(false);
     setParagraphOpen(false);
     setToolsOpen(false);
@@ -956,12 +981,18 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     setPickerOpen(false);
     setLinkQuery("");
     setLinksOpen(true);
+    if(!notebooksLoaded) void refreshNotebooks().catch(()=>{});
     window.requestAnimationFrame(() => linkPanel.current?.querySelector("input")?.focus());
   }
 
   function insertLink(page: DocumentSummary) {
     if (busy || !ready) return;
-    const { start, end } = linkRange.current;
+    const target=linkRange.current;
+    const range=formattingRange(target,body,mode);
+    if(!range || target?.pageId!==(saved?.id??null) || page.id===saved?.id || !items.some(item=>item.id===page.id)) {
+      setLinksOpen(false);setNotice("Selection or destination changed. Open Jump links again.");return;
+    }
+    const { start, end } = range;
     const markdown = pageLink(page, body.slice(start, end));
     applyFormatting({ body: body.slice(0, start) + markdown + body.slice(end), start: start + markdown.length, end: start + markdown.length });
     setLinksOpen(false);
@@ -1174,7 +1205,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
               disabled={busy || dirty || !notebooksLoaded} onChange={event => setNotebookName(event.target.value)} />
             <button type="submit" disabled={busy || dirty || !notebooksLoaded || !notebookName.trim()}><AtlasIcon name="check"/>Create</button>
           </form>}
-          <RegionCreator regions={regions} disabled={dirty || busy || !ready || !notebooksLoaded} onCreate={createRegion}/>
+          <RegionCreator regions={regions} disabled={dirty || busy || !ready || !notebooksLoaded} onCreate={createRegion} onRename={renameRegion}/>
           {!notebooksLoaded && !busy && <button type="button" onClick={() => void perform(refreshNotebooks)}><AtlasIcon name="refresh"/>Retry notebooks</button>}
           <div className="notebook-browser">
             <div className="notebook-filters" role="group" aria-label="Choose a notebook">
@@ -1229,7 +1260,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         <div className="document-title-row">
           <label htmlFor="document-title">Title</label>
           <input id="document-title" value={title} maxLength={200}
-            disabled={busy || !ready} onChange={event => setTitle(event.target.value)}
+            disabled={busy || !ready} onChange={event => {setTitle(event.target.value);setDuplicatePrompt(null);}}
             placeholder="Give your page a title" />
         </div>
           {mode !== "preview" && <div className="quick-history" role="group" aria-label="Editing history">
@@ -1317,8 +1348,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
             <div className="notebook-heading"><strong>Jump link · choose a page</strong><button type="button" onClick={() => { setLinksOpen(false); linkButton.current?.focus(); }}><AtlasIcon name="close"/>Close</button></div>
             <input aria-label="Find a page to link" value={linkQuery} placeholder="Find page…" onChange={event => setLinkQuery(event.target.value)} />
             <div className="notebook-page-list">
-              {items.filter(page => page.title.toLocaleLowerCase().includes(linkQuery.trim().toLocaleLowerCase())).map(page => <button type="button" key={page.id} onClick={() => insertLink(page)}><AtlasIcon name="jump"/><span>{page.title}</span></button>)}
-              {!items.some(page => page.title.toLocaleLowerCase().includes(linkQuery.trim().toLocaleLowerCase())) && <p className="muted">No matching pages.</p>}
+              {jumpCandidates(items,linkQuery,saved?.id??null).map(page => <button type="button" key={page.id} onClick={() => insertLink(page)}><AtlasIcon name="jump"/><span>{page.title}<small className="jump-identity">{page.notebookId===null?"Loose pages":notebooks.find(item=>item.id===page.notebookId)?.name??`Notebook #${page.notebookId}`} · Page #{page.id}</small></span></button>)}
+              {!jumpCandidates(items,linkQuery,saved?.id??null).length && <p className="muted">No matching destinations.</p>}
             </div>
           </section>}
           {formatOpen && <section ref={symbolPanel} id="format-picker" className="symbol-picker format-picker" aria-label="Format and appearance"
@@ -1485,6 +1516,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           {notice && <span className="page-notice saved-indicator" role="status" title={notice}>{notice}</span>}
         </div>
         <div className="editor-status" aria-live="polite">
+        {duplicatePrompt && dirty && <div className="editor-error" role="alert"><p>{duplicatePrompt.count} other page(s) in this notebook or Loose pages already use this title. Keep a distinct page with the same name, or change the title. No existing page will be replaced.</p><button type="button" disabled={busy} onClick={()=>savePage(duplicatePrompt.key)}><AtlasIcon name="check"/>Save with same title</button> <button type="button" onClick={()=>{setDuplicatePrompt(null);document.getElementById("document-title")?.focus();}}><AtlasIcon name="write"/>Change title</button></div>}
         {sessionWarning && <p role="alert" className="muted">{sessionWarning}</p>}
         {simple && dirty && !title.trim() && <p className="muted">Give your page a title before saving.</p>}
         {recoveryStatus === "failed" && <div role="alert" className="editor-error">
