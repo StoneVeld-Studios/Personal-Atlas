@@ -44,7 +44,7 @@ function sameDraft(a: SaveRequest | null, b: SaveRequest | null): boolean {
 }
 
 /** Explicit document saves and independent, serialized local draft checkpoints. */
-export default function PageEditor({ level, intent, onIntentConsumed, favourites, onToggleFavourite, preferences = defaultPreferences, onPreferences = () => {}, active = true, focusMode = false, onToggleFocus = () => {}, tabHost = null, onShowPage = () => {}, resumeOnMount = false, closeCheckpoint }: {
+export default function PageEditor({ level, intent, onIntentConsumed, onReturnToDiscovery, favourites, onToggleFavourite, preferences = defaultPreferences, onPreferences = () => {}, active = true, focusMode = false, onToggleFocus = () => {}, tabHost = null, onShowPage = () => {}, resumeOnMount = false, closeCheckpoint }: {
   level: WorkspaceLevel;
   active?: boolean;
   resumeOnMount?: boolean;
@@ -59,6 +59,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   onToggleFavourite: (id: number) => void;
   intent?: PageIntent | null;
   onIntentConsumed?: (consumed: PageIntent) => void;
+  onReturnToDiscovery?: () => void;
 }) {
   const simple = level !== "Advanced";
   const [linksOpen, setLinksOpen] = useState(false);
@@ -88,13 +89,29 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const pendingDestinationId = pendingNavigation && pendingNavigation.intent.kind !== "new" ? pendingNavigation.intent.id : null;
   const handledIntent = useRef<PageIntent | null>(null);
   const navigationReceipt = useRef<NavigationReceipt | null>(null);
+  const discoveryRequestToken = useRef<symbol | null>(null);
   function cancelPendingNavigation() {
     const pending = guardian.current;
     if (pending && guardian.cancel(pending.token)) {
       navigationReceipt.current = null;
+      discoveryRequestToken.current = null;
       setPendingNavigation(null);
       setDuplicatePrompt(null);
     }
+  }
+
+  function returnToDiscovery() {
+    const pending = guardian.current;
+    if (!pending || !onReturnToDiscovery || busy || locked.current ||
+        pending.phase === "saving" || pending.phase === "authorized" ||
+        discoveryRequestToken.current !== pending.token) return;
+    if (!guardian.cancel(pending.token)) return;
+    navigationReceipt.current = null;
+    discoveryRequestToken.current = null;
+    setPendingNavigation(null);
+    setDuplicatePrompt(null);
+    setNotice("Navigation cancelled. Your current page remains open.");
+    onReturnToDiscovery();
   }
 
   const [discardPrompt, setDiscardPrompt] = useState(false);
@@ -730,6 +747,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
       return;
     }
     const destination = guardian.consume(pending.token);
+    discoveryRequestToken.current = null;
     navigationReceipt.current = null;
     setPendingNavigation(null);
     if (!destination) return;
@@ -797,6 +815,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     if (decision === "prompt" && intent.kind !== "notebook") {
       const pending = guardian.request(intent);
       if (pending) {
+        discoveryRequestToken.current = intent.origin === "discovery" ? pending.token : null;
         setPendingNavigation(pending);
         setNotice("Guardian retained your destination. Your draft remains open.");
       } else {
@@ -1711,7 +1730,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           phase={pendingNavigation.phase} dirty={dirty} recovery={recoveryStatus} busy={busy}
           canSave={ready && dirty && !!title.trim()}
           onSave={() => void saveAndContinue()}
-          onCancel={cancelPendingNavigation}/>}
+          onCancel={cancelPendingNavigation}
+          onReturnToDiscovery={onReturnToDiscovery && discoveryRequestToken.current === pendingNavigation.token ? returnToDiscovery : undefined}/> }
         {duplicatePrompt && dirty && <div className="editor-error" role="alert"><p>{duplicatePrompt.count} other page(s) in this notebook or Loose pages already use this title. Keep a distinct page with the same name, or change the title. No existing page will be replaced.</p><button type="button" disabled={busy} onClick={()=>{ if (guardian.current?.phase === "confirmation-required") void saveAndContinue(duplicatePrompt.key); else { cancelPendingNavigation(); void savePage(duplicatePrompt.key); } }}><AtlasIcon name="check"/>Save with same title</button> <button type="button" onClick={()=>{cancelPendingNavigation();setDuplicatePrompt(null);document.getElementById("document-title")?.focus();}}><AtlasIcon name="write"/>Change title</button></div>}
         {sessionWarning && <p role="alert" className="muted">{sessionWarning}</p>}
         {simple && dirty && !title.trim() && <p className="muted">Give your page a title before saving.</p>}

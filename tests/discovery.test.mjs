@@ -27,3 +27,15 @@ test("literal content excerpts include the source line and title matching follow
   assert.equal(titleMatches("Café","CAFÉ"),false);
   assert.equal(titleMatches("Engine"," "),false);
 });
+
+test("Discovery restoration follows stable page identity after reordering", async()=>{
+  const {restoreDiscoveryPosition}=await import("../src/discoveryModel.ts");
+  const reordered=[pages[14],...pages.filter(p=>p.id!==15)];
+  assert.deepEqual(restoreDiscoveryPosition(reordered,[],false,1,2,15),{page:0,index:0});
+  assert.deepEqual(restoreDiscoveryPosition(pages,[15,29],true,1,2,29),{page:0,index:1});
+});
+test("Discovery restoration clamps missing selections and empty results",async()=>{
+  const {restoreDiscoveryPosition}=await import("../src/discoveryModel.ts");
+  assert.deepEqual(restoreDiscoveryPosition(pages.slice(0,3),[],false,9,10,29),{page:0,index:2});
+  assert.deepEqual(restoreDiscoveryPosition([],[],false,9,10,29),{page:0,index:0});
+});

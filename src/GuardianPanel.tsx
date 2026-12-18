@@ -13,12 +13,13 @@ interface Props {
   canSave: boolean;
   onSave: () => void;
   onCancel: () => void;
+  onReturnToDiscovery?: () => void;
 }
 
 /** Presentation only: the editor retains all storage and navigation authority. */
 export default function GuardianPanel({
   currentTitle, destinationTitle, destinationAction, phase, dirty, recovery,
-  busy, canSave, onSave, onCancel,
+  busy, canSave, onSave, onCancel, onReturnToDiscovery,
 }: Props) {
   const heading = useId();
   const saving = busy || phase === "saving" || phase === "authorized";
@@ -61,6 +62,7 @@ export default function GuardianPanel({
         <AtlasIcon name="save"/>{phase === "save-failed" ? "Retry save and continue" : "Save and continue"}
       </button>
       <button type="button" disabled={saving} onClick={onCancel}><AtlasIcon name="write"/>Keep working</button>
+      {onReturnToDiscovery && <button type="button" disabled={saving} onClick={onReturnToDiscovery}><AtlasIcon name="search"/>Return to Discovery</button>}
     </div>
   </section>;
 }

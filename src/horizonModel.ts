@@ -1,7 +1,10 @@
 import type { DocumentSummary, Notebook, Region } from "./documents";
 import { notebookCards, type NotebookFilter } from "./notebooks";
 
-export type PageIntent = { kind: "new" } | { kind: "page"; id: number } | { kind: "rename"; id: number } | { kind: "organize"; id: number } | { kind: "notebook"; filter: NotebookFilter };
+export type PageIntent = (
+  { kind: "new" } | { kind: "page"; id: number } | { kind: "rename"; id: number } |
+  { kind: "organize"; id: number } | { kind: "notebook"; filter: NotebookFilter }
+) & { origin?: "discovery" };
 
 export interface HorizonSnapshot {
   pages: DocumentSummary[];

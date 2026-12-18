@@ -1,9 +1,10 @@
 import { AtlasIcon } from "./AtlasIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DISCOVERY_PAGE_SIZE, discoveryPage, discoveryLocation, discoveryExcerpt, titleMatches } from "./discoveryModel";
+import { DISCOVERY_PAGE_SIZE, discoveryPage, discoveryLocation, discoveryExcerpt, titleMatches, restoreDiscoveryPosition } from "./discoveryModel";
 import { documents, errorMessage, type DocumentSummary, type Notebook, type Region } from "./documents";
 
 interface Props {
+  visible?: boolean;
   favourites: readonly number[];
   onOpen: (id: number) => void;
   onNew: () => void;
@@ -14,7 +15,7 @@ type Excerpt=NonNullable<ReturnType<typeof discoveryExcerpt>>;
 type ExcerptResult={kind:"match";snippet:Excerpt}|{kind:"none"}|{kind:"failed"};
 
 /** Read-only lookup. Key results to the complete request before rendering or opening. */
-export default function Discovery({ favourites, onOpen, onNew, onClose }: Props) {
+export default function Discovery({ visible = true, favourites, onOpen, onNew, onClose }: Props) {
   const [query,setQuery]=useState("");
   const [scope,setScope]=useState("all");
   const [onlyFavourites,setOnlyFavourites]=useState(false);
@@ -28,18 +29,30 @@ export default function Discovery({ favourites, onOpen, onNew, onClose }: Props)
   const [excerptResult,setExcerptResult]=useState<{key:string;entries:Map<number,ExcerptResult>}|null>(null);
   const [retry,setRetry]=useState(0);
   const field=useRef<HTMLInputElement>(null);
+  const selectedId=useRef<number|null>(null);
   const requestKey=JSON.stringify([query,scope,onlyFavourites,retry]);
   const current=result?.key===requestKey?result:null;
   const loading=current===null;
   const page=useMemo(()=>discoveryPage(current?.pages??[],favourites,onlyFavourites,requestedPage),[current,favourites,onlyFavourites,requestedPage]);
   const excerptKey=JSON.stringify([requestKey,page.items.map(item=>item.id)]);
 
-  function resetPosition() {setRequestedPage(0);setActiveIndex(0);setResult(null);setExcerptResult(null);}
-  function goToPage(index:number,selection=0) {setRequestedPage(index);setActiveIndex(selection);setExcerptResult(null);}
+  function resetPosition() {selectedId.current=null;setRequestedPage(0);setActiveIndex(0);setResult(null);setExcerptResult(null);}
+  function goToPage(index:number,selection=0) {selectedId.current=null;setRequestedPage(index);setActiveIndex(selection);setExcerptResult(null);}
   function retrySearch(){resetPosition();setRetry(value=>value+1);}
 
-  useEffect(()=>{field.current?.focus();},[]);
+  // Retain the selected result identity before a temporary close. Fresh
+  // results may reorder, shrink or lose the previously selected page.
+  function choosePage(id:number) {
+    selectedId.current=id;
+    onOpen(id);
+  }
+
   useEffect(()=>{
+    if(visible) field.current?.focus();
+    else {setResult(null);setExcerptResult(null);}
+  },[visible]);
+  useEffect(()=>{
+    if(!visible)return;
     let active=true;
     void Promise.allSettled([documents.notebooks(),documents.regions()]).then(([n,r])=>{
       if(!active)return;
@@ -48,8 +61,9 @@ export default function Discovery({ favourites, onOpen, onNew, onClose }: Props)
       setMetadataError(n.status==="rejected"?errorMessage(n.reason):r.status==="rejected"?errorMessage(r.reason):"");
     });
     return()=>{active=false;};
-  },[retry]);
+  },[retry,visible]);
   useEffect(()=>{
+    if(!visible)return;
     let active=true;
     const timer=window.setTimeout(()=>{
       const operation=onlyFavourites&&!query.trim()
@@ -59,10 +73,20 @@ export default function Discovery({ favourites, onOpen, onNew, onClose }: Props)
         .catch(failure=>{if(active)setResult({key:requestKey,pages:[],error:errorMessage(failure)});});
     },180);
     return()=>{active=false;window.clearTimeout(timer);};
-  },[requestKey,query,scope,onlyFavourites]);
+  },[visible,requestKey,query,scope,onlyFavourites]);
 
   useEffect(()=>{
-    if(!current||current.error||!query.trim()||!page.items.length)return;
+    if(!visible||!current||current.error)return;
+    if(selectedId.current!==null) {
+      const position=restoreDiscoveryPosition(current.pages,favourites,onlyFavourites,requestedPage,activeIndex,selectedId.current);
+      selectedId.current=null;
+      setRequestedPage(position.page);
+      setActiveIndex(position.index);
+    }
+  },[visible,current,favourites,onlyFavourites,requestedPage,activeIndex]);
+
+  useEffect(()=>{
+    if(!visible||!current||current.error||!query.trim()||!page.items.length)return;
     let active=true;
     const entries=new Map<number,ExcerptResult>();
     async function read(){
@@ -81,10 +105,10 @@ export default function Discovery({ favourites, onOpen, onNew, onClose }: Props)
     }
     void read();
     return()=>{active=false;};
-  },[current,query,page.items,excerptKey]);
+  },[visible,current,query,page.items,excerptKey]);
   const excerpts=excerptResult?.key===excerptKey?excerptResult.entries:new Map<number,ExcerptResult>();
   const limited=(current?.pages.length??0)>=100&&!(onlyFavourites&&!query.trim());
-  return <section className="discovery-panel notebook-panel" aria-label="Find pages" onKeyDown={event=>{
+  return <section hidden={!visible} className="discovery-panel notebook-panel" aria-label="Find pages" onKeyDown={event=>{
     if(event.key==="Escape"){event.stopPropagation();onClose();}
   }}>
     <div className="notebook-heading"><strong>INKVELD Discovery</strong><button type="button" onClick={onClose}><AtlasIcon name="close"/>Close</button></div>
@@ -98,11 +122,11 @@ export default function Discovery({ favourites, onOpen, onNew, onClose }: Props)
           if(event.key==="ArrowDown"&&index===page.items.length-1&&page.page+1<page.count)goToPage(page.page+1);
           else if(event.key==="ArrowUp"&&index===0&&page.page>0)goToPage(page.page-1,DISCOVERY_PAGE_SIZE-1);
           else setActiveIndex((index+(event.key==="ArrowDown"?1:-1)+page.items.length)%page.items.length);
-        }else if(event.key==="Enter"){event.preventDefault();const item=page.items[index];if(item)onOpen(item.id);}
+        }else if(event.key==="Enter"){event.preventDefault();const item=page.items[index];if(item)choosePage(item.id);}
       }}/>
     <div className="discovery-controls">
       <button type="button" aria-expanded={advanced} onClick={()=>setAdvanced(value=>!value)}><AtlasIcon name="settings"/>Filters{scope!=="all"||onlyFavourites?" · active":""}</button>
-      <button type="button" onClick={onNew}><AtlasIcon name="newPage"/>Quick capture</button>
+      <button type="button" onClick={()=>{selectedId.current=page.items[Math.min(activeIndex,page.items.length-1)]?.id??null;onNew();}}><AtlasIcon name="newPage"/>Quick capture</button>
       {advanced&&<>
         <label>Notebook <select value={scope} onChange={event=>{resetPosition();setScope(event.target.value);}}>
           <option value="all">All pages</option><option value="loose">Loose pages</option>
@@ -121,7 +145,7 @@ export default function Discovery({ favourites, onOpen, onNew, onClose }: Props)
         const titleHit=titleMatches(item.title,query);
         const selected=index===Math.min(activeIndex,page.items.length-1);
         return <button type="button" key={item.id} className={selected?"discovery-active":undefined}
-          ref={element=>{if(element&&selected)element.scrollIntoView({block:"nearest"});}} onClick={()=>onOpen(item.id)}>
+          ref={element=>{if(visible&&element&&selected)element.scrollIntoView({block:"nearest"});}} onClick={()=>choosePage(item.id)}>
           <AtlasIcon name={favourites.includes(item.id)?"favourite":item.notebookId===null?"comet":"page"}/>
           <span>{item.title}<small>{discoveryLocation(item,notebooks,regions)}</small>
           {query.trim()&&<small className="discovery-match-kind">{titleHit?"Title match":""}{titleHit&&excerpt?.kind==="match"?" · ":""}{excerpt?.kind==="match"?`Content match · line ${excerpt.snippet.line}`:excerpt?.kind==="failed"?" · excerpt unavailable":excerpt?.kind==="none"&&!titleHit?"Match no longer found in latest content":!excerpt?" · reading excerpt…":""}</small>}

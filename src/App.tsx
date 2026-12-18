@@ -168,9 +168,9 @@ export default function App() {
         <div className="workspace-header-actions">
           <div className="discovery-host" ref={discoveryHost}>
             <button type="button" ref={discoveryButton} aria-expanded={discoveryOpen} title="Find pages (Ctrl+P)" onClick={() => setDiscoveryOpen(value => !value)}><AtlasIcon name="search"/>Find</button>
-            {discoveryOpen && <Discovery favourites={preferences.favourites} onClose={closeDiscovery}
-              onOpen={id => { setDiscoveryOpen(false); openFromHorizon({ kind: "page", id }); }}
-              onNew={() => { setDiscoveryOpen(false); openFromHorizon({ kind: "new" }); }} />}
+            <Discovery visible={entered && discoveryOpen} favourites={preferences.favourites} onClose={closeDiscovery}
+              onOpen={id => { setDiscoveryOpen(false); openFromHorizon({ kind: "page", id, origin: "discovery" }); }}
+              onNew={() => { setDiscoveryOpen(false); openFromHorizon({ kind: "new", origin: "discovery" }); }} />
           </div>
           {preferenceWarning && <span role="alert" className="muted">{preferenceWarning}</span>}
           <span className="workspace-level">{preferences.level}</span>
@@ -189,7 +189,7 @@ export default function App() {
         {entered && section === "Command Centre" && preferences.level === "Advanced" && <CommandCentre headingRef={workspaceHeading} />}
         {entered && section === "Workshop" && <Workshop headingRef={workspaceHeading}/> }
         {visitedPage && <div className="page-editor-host" hidden={section !== "Page"}>
-          <PageEditor closeCheckpoint={closeCheckpoint} resumeOnMount={resumeOnMount} tabHost={tabHost} onShowPage={() => navigate("Page")} active={entered && section === "Page"} focusMode={focusMode} onToggleFocus={() => setFocusMode(value => !value)} preferences={preferences} onPreferences={patchPreferences} favourites={preferences.favourites} onToggleFavourite={toggleFavourite} level={preferences.level} intent={pageIntent} onIntentConsumed={consumed => setPageIntent(previous => previous === consumed ? null : previous)} />
+          <PageEditor closeCheckpoint={closeCheckpoint} resumeOnMount={resumeOnMount} tabHost={tabHost} onShowPage={() => navigate("Page")} active={entered && section === "Page"} focusMode={focusMode} onToggleFocus={() => setFocusMode(value => !value)} preferences={preferences} onPreferences={patchPreferences} favourites={preferences.favourites} onToggleFavourite={toggleFavourite} level={preferences.level} intent={pageIntent} onReturnToDiscovery={() => { setFocusMode(false); setDiscoveryOpen(true); }} onIntentConsumed={consumed => setPageIntent(previous => previous === consumed ? null : previous)} />
         </div>}
       </main>
     </div>
