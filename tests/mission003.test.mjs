@@ -78,7 +78,7 @@ test("saving an active page retains body undo and redo across the saved baseline
 test("save acknowledgement does not reset the active document body history", async () => {
   const { readFileSync } = await import("node:fs");
   const source = readFileSync(new URL("../src/PageEditor.tsx", import.meta.url), "utf8");
-  const save = source.slice(source.indexOf("  function save() {"), source.indexOf("  async function refreshNotebooks()"));
+  const save = source.slice(source.indexOf("  function save() {"), source.indexOf("  async function saveAndContinue("));
   assert.match(save, /commit: \(\) => documents\.save\(next, generation\.current\)/);
   assert.match(save, /setSaved\(result\)/);
   assert.doesNotMatch(save, /\b(?:load|resetBody|setEditHistory|newHistory)\(/);

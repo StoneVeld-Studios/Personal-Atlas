@@ -122,7 +122,7 @@ export default function App() {
   }
 
   function openFromHorizon(intent: PageIntent) {
-    setPageIntent(intent);
+    setPageIntent(previous => previous ?? intent);
     navigate("Page");
   }
 
@@ -189,7 +189,7 @@ export default function App() {
         {entered && section === "Command Centre" && preferences.level === "Advanced" && <CommandCentre headingRef={workspaceHeading} />}
         {entered && section === "Workshop" && <Workshop headingRef={workspaceHeading}/> }
         {visitedPage && <div className="page-editor-host" hidden={section !== "Page"}>
-          <PageEditor closeCheckpoint={closeCheckpoint} resumeOnMount={resumeOnMount} tabHost={tabHost} onShowPage={() => navigate("Page")} active={entered && section === "Page"} focusMode={focusMode} onToggleFocus={() => setFocusMode(value => !value)} preferences={preferences} onPreferences={patchPreferences} favourites={preferences.favourites} onToggleFavourite={toggleFavourite} level={preferences.level} intent={pageIntent} onIntentConsumed={() => setPageIntent(null)} />
+          <PageEditor closeCheckpoint={closeCheckpoint} resumeOnMount={resumeOnMount} tabHost={tabHost} onShowPage={() => navigate("Page")} active={entered && section === "Page"} focusMode={focusMode} onToggleFocus={() => setFocusMode(value => !value)} preferences={preferences} onPreferences={patchPreferences} favourites={preferences.favourites} onToggleFavourite={toggleFavourite} level={preferences.level} intent={pageIntent} onIntentConsumed={consumed => setPageIntent(previous => previous === consumed ? null : previous)} />
         </div>}
       </main>
     </div>

@@ -17,9 +17,11 @@ import { moveSelection, type MoveDirection, type SelectionDirection } from "./se
 import { toggleTask, documentHeadings, visualBlocks, type SourceRange } from "./markdownModel";
 import { RegionAssignment, RegionCreator } from "./RegionControls";
 import PageTools, { type ToolSection } from "./PageTools";
-import { decidePageIntent, type PageIntent } from "./horizonModel";
-import type { GuardianSaveOutcome } from "./guardianModel";
+import type { PageIntent } from "./horizonModel";
+import { evaluateNavigation, type GuardianSaveOutcome } from "./guardianModel";
+import { GuardianRequestController, type GuardianRequest } from "./guardianRequest";
 import { runGuardianSave } from "./guardianSave";
+import { mayContinue, type NavigationReceipt } from "./guardianAuthorization";
 import { formatMarkdown, type Format, type FormattedSelection } from "./formatMarkdown";
 import { newHistory, recordEdit, undoEdit, redoEdit } from "./editHistory";
 import { findText, replaceText, matchPosition } from "./textSearch";
@@ -55,7 +57,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   favourites: readonly number[];
   onToggleFavourite: (id: number) => void;
   intent?: PageIntent | null;
-  onIntentConsumed?: () => void;
+  onIntentConsumed?: (consumed: PageIntent) => void;
 }) {
   const simple = level !== "Advanced";
   const [linksOpen, setLinksOpen] = useState(false);
@@ -64,6 +66,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const linkButton = useRef<HTMLButtonElement>(null);
   const linkRange = useRef<(FormatTarget & {pageId:number|null}) | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
+  const titleField = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
   const movementTarget = useRef<{ body: string; start: number; end: number; direction: SelectionDirection } | null>(null);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -78,6 +81,20 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   const formatTarget = useRef<FormatTarget | null>(null);
   const quickSizeTarget = useRef<FormatTarget | null>(null);
   const [renderedAlignment, setRenderedAlignment] = useState(false);
+
+  const [guardian] = useState(() => new GuardianRequestController());
+  const [pendingNavigation, setPendingNavigation] = useState<GuardianRequest | null>(null);
+  const pendingDestinationId = pendingNavigation && pendingNavigation.intent.kind !== "new" ? pendingNavigation.intent.id : null;
+  const handledIntent = useRef<PageIntent | null>(null);
+  const navigationReceipt = useRef<NavigationReceipt | null>(null);
+  function cancelPendingNavigation() {
+    const pending = guardian.current;
+    if (pending && guardian.cancel(pending.token)) {
+      navigationReceipt.current = null;
+      setPendingNavigation(null);
+      setDuplicatePrompt(null);
+    }
+  }
 
   const [discardPrompt, setDiscardPrompt] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
@@ -497,6 +514,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }, []);
 
   function load(document: AtlasDocument | null) {
+    cancelPendingNavigation();
     setDuplicatePrompt(null);
     pendingViewport.current = null;
     setContextTarget(null);
@@ -516,7 +534,10 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
   }
 
   function open(id: number, preview = false, closeId?: number, action?: "rename" | "organize") {
-    if (dirty || busy || !ready) {
+    if (dirty || busy || !ready || locked.current || composing.current ||
+      (titleField.current && titleField.current.value !== title) ||
+      (mode === "write" && editor.current && editor.current.value !== body.replace(/\r\n?/g, "\n")) ||
+      (mode === "visual" && activeBlock !== null)) {
       if (dirty) setNotice("Save or undo your draft before following a page link.");
       return;
     }
@@ -559,7 +580,11 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     });
   }
 
-  function save() { void savePage(); }
+  function save() {
+    if (guardian.current?.phase === "saving") return;
+    cancelPendingNavigation();
+    void savePage();
+  }
 
   /**
    * Return a confirmed save outcome without initiating navigation.
@@ -567,6 +592,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
    */
   async function savePage(
     confirmedKey?: string,
+    onSaved?: (document: AtlasDocument) => void,
   ): Promise<GuardianSaveOutcome> {
     if (
       !dirty || !title.trim() || busy || !ready ||
@@ -614,6 +640,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
             setPreviousSave(saved?.body ?? "");
             setSaved(result);
             setTitle(result.title);
+            onSaved?.(result);
             visual.current?.finish();
             setActiveBlock(null);
             setHistory(null);
@@ -644,6 +671,78 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     return operation.value;
   }
 
+  async function saveAndContinue(confirmedKey?: string) {
+    const pending = guardian.current;
+    if (!pending || !active || busy || locked.current || composing.current) return;
+    if (!titleField.current || titleField.current.value !== title) {
+      setNotice("Title input is still settling. Try saving again.");
+      return;
+    }
+    // Visual block editing must be finished before authorizing navigation.
+    if (mode === "visual" && activeBlock !== null) {
+      setNotice("Finish the Visual editing block before saving and continuing.");
+      return;
+    }
+    const attempt = guardian.beginSave(pending.token, confirmedKey !== undefined);
+    if (!attempt) return;
+    navigationReceipt.current = null;
+    setPendingNavigation(guardian.current);
+    let outcome: GuardianSaveOutcome = "failed";
+    try {
+      outcome = await savePage(confirmedKey, document => {
+        navigationReceipt.current = Object.freeze({
+          token: pending.token, id: document.id, revision: document.revision,
+          title: document.title, body: document.body,
+        });
+      });
+    } catch (error) {
+      setError(errorMessage(error));
+    }
+    if (guardian.resolveSave(pending.token, attempt, outcome)) {
+      if (outcome !== "saved") navigationReceipt.current = null;
+      setPendingNavigation(guardian.current);
+      if (outcome === "saved-editor-blocked") {
+        cancelPendingNavigation();
+        setNotice("Saved locally. Navigation cancelled; reopen the page before continuing.");
+      } else if (outcome === "blocked") {
+        setNotice("Save and continue blocked. Check the current title and editing state.");
+      }
+    }
+  }
+
+  // Consume only after React has committed the exact acknowledged revision.
+  useEffect(() => {
+    const pending = guardian.current;
+    if (!pending || pending.phase !== "authorized" || busy || locked.current) return;
+    const receipt = navigationReceipt.current;
+    if (!receipt || !mayContinue(receipt, {
+      token: pending.token, active, ready, busy, locked: locked.current,
+      composing: composing.current, dirty,
+      inputSettled: !!titleField.current && titleField.current.value === title &&
+        (mode === "write"
+          ? !!editor.current && editor.current.value === body.replace(/\r\n?/g, "\n")
+          : mode !== "visual" || activeBlock === null),
+      saved, title, body,
+    })) {
+      cancelPendingNavigation();
+      setNotice("Guardian cancelled continuation because the editor state changed. Choose the destination again.");
+      return;
+    }
+    const destination = guardian.consume(pending.token);
+    navigationReceipt.current = null;
+    setPendingNavigation(null);
+    if (!destination) return;
+    if (destination.kind === "new") {
+      void perform(async () => {
+        await checkpoint(null);
+        load(null);
+        window.requestAnimationFrame(() => document.getElementById("document-title")?.focus());
+      });
+    } else {
+      open(destination.id, false, undefined, destination.kind === "page" ? undefined : destination.kind);
+    }
+  }, [pendingNavigation, active, ready, busy, dirty, saved, title, body, mode, activeBlock]);
+
   async function refreshNotebooks() {
     const [listed, listedRegions] = await Promise.all([documents.notebooks(), documents.regions()]);
     setNotebooks(listed);
@@ -668,14 +767,47 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     void perform(async () => { await refresh(); await refreshNotebooks(); });
   }
 
-  // Wait for recovery to finish before acting on a Horizon navigation request.
-  // Never replace an unsaved or recovered draft with another page.
+  // Retain the protected destination before acknowledging the external handoff.
+  // The handoff itself never grants save or navigation authority.
   useEffect(() => {
-    if (!intent || !ready || busy) return;
-    onIntentConsumed?.();
-    const decision = decidePageIntent(intent, dirty);
-    if (decision === "protect") {
-      setNotice("Your draft is still open. Save or undo changes before opening another page.");
+    if (!intent) { handledIntent.current = null; return; }
+    if (!active || handledIntent.current === intent || locked.current) return;
+    const decision = evaluateNavigation(intent, { ready, busy, dirty });
+    if (decision === "allow" && (
+      composing.current ||
+      (titleField.current && titleField.current.value !== title) ||
+      (mode === "write" && editor.current && editor.current.value !== body.replace(/\r\n?/g, "\n")) ||
+      (mode === "visual" && activeBlock !== null)
+    )) {
+      handledIntent.current = intent;
+      onIntentConsumed?.(intent);
+      setNotice("Finish the current input before choosing another destination.");
+      return;
+    }
+    if (decision === "wait") return;
+    handledIntent.current = intent;
+
+    if (guardian.current && intent.kind !== "notebook") {
+      setNotice("Guardian already holds a navigation request. Cancel it before choosing another destination.");
+      onIntentConsumed?.(intent);
+      return;
+    }
+
+    if (decision === "prompt" && intent.kind !== "notebook") {
+      const pending = guardian.request(intent);
+      if (pending) {
+        setPendingNavigation(pending);
+        setNotice("Guardian retained your destination. Your draft remains open.");
+      } else {
+        setNotice("Guardian rejected an invalid destination.");
+      }
+      onIntentConsumed?.(intent);
+      return;
+    }
+
+    onIntentConsumed?.(intent);
+    if (intent.kind === "notebook") {
+      inspectNotebook(intent.filter);
     } else if (intent.kind === "page" || intent.kind === "rename" || intent.kind === "organize") {
       open(intent.id, false, undefined, intent.kind === "page" ? undefined : intent.kind);
     } else if (intent.kind === "new") {
@@ -684,10 +816,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         load(null);
         window.requestAnimationFrame(() => document.getElementById("document-title")?.focus());
       });
-    } else {
-      inspectNotebook(intent.filter);
     }
-  }, [intent, ready, busy, dirty]);
+  }, [intent, active, ready, busy, dirty]);
 
   function createNotebook() {
     if (!ready || busy || dirty || !notebookName.trim()) return;
@@ -1017,7 +1147,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     applyFormatting(result.selection, "Alignment", renderedAlignment ? range : undefined);
   }
   function changeTask(offset: number, checked: boolean) {
-    if (!busy && ready) setBody(toggleTask(body, offset, checked));
+    if (!busy && ready && !locked.current && !composing.current) setBody(toggleTask(body, offset, checked));
   }
   function toggleLinks() {
     if (linksOpen) { setLinksOpen(false); return; }
@@ -1309,8 +1439,15 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
         <div className="document-identity">
         <div className="document-title-row">
           <label htmlFor="document-title">Title</label>
-          <input id="document-title" value={title} maxLength={200}
-            disabled={busy || !ready} onChange={event => {setTitle(event.target.value);setDuplicatePrompt(null);}}
+          <input ref={titleField} id="document-title" value={title} maxLength={200}
+            disabled={busy || !ready}
+            onCompositionStart={() => { composing.current = true; }}
+            onCompositionEnd={() => { composing.current = false; }}
+            onChange={event => {
+              if (locked.current) return;
+              if (guardian.current?.phase === "confirmation-required") cancelPendingNavigation();
+              setTitle(event.target.value);setDuplicatePrompt(null);
+            }}
             placeholder="Give your page a title" />
         </div>
           {mode !== "preview" && <div className="quick-history" role="group" aria-label="Editing history">
@@ -1512,7 +1649,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           <textarea ref={editor} id="document-body" data-current-line={currentLineEnabled || undefined} value={body} wrap={preferences.wordWrap ? "soft" : "off"} disabled={busy || !ready}
             onContextMenu={event => { if (event.altKey && !event.ctrlKey && !event.metaKey && openSelectionTools()) event.preventDefault(); }}
             onCompositionStart={() => { composing.current = true; setContextTarget(null); }} onCompositionEnd={() => { composing.current = false; }}
-            onChange={event => { setBody(event.target.value); updateCursor(event.currentTarget); }} onSelect={event => { updateCursor(event.currentTarget); selectionChanged({ start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }); }} onKeyUp={event => updateCursor(event.currentTarget)} onPointerUp={event => updateCursor(event.currentTarget)} spellCheck={preferences.spellcheck}
+            onChange={event => { if (locked.current) return; setBody(event.target.value); updateCursor(event.currentTarget); }} onSelect={event => { updateCursor(event.currentTarget); selectionChanged({ start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }); }} onKeyUp={event => updateCursor(event.currentTarget)} onPointerUp={event => updateCursor(event.currentTarget)} spellCheck={preferences.spellcheck}
             placeholder={simple ? "Start writing here. This is your space." : "# Start writing\n\nYour page stays on this device."} />
           {contextTarget && contextRange(contextTarget,body,mode,saved?.id ?? null) && <SelectionTools
             selectedText={body.slice(contextTarget.range.start,contextTarget.range.end)}
@@ -1533,7 +1670,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           />}
           </div>
         </> : mode === "visual" ? <VisualEditor ref={visual} body={body} onBlockChange={setActiveBlock} onSelectionChange={selectionChanged} pages={items} disabled={busy || !ready}
-          preserveLines={preferences.preserveLines} spellcheck={preferences.spellcheck} wordWrap={preferences.wordWrap} onChange={setBody}
+          preserveLines={preferences.preserveLines} spellcheck={preferences.spellcheck} wordWrap={preferences.wordWrap} onChange={value => { if (!locked.current) setBody(value); }}
           onCompositionChange={value => { composing.current=value; }}
           onOpen={id => open(id, true)} onTask={busy || !ready ? undefined : changeTask} onUndo={undoBody} />
           : <div ref={preview} className={`markdown-preview${preferences.preserveLines ? " preserve-lines" : ""}`} aria-label="Rendered Markdown">
@@ -1566,7 +1703,12 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           {notice && <span className="page-notice saved-indicator" role="status" title={notice}>{notice}</span>}
         </div>
         <div className="editor-status" aria-live="polite">
-        {duplicatePrompt && dirty && <div className="editor-error" role="alert"><p>{duplicatePrompt.count} other page(s) in this notebook or Loose pages already use this title. Keep a distinct page with the same name, or change the title. No existing page will be replaced.</p><button type="button" disabled={busy} onClick={()=>savePage(duplicatePrompt.key)}><AtlasIcon name="check"/>Save with same title</button> <button type="button" onClick={()=>{setDuplicatePrompt(null);document.getElementById("document-title")?.focus();}}><AtlasIcon name="write"/>Change title</button></div>}
+        {pendingNavigation && <div className="editor-error" role="status">
+          <p><strong>Guardian — navigation retained.</strong> {pendingNavigation.intent.kind === "new" ? "New page" : items.find(item => item.id === pendingDestinationId)?.title ?? "Requested page"}. Your current page remains open.</p>
+          <button type="button" disabled={busy || !ready || !dirty || !title.trim() || pendingNavigation.phase === "saving" || pendingNavigation.phase === "confirmation-required" || pendingNavigation.phase === "authorized"} onClick={() => void saveAndContinue()}><AtlasIcon name="save"/>Save and continue</button>
+          <button type="button" disabled={busy || pendingNavigation.phase === "saving"} onClick={cancelPendingNavigation}><AtlasIcon name="close"/>Keep working (cancel request)</button>
+        </div>}
+        {duplicatePrompt && dirty && <div className="editor-error" role="alert"><p>{duplicatePrompt.count} other page(s) in this notebook or Loose pages already use this title. Keep a distinct page with the same name, or change the title. No existing page will be replaced.</p><button type="button" disabled={busy} onClick={()=>{ if (guardian.current?.phase === "confirmation-required") void saveAndContinue(duplicatePrompt.key); else { cancelPendingNavigation(); void savePage(duplicatePrompt.key); } }}><AtlasIcon name="check"/>Save with same title</button> <button type="button" onClick={()=>{cancelPendingNavigation();setDuplicatePrompt(null);document.getElementById("document-title")?.focus();}}><AtlasIcon name="write"/>Change title</button></div>}
         {sessionWarning && <p role="alert" className="muted">{sessionWarning}</p>}
         {simple && dirty && !title.trim() && <p className="muted">Give your page a title before saving.</p>}
         {recoveryStatus === "failed" && <div role="alert" className="editor-error">

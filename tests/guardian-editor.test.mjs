@@ -16,7 +16,7 @@ function extractSection(start, end) {
 }
 
 const operation = extractSection("async function perform<T>", "async function refresh()");
-const save = extractSection("async function savePage(", "async function refreshNotebooks()");
+const save = extractSection("async function savePage(", "async function saveAndContinue(");
 
 test("Editor operations explicitly report blocked execution", () => {
   assert.match(operation, /if \(locked\.current\) return \{ status: "blocked" \}/);
