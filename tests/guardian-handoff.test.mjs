@@ -24,7 +24,7 @@ test("Queued requests preserve the first destination and stale acknowledgements 
 test("Guardian retains one request and exposes explicit cancellation", () => {
   assert.match(handoff, /if \(guardian.current && intent.kind !== "notebook"\)/);
   assert.match(editor, /guardian.cancel\(pending.token\)/);
-  assert.match(editor, /onClick=\{cancelPendingNavigation\}/);
+  assert.match(editor, /onCancel=\{cancelPendingNavigation\}/);
   assert.match(editor, /function load\(document: AtlasDocument \| null\) \{\s*cancelPendingNavigation\(\)/);
 });
 test("Handoff does not grant automatic continuation", () => {
@@ -38,7 +38,7 @@ test("Only an explicit Guardian save creates a request-scoped receipt", () => {
   assert.match(continuation, /await savePage\(confirmedKey, document =>/);
   assert.match(continuation, /token: pending.token, id: document.id, revision: document.revision/);
   assert.match(continuation, /guardian.resolveSave\(pending.token, attempt, outcome\)/);
-  assert.match(editor, /onClick=\{\(\) => void saveAndContinue\(\)\}/);
+  assert.match(editor, /onSave=\{\(\) => void saveAndContinue\(\)\}/);
 });
 
 test("Continuation validates the current render before consuming authorization", () => {

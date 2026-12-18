@@ -1003,3 +1003,28 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .workshop-findings { max-height:18rem; overflow:auto; padding-inline-start:1.5rem; }
 @media(max-width:850px) { .workshop-layout { grid-template-columns:minmax(0,1fr); } .workshop-catalogue { max-height:16rem; } }
 :root[data-text-size="150"] .workshop-layout,:root[data-text-size="200"] .workshop-layout {grid-template-columns:minmax(0,1fr);}
+
+/* Guardian: a compact, theme-aware decision panel; no modal or overlay. */
+.guardian-panel {
+  display: grid; gap: .5rem; min-width: 0; padding: .65rem .8rem;
+  border: 1px solid var(--border); border-inline-start: 3px solid var(--yellow);
+  border-radius: 7px; background: var(--surface); color: var(--text);
+}
+.guardian-heading { display: flex; align-items: center; gap: .55rem; }
+.guardian-heading > svg { width: 1.8rem; height: 1.8rem; flex: none; color: var(--yellow); }
+.guardian-heading h2 { font-size: 1rem; margin: 0; line-height: 1.25; }
+.guardian-heading span, .guardian-page small, .guardian-page span { color: var(--muted); font-size: .78rem; }
+.guardian-route { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .5rem; }
+.guardian-page { display: grid; gap: .12rem; min-width: 0; padding: .45rem .6rem; border: 1px solid var(--border); border-radius: 5px; overflow-wrap: anywhere; }
+.guardian-page strong { font-size: .9rem; }
+.guardian-page .guardian-recovery[data-recovery="saved"] { color: var(--green); }
+.guardian-page .guardian-recovery[data-recovery="failed"] { color: var(--red); }
+.guardian-route-arrow { color: var(--muted); }
+.guardian-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.guardian-actions button { max-width: 100%; white-space: normal; padding: .4rem .7rem; }
+.guardian-panel[data-phase="save-failed"] { border-inline-start-color: var(--red); }
+@media (max-width: 600px) {
+  .guardian-route { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+  .guardian-route-arrow { display: none; }
+}
+@media print { .guardian-panel { display: none !important; } }

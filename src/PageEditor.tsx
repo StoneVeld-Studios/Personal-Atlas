@@ -22,6 +22,7 @@ import { evaluateNavigation, type GuardianSaveOutcome } from "./guardianModel";
 import { GuardianRequestController, type GuardianRequest } from "./guardianRequest";
 import { runGuardianSave } from "./guardianSave";
 import { mayContinue, type NavigationReceipt } from "./guardianAuthorization";
+import GuardianPanel from "./GuardianPanel";
 import { formatMarkdown, type Format, type FormattedSelection } from "./formatMarkdown";
 import { newHistory, recordEdit, undoEdit, redoEdit } from "./editHistory";
 import { findText, replaceText, matchPosition } from "./textSearch";
@@ -1703,11 +1704,14 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
           {notice && <span className="page-notice saved-indicator" role="status" title={notice}>{notice}</span>}
         </div>
         <div className="editor-status" aria-live="polite">
-        {pendingNavigation && <div className="editor-error" role="status">
-          <p><strong>Guardian — navigation retained.</strong> {pendingNavigation.intent.kind === "new" ? "New page" : items.find(item => item.id === pendingDestinationId)?.title ?? "Requested page"}. Your current page remains open.</p>
-          <button type="button" disabled={busy || !ready || !dirty || !title.trim() || pendingNavigation.phase === "saving" || pendingNavigation.phase === "confirmation-required" || pendingNavigation.phase === "authorized"} onClick={() => void saveAndContinue()}><AtlasIcon name="save"/>Save and continue</button>
-          <button type="button" disabled={busy || pendingNavigation.phase === "saving"} onClick={cancelPendingNavigation}><AtlasIcon name="close"/>Keep working (cancel request)</button>
-        </div>}
+        {pendingNavigation && <GuardianPanel
+          currentTitle={title}
+          destinationTitle={pendingNavigation.intent.kind === "new" ? "New page" : items.find(item => item.id === pendingDestinationId)?.title ?? `Page #${pendingDestinationId}`}
+          destinationAction={pendingNavigation.intent.kind === "rename" ? "Rename requested" : pendingNavigation.intent.kind === "organize" ? "Organize requested" : "Requested destination"}
+          phase={pendingNavigation.phase} dirty={dirty} recovery={recoveryStatus} busy={busy}
+          canSave={ready && dirty && !!title.trim()}
+          onSave={() => void saveAndContinue()}
+          onCancel={cancelPendingNavigation}/>}
         {duplicatePrompt && dirty && <div className="editor-error" role="alert"><p>{duplicatePrompt.count} other page(s) in this notebook or Loose pages already use this title. Keep a distinct page with the same name, or change the title. No existing page will be replaced.</p><button type="button" disabled={busy} onClick={()=>{ if (guardian.current?.phase === "confirmation-required") void saveAndContinue(duplicatePrompt.key); else { cancelPendingNavigation(); void savePage(duplicatePrompt.key); } }}><AtlasIcon name="check"/>Save with same title</button> <button type="button" onClick={()=>{cancelPendingNavigation();setDuplicatePrompt(null);document.getElementById("document-title")?.focus();}}><AtlasIcon name="write"/>Change title</button></div>}
         {sessionWarning && <p role="alert" className="muted">{sessionWarning}</p>}
         {simple && dirty && !title.trim() && <p className="muted">Give your page a title before saving.</p>}
