@@ -79,8 +79,11 @@ test("save acknowledgement does not reset the active document body history", asy
   const { readFileSync } = await import("node:fs");
   const source = readFileSync(new URL("../src/PageEditor.tsx", import.meta.url), "utf8");
   const save = source.slice(source.indexOf("  function save() {"), source.indexOf("  async function refreshNotebooks()"));
-  assert.match(save, /await documents\.save\(next, generation\.current\)/);
+  assert.match(save, /commit: \(\) => documents\.save\(next, generation\.current\)/);
   assert.match(save, /setSaved\(result\)/);
   assert.doesNotMatch(save, /\b(?:load|resetBody|setEditHistory|newHistory)\(/);
-  assert.ok(save.indexOf("await documents.save") < save.indexOf("setSaved(result)"));
+  assert.match(save, /acknowledge: result => \{[\s\S]*?setSaved\(result\)/);
+  const coordinator = readFileSync(new URL("../src/guardianSave.ts", import.meta.url), "utf8");
+  assert.ok(coordinator.indexOf("await steps.commit()") >= 0);
+  assert.ok(coordinator.indexOf("await steps.commit()") < coordinator.indexOf("steps.acknowledge(result)"));
 });

@@ -17,6 +17,7 @@ export type GuardianDecision =
 
 export type GuardianSaveOutcome =
   | "saved"
+  | "saved-editor-blocked"
   | "confirmation-required"
   | "failed"
   | "blocked";
@@ -71,6 +72,7 @@ export function evaluateSaveOutcome(
     case "confirmation-required":
       return "await-confirmation";
 
+    case "saved-editor-blocked":
     case "failed":
     case "blocked":
     default:

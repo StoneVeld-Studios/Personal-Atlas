@@ -18,6 +18,8 @@ import { toggleTask, documentHeadings, visualBlocks, type SourceRange } from "./
 import { RegionAssignment, RegionCreator } from "./RegionControls";
 import PageTools, { type ToolSection } from "./PageTools";
 import { decidePageIntent, type PageIntent } from "./horizonModel";
+import type { GuardianSaveOutcome } from "./guardianModel";
+import { runGuardianSave } from "./guardianSave";
 import { formatMarkdown, type Format, type FormattedSelection } from "./formatMarkdown";
 import { newHistory, recordEdit, undoEdit, redoEdit } from "./editHistory";
 import { findText, replaceText, matchPosition } from "./textSearch";
@@ -393,8 +395,18 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty, recoveryStatus]);
 
-  async function perform(action: () => Promise<void>) {
-    if (locked.current) return;
+  /**
+   * Serialize editor operations and expose their actual outcome.
+   * Existing callers may continue to ignore the returned result.
+   */
+  async function perform<T>(
+    action: () => Promise<T>,
+  ): Promise<
+    | { status: "completed"; value: T }
+    | { status: "blocked" }
+    | { status: "failed" }
+  > {
+    if (locked.current) return { status: "blocked" };
     locked.current = true;
     setPickerOpen(false);
     setLinksOpen(false);
@@ -408,9 +420,11 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     setNotice("");
     try {
       await queue.current;
-      await action();
+      const value = await action();
+      return { status: "completed", value };
     } catch (error) {
       setError(errorMessage(error));
+      return { status: "failed" };
     } finally {
       locked.current = false;
       setBusy(false);
@@ -545,53 +559,89 @@ export default function PageEditor({ level, intent, onIntentConsumed, favourites
     });
   }
 
-  function save() { savePage(); }
-  function savePage(confirmedKey?:string) {
-    if (!dirty || !title.trim() || busy || !ready || locked.current) return;
+  function save() { void savePage(); }
+
+  /**
+   * Return a confirmed save outcome without initiating navigation.
+   * Recovery protection alone must never count as a saved document.
+   */
+  async function savePage(
+    confirmedKey?: string,
+  ): Promise<GuardianSaveOutcome> {
+    if (
+      !dirty || !title.trim() || busy || !ready ||
+      locked.current || composing.current
+    ) {
+      return "blocked";
+    }
+
+    if (
+      mode === "write" &&
+      editor.current &&
+      editor.current.value !== body.replace(/\r\n?/g, "\n")
+    ) {
+      setNotice("Editor input is still settling. Try saving again.");
+      return "blocked";
+    }
+
     setDuplicatePrompt(null);
-    void perform(async () => {
-      const next = request();
-      if (!saved || next.title.trim() !== saved.title) {
-        const listed=await refresh();
-        const conflicts=duplicateTitles(listed,next.title,saved?.notebookId??null,saved?.id??null);
-        const key=duplicateTitleKey(next.title,saved?.notebookId??null,saved?.id??null,conflicts);
-        if(conflicts.length && confirmedKey!==key) {
-          setDuplicatePrompt({key,count:conflicts.length});
-          return;
-        }
-      }
-      // Recover the latest text before saving; the native transaction saves the
-      // document and clears exactly this generation of the recovery slot.
-      await checkpoint(next);
-      const result = await documents.save(next, generation.current);
-      generation.current += 1;
-      persisted.current = null;
-      // A save advances the durable baseline, not the active edit session.
-      // Keep body history (including redo) even when the first save assigns an ID.
-      visual.current?.finish();
-      setActiveBlock(null);
-      setHistory(null);
-      setNotebooksOpen(false);
-      setToolsOpen(false);
-      setPreviousSave(saved?.body ?? "");
-      setSaved(result);
-      setTitle(result.title);
-      setOpenTabs(previous => previous.includes(result.id) ? previous : [...previous, result.id]);
-      setFindOpen(false);
-      setParagraphOpen(false);
-      setRecoveryStatus("idle");
-      setRecoveryError("");
-      setNotice("Saved locally.");
-      setItems(previous => [
-        { id: result.id, notebookId: result.notebookId, title: result.title, updatedAt: result.updatedAt },
-        ...previous.filter(item => item.id !== result.id),
-      ]);
-      try {
-        await refresh();
-      } catch {
-        setNotice("Saved locally. Refresh the list to see other changes.");
-      }
+
+    const operation = await perform(
+      async (): Promise<GuardianSaveOutcome> => {
+        const next = request();
+        return runGuardianSave({
+          confirm: async () => {
+            if (!saved || next.title.trim() !== saved.title) {
+              const listed=await refresh();
+              const conflicts=duplicateTitles(listed,next.title,saved?.notebookId??null,saved?.id??null);
+              const key=duplicateTitleKey(next.title,saved?.notebookId??null,saved?.id??null,conflicts);
+              if(conflicts.length && confirmedKey!==key) {
+                setDuplicatePrompt({key,count:conflicts.length});
+                return false;
+              }
+            }
+            return true;
+          },
+          // Recover the latest text before saving; the native transaction saves the
+          // document and clears exactly this generation of the recovery slot.
+          checkpoint: () => checkpoint(next),
+          commit: () => documents.save(next, generation.current),
+          acknowledge: result => {
+            generation.current += 1;
+            persisted.current = null;
+            // A save advances the durable baseline, not the active edit session.
+            // Keep body history (including redo) even when the first save assigns an ID.
+            setPreviousSave(saved?.body ?? "");
+            setSaved(result);
+            setTitle(result.title);
+            visual.current?.finish();
+            setActiveBlock(null);
+            setHistory(null);
+            setNotebooksOpen(false);
+            setToolsOpen(false);
+            setOpenTabs(previous => previous.includes(result.id) ? previous : [...previous, result.id]);
+            setFindOpen(false);
+            setParagraphOpen(false);
+            setRecoveryStatus("idle");
+            setRecoveryError("");
+            setNotice("Saved locally.");
+            setItems(previous => [
+              { id: result.id, notebookId: result.notebookId, title: result.title, updatedAt: result.updatedAt },
+              ...previous.filter(item => item.id !== result.id),
+            ]);
+          },
+          refresh: async () => { await refresh(); },
+          onRefreshFailure: () => setNotice("Saved locally. Refresh the list to see other changes."),
+          onAcknowledgementFailure: error => {
+            setError("Document saved locally, but the editor update failed. Reopen the page before continuing: " + errorMessage(error));
+          },
+        });
     });
+
+    if (operation.status === "blocked") return "blocked";
+    if (operation.status === "failed") return "failed";
+
+    return operation.value;
   }
 
   async function refreshNotebooks() {
