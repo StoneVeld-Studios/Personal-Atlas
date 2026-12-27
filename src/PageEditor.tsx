@@ -172,6 +172,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, onReturnTo
   const picker = useRef<HTMLDivElement>(null);
   const preferredMode = preferences.editorView === "Preview" ? "preview" : preferences.editorView === "Visual" ? "visual" : "write";
   const [mode, setMode] = useState<"write" | "preview" | "visual">(preferredMode);
+  // Split view is presentation only: keep the Write textarea and draft session mounted.
+  const [splitPreview, setSplitPreview] = useState(false);
   const [openTabs, setOpenTabs] = useState<number[]>([]);
   const [sessionWarning, setSessionWarning] = useState("");
   const pendingViewport = useRef<{id:number;revision:number;viewport:SessionViewport} | null>(null);
@@ -1482,6 +1484,8 @@ export default function PageEditor({ level, intent, onIntentConsumed, onReturnTo
           <button type="button" aria-pressed={mode === "write"} onClick={() => changeMode("write")}><AtlasIcon name="write"/>Write</button>
           <button type="button" aria-pressed={mode === "visual"} onClick={() => changeMode("visual")}><AtlasIcon name="visual"/>Visual</button>
           <button type="button" aria-pressed={mode === "preview"} onClick={() => changeMode("preview")}><AtlasIcon name="preview"/>Preview</button>
+          {mode === "write" && <button type="button" aria-pressed={splitPreview} title="Show or hide live Markdown preview"
+            onMouseDown={event => event.preventDefault()} onClick={() => setSplitPreview(value => !value)}><AtlasIcon name="split"/>Split view</button>}
           <div className="writing-tools" hidden={compactFocus} role="group" aria-label="Writing tools">
             {mode === "write" && <div className="quick-format" role="group" aria-label="Quick formatting">
               <select aria-label="Writing font (workspace)" title="Writing font — workspace display only" value={preferences.writingFont} onChange={event => onPreferences({writingFont: event.target.value as Preferences["writingFont"]})}>
@@ -1664,6 +1668,7 @@ export default function PageEditor({ level, intent, onIntentConsumed, onReturnTo
         </section>}
         {mode === "write" ? <>
           <label className="visually-hidden" htmlFor="document-body">{simple ? "Write your page" : "Markdown source"}</label>
+          <div className={`write-layout${splitPreview ? " write-layout-split" : ""}`}>
           <div className="write-surface">
           {marginVisible && <EditorMargin field={editor} body={body} comparison={lineComparison} numbers={preferences.showLineNumbers} layoutKey={[preferences.writingFont, preferences.textSize, preferences.lineSpacing, preferences.pageWidth, focusMode].join(":")}/>}
           <textarea ref={editor} id="document-body" data-current-line={currentLineEnabled || undefined} value={body} wrap={preferences.wordWrap ? "soft" : "off"} disabled={busy || !ready}
@@ -1688,6 +1693,14 @@ export default function PageEditor({ level, intent, onIntentConsumed, onReturnTo
               setFindQuery(selected); showFind();
             })}
           />}
+          </div>
+          {splitPreview && <section className="live-preview" aria-label="Live Markdown preview">
+            <div className="live-preview-heading"><AtlasIcon name="preview"/>Live preview</div>
+            <div className={`markdown-preview${preferences.preserveLines ? " preserve-lines" : ""}`} tabIndex={0} aria-label="Rendered Markdown">
+              {deferredBody.trim() ? <Markdown {...localPreviewOptions(items, id => open(id, true))}>{deferredBody}</Markdown>
+                : <p className="muted">Nothing to preview yet.</p>}
+            </div>
+          </section>}
           </div>
         </> : mode === "visual" ? <VisualEditor ref={visual} body={body} onBlockChange={setActiveBlock} onSelectionChange={selectionChanged} pages={items} disabled={busy || !ready}
           preserveLines={preferences.preserveLines} spellcheck={preferences.spellcheck} wordWrap={preferences.wordWrap} onChange={value => { if (!locked.current) setBody(value); }}

@@ -3,6 +3,9 @@ import type { ReactNode } from "react";
 /** Atlas navigation and action glyphs: one 24-unit grid, one optical weight,
  * no font dependencies, external images, animation or accessible-name changes. */
 const glyphs = {
+  sidebarOpen: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m4-12 4 4-4 4"/></>,
+  sidebarClose: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m8-12-4 4 4 4"/></>,
+  split: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M6 8h3m-3 4h3m-3 4h3m6-8h3m-3 4h3"/></>,
   horizon: <><path d="M3 17h18M6 17a6 6 0 0 1 12 0M12 3v3M4 8l2 2m14-2-2 2M3 21h18"/></>,
   universe: <><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-35 12 12)"/><circle cx="12" cy="12" r="5"/><circle cx="20" cy="5" r="1.4" fill="currentColor" stroke="none"/></>,
   planet: <><circle cx="12" cy="12" r="8"/><path d="M5 9c4 3 9 3 14 0M5 15c5 2 10 1 14-2"/></>,

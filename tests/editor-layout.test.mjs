@@ -15,6 +15,9 @@ const cases = [
   [1366, 768, 150, "visual"], [1366, 768, 200, "editing"],
   [1024, 640, 100, "write"], [1024, 640, 125, "preview"],
   [1280, 720, 80, "visual"], [800, 550, 100, "focus"],
+  [1366, 768, 100, "split"], [1366, 768, 100, "split-collapsed"],
+  [1366, 768, 100, "split-focus"], [800, 550, 100, "split-collapsed"],
+  [1366, 768, 150, "split-collapsed"], [680, 550, 100, "split-collapsed"],
 ];
 
 /** Reproduce the editor's layout hierarchy with the production stylesheet. */
@@ -22,16 +25,18 @@ function fixture(scale, mode) {
   const long = "<p>Long document text with headings and paragraphs.</p>".repeat(100);
   const preview = '<div class="markdown-preview visual-render">' + long + "</div>";
   const editor = '<section class="visual-block-editor"><div class="visual-block-header"><strong>Selected block</strong><button>Done</button></div><div class="visual-block-actions"><button>Move up</button><button>Move down</button><button>Duplicate</button></div><textarea>Sample text</textarea><small>Live preview</small></section>';
-  const surface = mode === "write" ? '<div class="write-surface"><div class="editor-margin" style="width:4ch"></div><textarea id="document-body" wrap="off">' + "Long document line\n".repeat(100) + "</textarea></div>"
+  const split = mode.startsWith("split");
+  const collapsed = mode === "split-collapsed";
+  const surface = mode === "write" || split ? '<div class="write-layout' + (split ? ' write-layout-split' : '') + '"><div class="write-surface"><div class="editor-margin" style="width:4ch"></div><textarea id="document-body" wrap="off">' + "Long document line\n".repeat(100) + "</textarea></div>" + (split ? '<section class="live-preview"><div class="live-preview-heading">Live preview</div><div class="markdown-preview">' + long + '</div></section>' : '') + "</div>"
     : mode === "preview" ? '<div class="markdown-preview">' + long + "</div>"
     : '<div class="visual-writing"><div class="visual-columns' + (mode === "editing" ? " editing" : "") + '">' + preview
       + (mode === "editing" ? editor : "") + "</div></div>";
   const tools = ["Outline · 6", "Paragraph", "Print / PDF", "Find / replace", "Format", "Heading", "Jump link"]
     .map(label => "<button>" + label + "</button>").join("");
   return `<!doctype html><html data-text-size="${scale}" data-page-width="Reading"><head><style>${css}</style></head><body>
-    <div class="workspace${mode === "focus" ? " focus-mode" : ""}">
+    <div class="workspace${mode === "focus" || mode === "split-focus" ? " focus-mode" : ""}${collapsed ? " sidebar-collapsed" : ""}">
       <header><strong>Inkveld</strong><button>Gateway / Settings</button></header>
-      <nav><button>Horizon</button><button>Page</button></nav>
+      <nav ${collapsed ? "hidden" : ""}><button>Horizon</button><button>Page</button></nav>
       <main class="panel page-panel"><div class="page-editor-host"><section class="page-editor">
         <div class="document-workspace">
           <div class="document-toolbar"><button>New page</button><button>Open saved page</button><button>Notebooks</button><button>Tools</button><button>Save page</button></div>
@@ -59,7 +64,7 @@ async function checkLayouts(samples) {
     document.body.append(frame);
     await ready;
     const d = frame.contentDocument;
-    const surface = d.querySelector(".document-content > .write-surface, .document-content > textarea, .document-content > .markdown-preview, .visual-writing");
+    const surface = d.querySelector(".document-content > .write-layout, .document-content > textarea, .document-content > .markdown-preview, .visual-writing");
     const metrics = d.querySelector(".page-metrics");
     const live = d.querySelector(".visual-render, .write-surface > textarea") || surface;
     const panel = d.querySelector(".page-panel");
@@ -67,6 +72,17 @@ async function checkLayouts(samples) {
     const label = `${width}x${height} ${scale}% ${mode}`;
     if (a.height < 100 || a.bottom > b.top + 1 || r.bottom > b.top + 1 || live.scrollHeight <= live.clientHeight) {
       errors.push(`${label}: surface=${a.bottom} live=${r.bottom} footer=${b.top}`);
+    }
+    if (mode.startsWith("split")) {
+      const rendered = d.querySelector(".live-preview .markdown-preview");
+      const p = rendered.getBoundingClientRect();
+      const sideBySide = width > 900 && scale < 150;
+      if (rendered.scrollHeight <= rendered.clientHeight || p.bottom > b.top + 1 ||
+          (sideBySide ? p.left < r.right - 1 : p.top < r.bottom - 1)) errors.push(label + ": split layout incorrect");
+      if (mode === "split-collapsed") {
+        const workspace = d.querySelector(".workspace");
+        if (d.querySelector("nav").getClientRects().length || Math.abs(panel.getBoundingClientRect().width - workspace.getBoundingClientRect().width) > 1) errors.push(label + ": sidebar did not collapse");
+      }
     }
     panel.scrollTop = panel.scrollHeight;
     if (metrics.getBoundingClientRect().bottom > panel.getBoundingClientRect().bottom + 1) errors.push(`${label}: footer inaccessible`);

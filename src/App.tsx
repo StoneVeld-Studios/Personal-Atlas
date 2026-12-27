@@ -28,6 +28,7 @@ export default function App() {
   const [entered, setEntered] = useState(false);
   const [everEntered, setEverEntered] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [section, setSection] = useState<Section>("Horizon");
   const [universeOpen, setUniverseOpen] = useState(false);
   const [universeVisit, setUniverseVisit] = useState(0);
@@ -162,9 +163,13 @@ export default function App() {
         <button className="primary-action" onClick={() => changeView(true)}><AtlasIcon name="right"/>Enter workspace</button>
       </footer>
     </main>
-    <div className={`workspace${focusMode ? " focus-mode" : ""}`} hidden={!entered} inert={closePending}>
+    <div className={`workspace${focusMode ? " focus-mode" : ""}${sidebarCollapsed ? " sidebar-collapsed" : ""}`} hidden={!entered} inert={closePending}>
       <header>
-        <strong>INKVELD</strong>
+        <div className="workspace-brand"><strong>INKVELD</strong>
+          <button type="button" className="sidebar-toggle" aria-controls="workspace-navigation" aria-expanded={!sidebarCollapsed}
+            aria-label={sidebarCollapsed ? "Show sidebar" : "Hide sidebar"} title={sidebarCollapsed ? "Show sidebar" : "Hide sidebar"}
+            onClick={() => setSidebarCollapsed(value => !value)}><AtlasIcon name={sidebarCollapsed ? "sidebarOpen" : "sidebarClose"}/></button>
+        </div>
         <div className="workspace-header-actions">
           <div className="discovery-host" ref={discoveryHost}>
             <button type="button" ref={discoveryButton} aria-expanded={discoveryOpen} title="Find pages (Ctrl+P)" onClick={() => setDiscoveryOpen(value => !value)}><AtlasIcon name="search"/>Find</button>
@@ -177,7 +182,7 @@ export default function App() {
           <button onClick={() => changeView(false)}><AtlasIcon name="settings"/>Gateway / Settings</button>
         </div>
       </header>
-      <nav aria-label="Workspace sections">
+      <nav id="workspace-navigation" aria-label="Workspace sections" hidden={sidebarCollapsed}>
         {availableSections(preferences.level).map(item => <button key={item}
           aria-current={section === item ? "page" : undefined} onClick={() => navigate(item)}><AtlasIcon name={sectionIcons[item]}/>{item}</button>)}
         <div className="sidebar-page-host" ref={setTabHost} />

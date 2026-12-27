@@ -906,18 +906,19 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 :root[data-large-controls="true"] .toolbar-customize-disclosure > summary { min-height: 44px; }
 
 /* Logical line gutter shares the native editor's scrolling geometry. */
-.document-content > .write-surface { flex: 1 1 0; min-width: 0; min-height: 12rem; display: flex; position: relative; }
+.document-content > .write-layout { flex: 1 1 0; min-width: 0; min-height: 12rem; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.write-layout > .write-surface { min-width: 0; min-height: 0; display: flex; position: relative; }
 .write-surface > textarea { flex: 1 1 0; min-height: 0; min-width: 0; width: 100%; height: auto; resize: none; }
 .editor-margin { flex: none; position: relative; overflow: hidden; color: var(--muted); background: var(--surface); border-inline-end: 1px solid var(--border); font-family: ui-monospace, monospace; font-size: .8rem; }
 .editor-margin-line { position: absolute; inset-inline: 0; display: flex; align-items: center; justify-content: flex-end; padding-inline-end: .4rem; border-inline-start: 3px solid transparent; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .editor-margin-line[data-change="saved"] { border-inline-start-color: var(--green); }
 .editor-margin-line[data-change="unsaved"] { border-inline-start-color: var(--yellow); }
-:root[data-page-width="Reading"] .document-content > .write-surface { max-width: 75ch; align-self: center; width: 100%; }
+:root[data-page-width="Reading"] .document-content > .write-layout { max-width: 75ch; align-self: center; width: 100%; }
 @media (max-width: 760px), (max-height: 600px) {
-  .document-content > .write-surface { flex: none; height: clamp(230px, 52vh, 520px); }
+  .document-content > .write-layout { flex: none; height: clamp(230px, 52vh, 520px); }
 }
-:root[data-text-size="150"] .document-content > .write-surface,
-:root[data-text-size="200"] .document-content > .write-surface { flex: none; height: 52vh; }
+:root[data-text-size="150"] .document-content > .write-layout,
+:root[data-text-size="200"] .document-content > .write-layout { flex: none; height: 52vh; }
 @media print { .editor-margin { display: none !important; } }
 
 /* Selection tools overlay the editor instead of consuming a permanent row. */
@@ -1028,3 +1029,20 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .guardian-route-arrow { display: none; }
 }
 @media print { .guardian-panel { display: none !important; } }
+
+/* Workspace display controls are independent of document state and Focus. */
+.workspace-brand { display: flex; align-items: center; gap: .65rem; }
+.workspace header .sidebar-toggle { padding: .4rem .55rem; }
+.workspace.sidebar-collapsed:not(.focus-mode) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+.workspace.sidebar-collapsed:not(.focus-mode) > main { grid-column: 1; grid-row: 2; }
+/* Both panes scroll independently; only Write owns the editable source. */
+.document-content > .write-layout-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .6rem; }
+:root[data-page-width="Reading"] .document-content > .write-layout-split { max-width: none; align-self: stretch; }
+.live-preview { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: .3rem; }
+.live-preview-heading { display: flex; align-items: center; gap: .4rem; color: var(--yellow); font-size: .85rem; flex: none; }
+.live-preview > .markdown-preview { flex: 1 1 0; min-height: 0; min-width: 0; }
+@media (max-width: 900px) {
+  .document-content > .write-layout-split { flex: none; height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(230px, 48vh)); }
+}
+:root[data-text-size="150"] .document-content > .write-layout-split,
+:root[data-text-size="200"] .document-content > .write-layout-split { flex: none; height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(230px, 48vh)); }
