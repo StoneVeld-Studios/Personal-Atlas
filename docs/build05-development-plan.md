@@ -59,3 +59,15 @@ Future packages: full Sanctuary reconstruction/department recovery beyond founda
 - Preserve `za.co.stoneveldstudios.inkveld-alpha` data identity. No worker execution or new permissions without separate approval. No real workspace data in public GitHub/CI. Existing advisory, CSP, native close, dependency and cross-platform gates remain binding.
 - B05-01 first: protected navigation and failure-path tests. Sanctuary independent recovery entry point is architecture work, not a promise of immediate department restart. Full restore only into disposable workspace until independently validated.
 - Existing successful CI #141 is evidence for baseline, not new changes. Build05 requires fresh CI and native desktop review. Prior browser test skip and other limitations remain visible.
+
+## 2026-12-28 — Build05 live file workflow review (Test 007)
+
+Environment: user-reviewed Arch Linux under WSL with Windows Explorer, 1366 × 768 desktop; latest sidebar/Split View controls visible. Observations, not completed fixes:
+
+| ID | Proposed priority | Finding | Acceptance target |
+|---|---|---|---|
+| D16 | P1 | Dragging an external text/script file from Windows Explorer into INKVELD did not import it. Cross-host drag/drop support is not established. | Explicit, safe drop target; support permitted file types where host integration permits; reject unsupported content without changing the draft; protect unsaved work via Guardian. Test Windows native, Linux native and WSL separately. |
+| D17 | P1 | Linux file chooser appears taller than the available WSL desktop; top controls are clipped and Windows Downloads was not reachable through the visible chooser. Root cause unconfirmed. | Native file picker fits work area, all controls reachable by keyboard/mouse, path entry works, cancel is safe. Test 1366 × 768 and scaled displays; distinguish WSL/GTK integration from INKVELD layout and native Windows behavior. |
+| D18 | P1 | Import currently accepts UTF-8 .md/.markdown only (confirmed in source); direct .txt/.js import unavailable. Source fidelity is not yet verified. | Add explicit supported plain-text/source formats; never execute imported scripts. Preserve text and define encoding/BOM/line-ending guarantees; compare original and exported bytes, and separately test clipboard fidelity, large source, save/reopen and error paths. |
+
+B05-06 candidate scope: D16–D18. File test remains incomplete: import, copy and export integrity not yet established. Keep current application behavior unchanged until next development phase; use disposable copies only. No private test material, receipts, scripts or screenshots committed.
