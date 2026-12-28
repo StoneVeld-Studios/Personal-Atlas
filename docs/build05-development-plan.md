@@ -71,3 +71,18 @@ Environment: user-reviewed Arch Linux under WSL with Windows Explorer, 1366 × 7
 | D18 | P1 | Import currently accepts UTF-8 .md/.markdown only (confirmed in source); direct .txt/.js import unavailable. Source fidelity is not yet verified. | Add explicit supported plain-text/source formats; never execute imported scripts. Preserve text and define encoding/BOM/line-ending guarantees; compare original and exported bytes, and separately test clipboard fidelity, large source, save/reopen and error paths. |
 
 B05-06 candidate scope: D16–D18. File test remains incomplete: import, copy and export integrity not yet established. Keep current application behavior unchanged until next development phase; use disposable copies only. No private test material, receipts, scripts or screenshots committed.
+
+### Test 007 follow-up — format fidelity program (28 December 2026)
+
+User moved a disposable script copy to a less crowded Windows folder, changed the extension from .txt to .md and successfully imported it in the WSL editor. The source header/indentation were visually intact, and the status bar showed line 2,117. The chooser clipping and direct .txt rejection remain confirmed; byte fidelity, clipboard, save/reopen and export are not yet verified. No private source is committed.
+
+User preference: test formats individually, using small non-sensitive controlled fixtures created in Notepad++ where appropriate. For structured office formats use a suitable office application or standards-compliant fixture generator; renaming text does not produce a real office file. Suggested acceptance sequence (proposed engineering scope, not a promise of support):
+
+1. Plain text: .txt, .md/.markdown; Unicode, UTF-8/BOM, LF/CRLF, tabs, empty lines, trailing spaces, final newline. Document unsupported encodings clearly.
+2. Source and configuration: .js/.ts, .py, .sh, .ps1, .html/.css, .json, .yaml/.yml; inert import, no execution; syntax presentation must not change underlying source.
+3. Delimited data: .csv/.tsv; quoted delimiters, quotes, line breaks, empty cells, leading zeroes. Distinguish raw source preservation from table editing.
+4. Rich documents: .rtf, .docx, .odt; assess text/styles, headings, images, lists, tables, page layout and embedded content separately. Clearly disclose unsupported elements; retain the original file; avoid silently destructive round trips.
+5. Spreadsheets and presentations: .xlsx/.ods, .pptx/.odp; separate document-type implementations and capability checks for formulas, layout, charts and media. Do not treat as plain-text formats.
+6. PDF: viewing/text extraction and export are different from editable lossless import; preserve original and clearly identify limitations.
+
+Per format: create known fixture, record format/encoding and SHA-256, test import, editor presentation, clipboard where applicable, save/reopen and export; compare bytes for unchanged raw text and logical/visual fidelity for structured formats. Record actual outcomes per Windows/Linux/WSL; never count a visually correct prefix as full verification. Gate format support on explicit pass criteria; no code changes in this checkpoint.
