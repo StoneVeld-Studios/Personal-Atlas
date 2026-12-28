@@ -86,3 +86,7 @@ User preference: test formats individually, using small non-sensitive controlled
 6. PDF: viewing/text extraction and export are different from editable lossless import; preserve original and clearly identify limitations.
 
 Per format: create known fixture, record format/encoding and SHA-256, test import, editor presentation, clipboard where applicable, save/reopen and export; compare bytes for unchanged raw text and logical/visual fidelity for structured formats. Record actual outcomes per Windows/Linux/WSL; never count a visually correct prefix as full verification. Gate format support on explicit pass criteria; no code changes in this checkpoint.
+
+### Test 007 — clipboard result, 28 December 2026
+
+PASS (normalized text fidelity): on Arch WSL, imported the disposable UTF-8 script as .md, copied the complete Write-mode text into Windows Notepad++, and saved as a separate .txt. Notepad++ displayed 2,117 lines and CRLF/UTF-8. User ran a byte comparison and a comparison after replacing CRLF with LF: exact byte match false; normalized content match true. This verifies that the tested script's text, including whitespace other than CRLF/LF representation, survived this clipboard workflow. Does not verify exact-byte export, original encoding preservation, other formats, or save/reopen integrity. Direct .txt/.js import, drag/drop and chooser clipping remain pending. No private fixture content committed.
